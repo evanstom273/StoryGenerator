@@ -49,6 +49,7 @@ function formatEntryMarkdown(version: string, entry: ChangelogEntry) {
   const sections: Array<[string, string[] | undefined]> = [
     ["Fixed", entry.fixed],
     ["Added", entry.added],
+    ["Removed", entry.removed],
     ["Known Issues", entry.knownIssues],
   ];
 
@@ -78,6 +79,7 @@ function formatEntryText(version: string, entry: ChangelogEntry) {
   const sections: Array<[string, string[] | undefined]> = [
     ["Fixed", entry.fixed],
     ["Added", entry.added],
+    ["Removed", entry.removed],
     ["Known Issues", entry.knownIssues],
   ];
 
@@ -174,6 +176,7 @@ export function serializeChangelogPdf(entries: Record<string, ChangelogEntry>): 
     const sections: Array<[string, string[] | undefined]> = [
       ["Fixed", entry.fixed],
       ["Added", entry.added],
+      ["Removed", entry.removed],
       ["Known Issues", entry.knownIssues],
     ];
 
