@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { BrandMark } from "../../components/BrandMark";
 import { AnimatedOutlet } from "../../components/ui/AnimatedOutlet";
 import { DRAWER_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "../ui/motion";
-import { MetaChatRobotIcon, SearchIcon } from "../../components/icons";
+import { SearchIcon } from "../../components/icons";
 
 import { cn } from "../../utils/cn";
 import {
@@ -27,29 +27,7 @@ export function V2Shell() {
   const { storyId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const returnLocationRef = useRef<{ pathname: string; search: string; hash: string; scrollY: number } | null>(null);
   const isMetaChat = location.pathname === "/metachat";
-  function toggleMetaChat() {
-    if (isMetaChat) {
-      const previous = returnLocationRef.current;
-      returnLocationRef.current = null;
-      if (previous) {
-        navigate({ pathname: previous.pathname, search: previous.search, hash: previous.hash });
-        requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, previous.scrollY)));
-      } else {
-        navigate("/");
-      }
-      return;
-    }
-    returnLocationRef.current = {
-      pathname: location.pathname,
-      search: location.search,
-      hash: location.hash,
-      scrollY: window.scrollY,
-    };
-    const match = /^\/stories\/([^/]+)$/.exec(location.pathname);
-    navigate("/metachat", { state: match ? { initialStoryId: match[1] } : undefined });
-  }
 
   const [leftOpen, setLeftOpen] = useState(false);
   const [storySettingsOpen, setStorySettingsOpen] = useState(false);
@@ -227,16 +205,6 @@ export function V2Shell() {
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/40 transition hover:bg-white/[0.06] hover:text-white/70"
               >
                 <SearchIcon className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label={isMetaChat ? "Return to previous page" : "Open MetaChat"}
-                aria-pressed={isMetaChat}
-                title={isMetaChat ? "Return to previous page" : "Open MetaChat"}
-                onClick={toggleMetaChat}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/40 transition hover:bg-white/[0.06] hover:text-white/70"
-              >
-                <MetaChatRobotIcon className="h-4 w-4" />
               </button>
               <button
                 type="button"
