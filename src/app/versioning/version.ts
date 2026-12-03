@@ -3,13 +3,48 @@ export type ChangelogEntry = {
   releasedAt?: string;
   added?: string[];
   fixed?: string[];
+  removed?: string[];
   knownIssues?: string[];
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.0.0";
+export const APP_VERSION = "4.1.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.1.0": {
+    title: "Branching, Claude & Director Control",
+    releasedAt: "2026-12-03T00:00:00+00:00",
+    added: [
+      "MetaChat 2.0: a full-page, persistent conversation space for talking about your stories, with saved conversations, edit and resend, and more natural replies. New conversations are titled from their opening message",
+      "Story branching: start a new linked story from any message or chapter header, keeping everything up to that point and rebuilding its memory automatically",
+      "Claude Haiku 5.5 support through an Anthropic API key, using the same story prompting as Gemini",
+      "Gemini 3.8 Flash for stories, character and universe generation, story titles and MetaChat",
+      "Thinking Level setting for Gemini and Claude, in global AI settings and per story",
+      "Linked character sheets: link sheets to each other so stories know exactly who a sheet refers to",
+      "Preview button on character cards in the story-start picker, the Data export list and the imported characters picker, showing the full sheet without selecting it. Empty sheets are flagged",
+      "Change a story's player character from Story Settings → Player Character. The transcript is kept and story memory is rebuilt from the new sheet",
+      "Story Markdown export: the transcript on its own as a Markdown file",
+      "Favourite stories are marked in the library and protected from bulk delete",
+      "Smoother Story Settings and Story State drawers, snapping accordion sections and a cleaner Story Index layout",
+    ],
+    fixed: [
+      "Writing quality: less exaggerated characterisation, more natural dialogue, less repetitive prose and emotional over-explanation, and Director notes carried out at the scale they were written",
+      "Director notes now give the player character dialogue, and ordinary player-character lines on Director turns are no longer rejected by speaker checks",
+      "Lines you script for the player character, including song lyrics, are no longer rejected as misattributed",
+      "Generate Direction respects a draft you have started and no longer tries to resolve the whole scene at once",
+      "Action beats no longer produce broken lines such as \"She lets her fingers let go\" or \"They lets\"",
+      "Story Index now picks up relationships from character sheets and no longer times out on long chapters",
+      "Editing a chapter heading now renames its chapter banner and end marker",
+      "Validation retries generate fresh scenes instead of repeating the rejected one",
+      "Gemini 3.8 Flash story titles no longer fail with an unsupported thinking level",
+      "Mobile layout fixes for long recent-story titles, header overflow and MetaChat viewport glitches",
+    ],
+    removed: [
+      "Audiobooks, text-to-speech playback and the Media Library",
+      "The AI Document Generator and novelisation/EPUB export",
+    ],
+    knownIssues: [],
+  },
   "4.0.0": {
     title: "Story Index Rebuilt",
     releasedAt: "2026-09-21T00:00:00+00:00",

@@ -94,6 +94,19 @@ function VersionEntry({
             </section>
           ) : null}
 
+          {entry.removed?.length ? (
+            <section>
+              <div className="text-xs font-semibold uppercase tracking-[0.22em] text-accent-soft">
+                Removed
+              </div>
+              <ul className="mt-3 space-y-2 text-sm text-ink-soft">
+                {entry.removed.map((item) => (
+                  <li key={item}>• {item}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           {entry.knownIssues?.length ? (
             <section>
               <div className="text-xs font-semibold uppercase tracking-[0.22em] text-accent-soft">

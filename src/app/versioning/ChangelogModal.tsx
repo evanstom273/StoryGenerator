@@ -83,6 +83,17 @@ export function ChangelogModal({
                       </div>
                     ) : null}
 
+                    {release.entry.removed?.length ? (
+                      <div className="mt-4">
+                        <div className="text-sm font-semibold text-ink">Removed</div>
+                        <ul className="mt-3 space-y-2 text-sm text-ink-soft">
+                          {release.entry.removed.map((item) => (
+                            <li key={item}>• {item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
                     {release.entry.knownIssues?.length ? (
                       <div className="mt-4">
                         <div className="text-sm font-semibold text-ink">Known Issues</div>
