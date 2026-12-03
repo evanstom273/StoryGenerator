@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getAllFromStore, putInStore } from "../../../lib/idb";
 import { createConversationRepository } from "../repository";
-import { ConversationService, newConversation } from "../conversationService";
+import { ConversationService, newConversation, titleFromMessage } from "../conversationService";
 import { generator, resetDatabase, setup, now, story } from "./fixtures";
 import type { Conversation } from "../types";
 
@@ -247,5 +247,14 @@ describe("safe turns and editing", () => {
         getAllFromStore("stories"),
       ]),
     ).toEqual(before);
+  });
+});
+
+describe("titleFromMessage", () => {
+  it("uses only the first non-empty line", () => {
+    expect(titleFromMessage("\n  Plot ideas  \nsecond line")).toBe("Plot ideas");
+  });
+  it("caps long lines at 70 characters", () => {
+    expect(titleFromMessage("a".repeat(100))).toHaveLength(70);
   });
 });
