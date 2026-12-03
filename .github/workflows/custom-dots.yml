@@ -1,0 +1,187 @@
+# custom-dots workflow v1
+# Added by custom-dots, Lyra's assistant app, to run coding sessions with Claude Code on
+# her Claude subscription (the CLAUDE_CODE_OAUTH_TOKEN secret). custom-dots starts it for each
+# session message: it asks custom-dots what to do, runs Claude Code on the session's
+# branch and reports back. custom-dots replaces this file when its version changes.
+name: custom-dots
+run-name: "custom-dots: ${{ inputs.title }} [${{ inputs.run }}]"
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: custom-dots run id
+        required: true
+      token:
+        description: One-time start token
+        required: true
+      callback:
+        description: custom-dots address
+        required: true
+      title:
+        description: Session title
+        required: false
+        default: session
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+  id-token: write
+
+jobs:
+  claude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Get the session from custom-dots
+        id: start
+        env:
+          START_TOKEN: ${{ inputs.token }}
+          CALLBACK: ${{ inputs.callback }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/custom-dots"
+          mkdir -p "$dir"
+          curl -fsS --retry 3 -X POST "$CALLBACK/api/runner/start" \
+            -H "Authorization: Bearer $START_TOKEN" -H "Content-Type: application/json" \
+            -d "{\"runId\": $GITHUB_RUN_ID, \"attempt\": $GITHUB_RUN_ATTEMPT}" \
+            -o "$dir/start.json"
+          token="$(jq -r .token "$dir/start.json")"
+          echo "::add-mask::$token"
+          printf '%s' "$token" > "$dir/token"
+          printf '%s' "$CALLBACK" > "$dir/url"
+          args="$(jq -r .claudeArgs "$dir/start.json")"
+          prompt_key=promptFresh
+          resume="$(jq -r '.resume // ""' "$dir/start.json")"
+          if [[ "$resume" =~ ^[A-Za-z0-9-]+$ ]]; then
+            project="$HOME/.claude/projects/$(printf '%s' "$GITHUB_WORKSPACE" | sed 's/[^a-zA-Z0-9]/-/g')"
+            mkdir -p "$project"
+            if curl -fsS -H "Authorization: Bearer $token" "$CALLBACK/api/runner/transcript" | gunzip > "$project/$resume.jsonl" && [ -s "$project/$resume.jsonl" ]; then
+              args="$args --resume $resume"
+              prompt_key=promptResume
+            else
+              rm -f "$project/$resume.jsonl"
+              echo "::warning::Couldn't restore the earlier conversation, so this run starts from a summary of it."
+            fi
+          fi
+          cat > "$dir/progress.sh" <<'EOF'
+          #!/usr/bin/env bash
+          # One line per tool call, for the live view in custom-dots. Never fails the session.
+          dir="$(dirname "$0")"
+          jq -c '{tool: .tool_name, input: (.tool_input | if type == "object" then with_entries(if (.value | type) == "string" then .value |= .[0:600] else . end) else . end)}' 2>/dev/null \
+            | curl -sS -m 5 -X POST "$(cat "$dir/url")/api/runner/progress" -H "Authorization: Bearer $(cat "$dir/token")" \
+                -H "Content-Type: application/json" --data-binary @- > /dev/null 2>&1
+          exit 0
+          EOF
+          delim="CD_$(openssl rand -hex 16)"
+          {
+            echo "branch=$(jq -r .branch "$dir/start.json")"
+            echo "base=$(jq -r .base "$dir/start.json")"
+            echo "kind=$(jq -r .kind "$dir/start.json")"
+            echo "save_patch=$(jq -r .savePatch "$dir/start.json")"
+            echo "apply_patch=$(jq -r .applyPatch "$dir/start.json")"
+            echo "claude_args<<$delim"
+            printf '%s\n' "$args"
+            echo "$delim"
+            echo "prompt<<$delim"
+            jq -r ".$prompt_key" "$dir/start.json"
+            echo "$delim"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.start.outputs.base }}
+          fetch-depth: 0
+
+      - name: Switch to the session branch
+        id: branch
+        env:
+          BRANCH: ${{ steps.start.outputs.branch }}
+          APPLY_PATCH: ${{ steps.start.outputs.apply_patch }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/custom-dots"
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -b "$BRANCH"
+          fi
+          echo "start=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [ "$APPLY_PATCH" = "true" ]; then
+            curl -fsS -H "Authorization: Bearer $(cat "$dir/token")" "$(cat "$dir/url")/api/runner/patch" -o "$dir/approved.patch"
+            git apply --index "$dir/approved.patch"
+          fi
+
+      - name: Claude Code
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        env:
+          CLAUDE_BRANCH: ${{ steps.start.outputs.branch }}
+          CLAUDE_PUSH_BRANCH: ${{ steps.start.outputs.branch }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          base_branch: ${{ steps.start.outputs.base }}
+          prompt: ${{ steps.start.outputs.prompt }}
+          claude_args: ${{ steps.start.outputs.claude_args }}
+          settings: >-
+            {"hooks": {"PostToolUse": [{"matcher": "*", "hooks": [{"type": "command",
+            "command": "bash '${{ runner.temp }}/custom-dots/progress.sh'", "timeout": 10}]}]}}
+
+      - name: Report back to custom-dots
+        if: always()
+        env:
+          OUTCOME: ${{ steps.claude.outcome }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          SESSION_ID: ${{ steps.claude.outputs.session_id }}
+          BRANCH: ${{ steps.start.outputs.branch }}
+          SAVE_PATCH: ${{ steps.start.outputs.save_patch }}
+          START_SHA: ${{ steps.branch.outputs.start }}
+        run: |
+          dir="$RUNNER_TEMP/custom-dots"
+          [ -s "$dir/token" ] || exit 0
+          url="$(cat "$dir/url")"
+          auth="Authorization: Bearer $(cat "$dir/token")"
+          result='{}'
+          plan=''
+          if [ -n "$EXECUTION_FILE" ] && [ -s "$EXECUTION_FILE" ]; then
+            result="$(jq -c '[.[] | select(.type == "result")] | last // {} | {subtype, is_error, result, num_turns, duration_ms, total_cost_usd}' "$EXECUTION_FILE" 2> /dev/null || echo '{}')"
+            plan="$(jq -r '[.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use" and .name == "ExitPlanMode") | .input.plan // empty] | last // ""' "$EXECUTION_FILE" 2> /dev/null || true)"
+          fi
+          dirty=false
+          diffstat=''
+          patch='none'
+          if [ -d .git ]; then
+            git add -A > /dev/null 2>&1 || true
+            if ! git diff --cached --quiet 2> /dev/null; then
+              dirty=true
+              diffstat="$(git diff --cached --stat | tail -40)"
+              if [ "$SAVE_PATCH" = "true" ]; then
+                git diff --cached --binary > "$dir/changes.patch"
+                if [ "$(stat -c%s "$dir/changes.patch")" -gt 20000000 ]; then
+                  patch='too-big'
+                elif curl -fsS -X PUT "$url/api/runner/patch" -H "$auth" -H "Content-Type: text/plain" --data-binary @"$dir/changes.patch" > /dev/null; then
+                  patch='saved'
+                else
+                  patch='failed'
+                fi
+              fi
+            fi
+          fi
+          head="$(git rev-parse HEAD 2> /dev/null || true)"
+          remote="$(git ls-remote origin "refs/heads/$BRANCH" 2> /dev/null | cut -f1 || true)"
+          unpushed=false
+          if [ -n "$head" ] && [ "$head" != "$remote" ] && [ "$head" != "$START_SHA" ]; then unpushed=true; fi
+          if [ -n "$SESSION_ID" ]; then
+            f="$(find "$HOME/.claude/projects" -name "$SESSION_ID.jsonl" 2> /dev/null | head -1)"
+            if [ -n "$f" ]; then
+              gzip -c "$f" | curl -fsS -X PUT "$url/api/runner/transcript" -H "$auth" -H "Content-Type: application/gzip" --data-binary @- > /dev/null || true
+            fi
+          fi
+          jq -n --arg outcome "$OUTCOME" --arg sessionId "$SESSION_ID" --argjson result "$result" --arg plan "$plan" \
+            --arg head "$head" --arg remoteHead "$remote" --argjson dirty "$dirty" --arg diffStat "$diffstat" \
+            --arg patch "$patch" --argjson unpushed "$unpushed" \
+            '{outcome: $outcome, sessionId: $sessionId, result: $result, plan: $plan, head: $head, remoteHead: $remoteHead,
+              dirty: $dirty, diffStat: $diffStat, patch: $patch, unpushed: $unpushed}' \
+            | curl -fsS --retry 3 -X POST "$url/api/runner/finish" -H "$auth" -H "Content-Type: application/json" --data-binary @- > /dev/null
