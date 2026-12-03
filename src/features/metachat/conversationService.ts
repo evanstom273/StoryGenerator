@@ -12,6 +12,12 @@ import { prepareProposal, decideProposal } from "./libraryActions";
 import type { ResponseGenerator } from "./responseGenerator";
 import type { Attachment, ChatMessage, Conversation } from "./types";
 
+/** The first non-empty line of the opening message, capped at 70 characters. */
+export function titleFromMessage(text: string): string {
+  const firstLine = text.split(/\r?\n/).find((line) => line.trim()) ?? "";
+  return firstLine.trim().slice(0, 70) || "New conversation";
+}
+
 export function newConversation(attachments: Attachment[] = []): Conversation {
   const now = new Date().toISOString();
   return {
@@ -253,7 +259,7 @@ export class ConversationService {
         current = await this.save(
           {
             ...current,
-            title: isNew ? trimmed.slice(0, 70) : current.title,
+            title: isNew ? titleFromMessage(trimmed) : current.title,
             messages,
             request: {
               id: requestId,
