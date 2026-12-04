@@ -1,4 +1,4 @@
-# custom-dots workflow v2
+# custom-dots workflow v4
 # Added by custom-dots, Lyra's assistant app, to run coding sessions with Claude Code on
 # her Claude subscription (the CLAUDE_CODE_OAUTH_TOKEN secret). custom-dots starts it for each
 # session message: it asks custom-dots what to do, runs Claude Code on the session's
@@ -52,7 +52,7 @@ jobs:
           echo "::add-mask::$token"
           printf '%s' "$token" > "$dir/token"
           printf '%s' "$CALLBACK" > "$dir/url"
-          for f in progress.sh report.sh stop.sh; do
+          for f in progress.sh report.sh stop.sh setup.sh ask.sh; do
             jq -r --arg f "$f" '.scripts[$f] // ""' "$dir/start.json" > "$dir/$f"
           done
           jq -r .branch "$dir/start.json" > "$dir/branch"
@@ -110,6 +110,11 @@ jobs:
             git apply --index "$dir/approved.patch"
           fi
 
+      - name: Get ready
+        run: |
+          dir="$RUNNER_TEMP/custom-dots"
+          if [ -s "$dir/setup.sh" ]; then bash "$dir/setup.sh" || echo "::warning::custom-dots couldn't get everything ready."; fi
+
       - name: Claude Code
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -122,7 +127,9 @@ jobs:
           prompt: ${{ steps.start.outputs.prompt }}
           claude_args: ${{ steps.start.outputs.claude_args }}
           settings: >-
-            {"hooks": {"PostToolUse": [{"matcher": "*", "hooks": [{"type": "command",
+            {"hooks": {"PreToolUse": [{"matcher": "AskUserQuestion", "hooks": [{"type": "command",
+            "command": "bash '${{ runner.temp }}/custom-dots/ask.sh'", "timeout": 420}]}],
+            "PostToolUse": [{"matcher": "*", "hooks": [{"type": "command",
             "command": "bash '${{ runner.temp }}/custom-dots/progress.sh'", "timeout": 10}]}],
             "Stop": [{"hooks": [{"type": "command",
             "command": "bash '${{ runner.temp }}/custom-dots/stop.sh'", "timeout": 4500}]}]}}
