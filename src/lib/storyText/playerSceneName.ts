@@ -459,8 +459,19 @@ function wrapBareActionProseInUnquotedText(text: string) {
 	return rebuilt;
 }
 
+/** Words that follow a subject but are never bare verbs to inflect ("She would turn", "She never looks"). */
+const NON_CONJUGATING_WORDS = new Set([
+	"can", "could", "will", "would", "shall", "should", "may", "might", "must", "cannot",
+	"not", "never", "just", "also", "then", "still", "always", "even", "only", "now",
+	"too", "soon", "once", "almost", "barely", "hardly", "already", "instead", "again",
+]);
+
 function conjugateThirdPersonSingular(verb: string) {
 	const lower = verb.toLowerCase();
+	// Contractions ("doesn't", "won’t") and modals/adverbs are not verbs to inflect; adding "s" yields "doesn'ts".
+	if (/['’]/.test(lower) || NON_CONJUGATING_WORDS.has(lower)) {
+		return lower;
+	}
 	if (!lower || /^(is|was|are|were|has|have|had|does|do|did)$/.test(lower)) {
 		return lower;
 	}
@@ -674,7 +685,7 @@ function normalizeActionBeatInner(
 			const subject = inner.match(/^(He|She|They)\b/i)?.[1];
 			if (subject && subject.toLowerCase() !== pronoun.toLowerCase()) {
 				const corrected = `${pronoun}${inner.slice(subject.length)}`;
-				const correctedMatch = corrected.match(/^(He|She|They)\s+([A-Za-z][A-Za-z'-]*)(\b[\s\S]*)$/i);
+				const correctedMatch = corrected.match(/^(He|She|They)\s+([A-Za-z][A-Za-z'’-]*)(\b[\s\S]*)$/i);
 				if (correctedMatch?.[2]) {
 					const verb = verbForSubject(pronoun, correctedMatch[2]);
 					return `*${alignSelfPossessivesForSubject(`${pronoun} ${verb}${correctedMatch[3]}`, pronoun)}*`;
@@ -682,7 +693,7 @@ function normalizeActionBeatInner(
 				return `*${alignSelfPossessivesForSubject(corrected, pronoun)}*`;
 			}
 		}
-		const subjectMatch = inner.match(/^(He|She|They)\s+([A-Za-z][A-Za-z'-]*)(\b[\s\S]*)$/i);
+		const subjectMatch = inner.match(/^(He|She|They)\s+([A-Za-z][A-Za-z'’-]*)(\b[\s\S]*)$/i);
 		if (subjectMatch?.[1] && subjectMatch[2]) {
 			const normalizedVerb = verbForSubject(normalizeSubjectToken(subjectMatch[1]), subjectMatch[2]);
 			if (normalizedVerb !== subjectMatch[2].toLowerCase()) {
