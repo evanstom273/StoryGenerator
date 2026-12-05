@@ -23,6 +23,8 @@ import {
 	type LibrarySearchUniverseMode,
 } from "../../lib/librarySearch";
 import { cn } from "../../utils/cn";
+import type { PlayerCharacter } from "../../types/models";
+import { CharacterPreviewButton } from "../characters/CharacterSheetPreview";
 
 const selectClasses =
 	"w-full rounded-[8px] border border-divider bg-panel-muted px-3 py-2 text-[13px] text-ink outline-none transition focus:border-accent/[0.4] focus:ring-2 focus:ring-accent/[0.15]";
@@ -63,15 +65,18 @@ function formatResultStats(result: LibrarySearchResult) {
 function LibrarySearchResultRow({
 	result,
 	onNavigate,
+	previewCharacter,
 }: {
 	result: LibrarySearchResult;
 	onNavigate: () => void;
+	/** Character results get a Preview button beside the link. */
+	previewCharacter?: PlayerCharacter;
 }) {
-	return (
+	const link = (
 		<Link
 			to={result.href}
 			onClick={onNavigate}
-			className="flex items-start justify-between gap-3 rounded-[8px] border border-transparent px-3 py-2.5 transition hover:border-divider/[0.35] hover:bg-panel-muted/60"
+			className="flex min-w-0 flex-1 items-start justify-between gap-3 rounded-[8px] border border-transparent px-3 py-2.5 transition hover:border-divider/[0.35] hover:bg-panel-muted/60"
 		>
 			<div className="min-w-0">
 				<div className="flex flex-wrap items-center gap-2">
@@ -92,6 +97,16 @@ function LibrarySearchResultRow({
 				<div className="mt-1">{formatRelativeTime(result.updatedAt)}</div>
 			</div>
 		</Link>
+	);
+
+	if (!previewCharacter) {
+		return link;
+	}
+	return (
+		<div className="flex items-center gap-1">
+			{link}
+			<CharacterPreviewButton character={previewCharacter} className="mr-1" />
+		</div>
 	);
 }
 
@@ -550,6 +565,7 @@ export function LibrarySearchOverlay({
 										key={`${result.type}-${result.id}`}
 										result={result}
 										onNavigate={onClose}
+										previewCharacter={result.type === "character" ? getPlayerCharacterById(result.id) : undefined}
 									/>
 								))}
 							</div>
