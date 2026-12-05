@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { EmptyState } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
@@ -7,6 +7,7 @@ import { StoryMessageBubble } from "../components/story/StoryMessageBubble";
 import { StoryTranscriptView } from "../components/story/StoryTranscriptView";
 import { GuidedChapterProgressBar } from "../components/story/GuidedChapterProgressBar";
 import { StoryWorkspaceViewportPortal } from "../components/story/StoryWorkspaceViewportPortal";
+import { UndoDeleteToast } from "../components/story/UndoDeleteToast";
 import { GuidedChapterPlanModal } from "../components/story/GuidedChapterPlanModal";
 import { GenerationFailureModal } from "../components/story/GenerationFailureModal";
 import { StoryIndexDrawer } from "../components/story/StoryIndexDrawer";
@@ -152,6 +153,7 @@ export function StoryWorkspacePage() {
     sendChatMessage,
     setMessageDirectorIntent,
     updateMessage,
+    restoreDeletedMessage,
   } = useStoryEngine();
   const { setStoryThemeOverride } = useTheme();
   const story = storyId ? getStoryById(storyId) : undefined;
@@ -264,6 +266,8 @@ export function StoryWorkspacePage() {
   const [composerState, setComposerState] = useState(initialComposerState);
   const [editingMessage, setEditingMessage] = useState<StoryMessage | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [recentlyDeletedMessageId, setRecentlyDeletedMessageId] = useState<string | null>(null);
+  const dismissUndoDelete = useCallback(() => setRecentlyDeletedMessageId(null), []);
   const [isSavingMessage, setIsSavingMessage] = useState(false);
   const [showGuidedPlanModal, setShowGuidedPlanModal] = useState(false);
   const [chatInput, setChatInput] = useState("");
@@ -1107,6 +1111,7 @@ export function StoryWorkspacePage() {
     }
 
     await deleteMessage(message.id);
+    setRecentlyDeletedMessageId(message.id);
 
     if (editingMessage?.id === message.id) {
       setEditingMessage(null);
@@ -1813,6 +1818,18 @@ export function StoryWorkspacePage() {
           >
             Jump to Latest Chapter
           </button>
+        </StoryWorkspaceViewportPortal>
+      ) : null}
+
+      {recentlyDeletedMessageId ? (
+        <StoryWorkspaceViewportPortal>
+          <UndoDeleteToast
+            deletionKey={recentlyDeletedMessageId}
+            onUndo={async () => {
+              await restoreDeletedMessage(recentlyDeletedMessageId);
+            }}
+            onDismiss={dismissUndoDelete}
+          />
         </StoryWorkspaceViewportPortal>
       ) : null}
 

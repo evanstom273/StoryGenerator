@@ -1,11 +1,12 @@
 const DATABASE_NAME = "story-engine-db";
-const DATABASE_VERSION = 13;
+const DATABASE_VERSION = 14;
 
 export type StoreName =
   | "universes"
   | "playerCharacters"
   | "stories"
   | "messages"
+  | "deletedMessages"
   | "storyMetaMessages"
   | "metaChatConversations"
   | "metaChatThreads"
@@ -138,6 +139,9 @@ export function openStoryEngineDatabase() {
       ensureStore("developerBugs", { keyPath: "id" });
       ensureStore("developerFeatureRequests", { keyPath: "id" });
       ensureStore("developerTestingNotes", { keyPath: "id" });
+
+      const deletedMessages = ensureStore("deletedMessages", { keyPath: "id" });
+      ensureIndex(deletedMessages, "storyId", "storyId", { unique: false });
 
       const autoBackups = ensureStore("autoBackups", { keyPath: "id" });
       ensureIndex(autoBackups, "createdAt", "createdAt", { unique: false });

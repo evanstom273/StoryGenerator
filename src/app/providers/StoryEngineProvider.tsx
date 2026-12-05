@@ -33,6 +33,7 @@ import {
 } from "../../lib/dates";
 import { createEntityId } from "../../lib/ids";
 import { buildBranchRecords } from "../../lib/storyBranching";
+import { buildDeletedStoryMessage, partitionDeletedMessages } from "../../lib/messageBin";
 import { buildPlayerCharacterSwap } from "../../lib/storyPlayerCharacterSwap";
 import { createInheritedStoryIndex } from "../../lib/storyInheritance";
 import { createAIProvider } from "../../lib/ai/providerFactory";
@@ -234,6 +235,7 @@ import type {
   AIProviderType,
   AISettings,
   BackgroundJob,
+  DeletedStoryMessage,
   DeveloperBug,
   DeveloperBugDraft,
   DeveloperFeatureRequest,
@@ -379,7 +381,14 @@ interface StoryEngineContextValue {
     id: string,
     draft: Omit<StoryMessageDraft, "storyId">,
   ) => Promise<StoryMessage | null>;
+  /** Deletes a transcript message, keeping a copy in the story's Recently deleted bin. */
   deleteMessage: (id: string) => Promise<void>;
+  /** Deleted messages that can still be restored, most recently deleted first. */
+  listDeletedMessages: (storyId: string) => Promise<DeletedStoryMessage[]>;
+  /** Puts a deleted message back in its original place in the transcript. */
+  restoreDeletedMessage: (id: string) => Promise<StoryMessage>;
+  /** Removes a message from the bin for good. */
+  permanentlyDeleteMessage: (id: string) => Promise<void>;
   setMessageDirectorIntent: (
     messageId: string,
     intent: StoryMessage["directorIntent"] | null,
@@ -5102,9 +5111,38 @@ export function StoryEngineProvider({
 
         await assertStoryWritable(currentMessage.storyId);
 
+        // Keep a copy first so the delete can be undone from the toast or the bin.
+        await repository.saveDeletedStoryMessage(
+          buildDeletedStoryMessage(currentMessage, new Date().toISOString()),
+        );
         await repository.deleteStoryMessage(id);
         await touchStory(currentMessage.storyId);
         await hydrate(false);
+      },
+      async listDeletedMessages(storyId) {
+        const { kept, expired } = partitionDeletedMessages(await repository.listDeletedStoryMessages(storyId));
+        await Promise.all(expired.map((record) => repository.removeDeletedStoryMessage(record.id)));
+        return kept;
+      },
+      async restoreDeletedMessage(id) {
+        const record = await repository.getDeletedStoryMessage(id);
+        if (!record) {
+          throw new Error("That message is no longer in Recently deleted.");
+        }
+        if (!(await repository.getStory(record.storyId))) {
+          throw new Error("The story this message belonged to no longer exists.");
+        }
+        await assertStoryWritable(record.storyId);
+
+        // The original timestamp puts it back in the same place in the transcript.
+        await repository.saveStoryMessage(record.message);
+        await repository.removeDeletedStoryMessage(id);
+        await touchStory(record.storyId);
+        await hydrate(false);
+        return record.message;
+      },
+      async permanentlyDeleteMessage(id) {
+        await repository.removeDeletedStoryMessage(id);
       },
       async setMessageDirectorIntent(messageId, intent) {
         const currentMessage = await repository.getStoryMessage(messageId);

@@ -195,6 +195,15 @@ export interface Story {
   updatedAt: Timestamp;
 }
 
+/** A deleted transcript message kept so it can be restored; expires after 30 days. */
+export interface DeletedStoryMessage {
+  /** Same as the original message id. */
+  id: EntityId;
+  storyId: EntityId;
+  deletedAt: Timestamp;
+  message: StoryMessage;
+}
+
 export interface StoryMessage {
   id: EntityId;
   storyId: EntityId;

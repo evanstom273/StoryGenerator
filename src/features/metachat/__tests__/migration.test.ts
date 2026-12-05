@@ -51,7 +51,9 @@ it("upgrades a real version-12 database without deleting legacy messages, header
   old.close();
   const repository = createConversationRepository();
   await repository.migrateLegacy();
-  expect((await openStoryEngineDatabase()).version).toBe(13);
+  const upgraded = await openStoryEngineDatabase();
+  expect(upgraded.version).toBe(14);
+  expect(upgraded.objectStoreNames.contains("deletedMessages")).toBe(true);
   expect(await getAllFromStore("storyMetaMessages")).toEqual([legacyMessage]);
   expect(await getAllFromStore("storyUiStates")).toEqual([draft]);
   expect((await repository.list())[0].messages[0].content).toBe(

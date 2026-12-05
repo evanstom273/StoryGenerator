@@ -2,6 +2,7 @@ import type { Conversation } from "../features/metachat/types";
 import type {
   AISettings,
   BackgroundJob,
+  DeletedStoryMessage,
   DeveloperBug,
   DeveloperFeatureRequest,
   DeveloperTestingNote,
@@ -78,6 +79,11 @@ export interface StoryEngineRepository {
   getStoryMessage(id: EntityId): Promise<StoryMessage | null>;
   saveStoryMessage(message: StoryMessage): Promise<StoryMessage>;
   deleteStoryMessage(id: EntityId): Promise<void>;
+  listDeletedStoryMessages(storyId: EntityId): Promise<DeletedStoryMessage[]>;
+  listAllDeletedStoryMessages(): Promise<DeletedStoryMessage[]>;
+  getDeletedStoryMessage(id: EntityId): Promise<DeletedStoryMessage | null>;
+  saveDeletedStoryMessage(record: DeletedStoryMessage): Promise<DeletedStoryMessage>;
+  removeDeletedStoryMessage(id: EntityId): Promise<void>;
   listMetaChatConversations(): Promise<MetaChatConversation[]>;
   saveMetaChatConversation(record: MetaChatConversation): Promise<MetaChatConversation>;
   deleteMetaChatConversation(id: EntityId): Promise<void>;
@@ -194,6 +200,7 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
     async deleteStory(id) {
       await deleteFromStore("stories", id);
       await deleteAllByIndex("messages", "storyId", id);
+      await deleteAllByIndex("deletedMessages", "storyId", id);
       await deleteAllByIndex("storyChapters", "storyId", id);
       await deleteAllByIndex("storySummaries", "storyId", id);
       await deleteAllByIndex("storyStates", "storyId", id);
@@ -217,6 +224,21 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
     },
     deleteStoryMessage(id) {
       return deleteFromStore("messages", id);
+    },
+    listDeletedStoryMessages(storyId) {
+      return getAllByIndex<DeletedStoryMessage>("deletedMessages", "storyId", storyId);
+    },
+    listAllDeletedStoryMessages() {
+      return getAllFromStore<DeletedStoryMessage>("deletedMessages");
+    },
+    getDeletedStoryMessage(id) {
+      return getFromStore<DeletedStoryMessage>("deletedMessages", id);
+    },
+    saveDeletedStoryMessage(record) {
+      return putInStore("deletedMessages", record);
+    },
+    removeDeletedStoryMessage(id) {
+      return deleteFromStore("deletedMessages", id);
     },
     async listMetaChatConversations() {
       const conversations = await getAllFromStore<MetaChatConversation>("metaChatConversations");
@@ -828,6 +850,7 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
       await Promise.all([
         clearStore("stories"),
         clearStore("messages"),
+        clearStore("deletedMessages"),
         clearStore("storyChapters"),
         clearStore("storySummaries"),
         clearStore("storyStates"),
@@ -848,6 +871,7 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
         clearStore("metaChatConversations"),
         clearStore("storyMetaMessages"),
         clearStore("messages"),
+        clearStore("deletedMessages"),
         clearStore("stories"),
         clearStore("playerCharacters"),
         clearStore("universes"),
