@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { CharacterPreviewButton } from "../components/characters/CharacterSheetPreview";
+import { filterCharactersBySearch } from "../lib/characterSearch";
 import { strToU8, zipSync } from "fflate";
 import { useSearchParams } from "react-router-dom";
 import { cn } from "../utils/cn";
@@ -208,6 +209,11 @@ export function SettingsPage() {
   >("story");
   const [itemExportUniverseId, setItemExportUniverseId] = useState<string>("");
   const [itemExportCharacterIds, setItemExportCharacterIds] = useState<string[]>([]);
+  const [exportCharacterSearch, setExportCharacterSearch] = useState("");
+  const exportableCharacters = useMemo(
+    () => filterCharactersBySearch(playerCharacters, exportCharacterSearch, stories),
+    [playerCharacters, exportCharacterSearch, stories],
+  );
   const [itemExportStoryIds, setItemExportStoryIds] = useState<string[]>([]);
   const [itemExportStoryFormat, setItemExportStoryFormat] = useState<
     "json" | "story-markdown" | "markdown" | "txt" | "pdf"
@@ -1228,8 +1234,17 @@ export function SettingsPage() {
                   help="Select one or more character sheets. Multiple selections are packaged into a ZIP."
                 >
                   {playerCharacters.length ? (
+                    <TextInput
+                      className="mb-2"
+                      value={exportCharacterSearch}
+                      onChange={(event) => setExportCharacterSearch(event.target.value)}
+                      placeholder="Search characters, e.g. jamie marine or a story title"
+                      aria-label="Search player characters to export"
+                    />
+                  ) : null}
+                  {exportableCharacters.length ? (
                     <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                      {playerCharacters.map((character) => {
+                      {exportableCharacters.map((character) => {
                         const selected = itemExportCharacterIds.includes(character.id);
                         const details = [
                           character.age ? `Age ${character.age}` : "",
@@ -1262,12 +1277,12 @@ export function SettingsPage() {
                       })}
                     </div>
                   ) : (
-                    <div className="rounded-[10px] border border-divider/[0.45] bg-panel-muted/40 px-4 py-3 text-sm text-ink-muted">No player characters</div>
+                    <div className="rounded-[10px] border border-divider/[0.45] bg-panel-muted/40 px-4 py-3 text-sm text-ink-muted">{playerCharacters.length ? "No characters match that search." : "No player characters"}</div>
                   )}
                   <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-ink-muted">
                     <span>{itemExportCharacterIds.length} selected</span>
                     <div className="flex gap-2">
-                      <button type="button" className="hover:text-ink" onClick={() => setItemExportCharacterIds(playerCharacters.map((character) => character.id))}>Select all</button>
+                      <button type="button" className="hover:text-ink" onClick={() => setItemExportCharacterIds((current) => [...new Set([...current, ...exportableCharacters.map((character) => character.id)])])}>{exportCharacterSearch.trim() ? "Select shown" : "Select all"}</button>
                       <button type="button" className="hover:text-ink" onClick={() => setItemExportCharacterIds([])}>Clear</button>
                     </div>
                   </div>

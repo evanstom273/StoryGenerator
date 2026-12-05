@@ -135,6 +135,65 @@ function scoreValues(query: string, values: Array<string | undefined | null>, we
 	return values.reduce((total, value) => total + scoreTextMatch(query, value, weight), 0);
 }
 
+export function tokenizeQuery(query: string) {
+	return normalizeQuery(query).split(/\s+/).filter(Boolean);
+}
+
+type FieldGroup = { values: Array<string | undefined | null>; weight: number };
+
+/**
+ * Every word of the query must appear somewhere in the item (any field, any order),
+ * so "jamie marine" narrows to the one sheet that mentions both. Returns 0 when a
+ * word is missing. The whole phrase still adds a bonus, so exact titles rank first.
+ */
+export function scoreFieldGroups(query: string, groups: FieldGroup[]) {
+	const tokens = tokenizeQuery(query);
+	if (!tokens.length) {
+		return 0;
+	}
+	let total = 0;
+	for (const token of tokens) {
+		const tokenScore = groups.reduce((sum, group) => sum + scoreValues(token, group.values, group.weight), 0);
+		if (tokenScore <= 0) {
+			return 0;
+		}
+		total += tokenScore;
+	}
+	if (tokens.length > 1) {
+		total += groups.reduce((sum, group) => sum + scoreValues(normalizeQuery(query), group.values, group.weight), 0);
+	}
+	return total;
+}
+
+/**
+ * A short excerpt around the first query word found in `texts` that is not part of
+ * `ignore` (for example the character's own name), so look-alike results show what
+ * actually sets them apart. Returns null when nothing distinguishing matched.
+ */
+export function buildMatchSnippet(
+	query: string,
+	texts: Array<string | undefined | null>,
+	ignore = "",
+	radius = 60,
+) {
+	const ignored = ignore.toLowerCase();
+	const tokens = tokenizeQuery(query).filter((token) => !ignored.includes(token));
+	for (const token of tokens) {
+		for (const text of texts) {
+			const value = text?.replace(/\s+/g, " ").trim();
+			if (!value) continue;
+			const index = value.toLowerCase().indexOf(token);
+			if (index < 0) continue;
+			// Start at the matched sentence when it is close, so shared openings are skipped.
+			const sentenceStart = Math.max(value.lastIndexOf(". ", index) + 2, value.lastIndexOf("\n", index) + 1, 0);
+			const start = index - sentenceStart <= radius ? sentenceStart : index - radius;
+			const end = Math.min(value.length, index + token.length + radius * 2);
+			return `${start > 0 ? "…" : ""}${value.slice(start, end).trim()}${end < value.length ? "…" : ""}`;
+		}
+	}
+	return null;
+}
+
 function compareByDate(left: string, right: string) {
 	return new Date(right).getTime() - new Date(left).getTime();
 }
@@ -346,10 +405,12 @@ function searchStories(
 			const characterName = context.getPlayerCharacterById(story.playerCharacterId)?.name;
 			const messageCount = metrics.storyMessageCounts.get(story.id) ?? context.getMessagesForStory(story.id).length;
 			const chapterCount = metrics.storyChapterCounts.get(story.id) ?? context.getChaptersForStory(story.id).length;
-			const score = scoreValues(query, [story.title], 40)
-				+ scoreValues(query, [story.currentSummary, universeNames, characterName, story.openingPrompt], 12)
-				+ (query && String(messageCount).includes(query) ? 8 : 0)
-				+ (query && String(chapterCount).includes(query) ? 6 : 0);
+			const score = scoreFieldGroups(query, [
+				{ values: [story.title], weight: 40 },
+				{ values: [story.currentSummary, universeNames, characterName, story.openingPrompt], weight: 12 },
+				{ values: [String(messageCount)], weight: 8 },
+				{ values: [String(chapterCount)], weight: 6 },
+			]);
 
 			const badges: string[] = ["Story"];
 			if (story.isArchived) {
@@ -416,10 +477,10 @@ function searchUniverses(
 			const wikiLabels = (universe.wikiUrls ?? []).map((source) => source.label).filter(Boolean);
 			const storyCount = metrics.universeStoryCounts.get(universe.id) ?? 0;
 			const characterCount = metrics.universeCharacterCounts.get(universe.id) ?? 0;
-			const score = scoreValues(query, [universe.name], 40)
-				+ scoreValues(
-					query,
-					[
+			const score = scoreFieldGroups(query, [
+				{ values: [universe.name], weight: 40 },
+				{
+					values: [
 						universe.description,
 						universe.concept,
 						universe.genreTheme,
@@ -429,9 +490,10 @@ function searchUniverses(
 						universe.wikiUrl,
 						...wikiLabels,
 					],
-					12,
-				)
-				+ (query && String(storyCount).includes(query) ? 6 : 0);
+					weight: 12,
+				},
+				{ values: [String(storyCount)], weight: 6 },
+			]);
 
 			const badges = ["Universe"];
 			if (universe.mode === "referenced") {
@@ -495,25 +557,37 @@ function searchCharacters(
 				.filter(Boolean)
 				.join(", ");
 			const storyCount = metrics.characterStoryCounts.get(character.id) ?? 0;
-			const score = scoreValues(query, [character.name], 40)
-				+ scoreValues(
-					query,
-					[
+			const storyTitles = context.stories
+				.filter((story) => story.playerCharacterId === character.id && !story.isArchived)
+				.map((story) => story.title);
+			const sheetTexts = [
+				character.characterConcept,
+				character.personality,
+				character.background,
+				character.appearance,
+				character.goals,
+				character.notes,
+			];
+			const score = scoreFieldGroups(query, [
+				{ values: [character.name], weight: 40 },
+				{
+					values: [
 						...(character.aliases ?? []),
-						character.characterConcept,
-						character.background,
-						character.notes,
-						character.appearance,
-						character.personality,
+						...sheetTexts,
 						character.gender,
 						character.pronouns,
 						character.species,
 						character.age,
 						universeNames,
 					],
-					12,
-				)
-				+ (query && String(storyCount).includes(query) ? 6 : 0);
+					weight: 12,
+				},
+				{ values: storyTitles, weight: 10 },
+				{ values: [String(storyCount)], weight: 6 },
+			]);
+			// Same-named sheets share their opening text, so show what matched instead.
+			const description =
+				buildMatchSnippet(query, sheetTexts, character.name) ?? character.characterConcept?.slice(0, 120);
 
 			return {
 				type: "character" as const,
@@ -521,8 +595,10 @@ function searchCharacters(
 				title: character.name,
 				subtitle: universeNames || undefined,
 				meta: [
-					character.characterConcept?.slice(0, 120),
-					`${storyCount} active ${storyCount === 1 ? "story" : "stories"}`,
+					description,
+					storyTitles.length
+						? `In: ${storyTitles.slice(0, 2).join(", ")}${storyTitles.length > 2 ? ` +${storyTitles.length - 2} more` : ""}`
+						: `${storyCount} active ${storyCount === 1 ? "story" : "stories"}`,
 				]
 					.filter(Boolean)
 					.join(" · "),
