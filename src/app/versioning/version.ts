@@ -8,9 +8,26 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.1.0";
+export const APP_VERSION = "4.2.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.2.0": {
+    title: "Cloud Sync, Undo & Better Search",
+    releasedAt: "2026-12-08T00:00:00+00:00",
+    added: [
+      "Cloud sync: your universes, characters and stories stay the same on every device through your own Cloudflare database. Turn it on in Settings → Data → Cloud sync & backup with your sync key",
+      "Cloud backups: scheduled backups are also stored online (the latest 30), with Back up to cloud now and Restore. API keys and AI settings never leave the device",
+      "Undo after deleting a message, plus a Recently deleted bin in Story Settings that keeps deleted messages for 30 days",
+      "Search matches every word anywhere in an item, so \"jamie marine\" finds that one Jamie, and characters also match the titles of their stories",
+      "Character search results show the sentence that matched, which stories the character is in, and a Preview button",
+      "Search boxes in the story-start player picker and the Settings export list, with Select shown",
+    ],
+    fixed: [
+      "Contractions in action beats no longer turn into broken words such as \"doesn'ts\"",
+      "Garbled characters in a few Settings labels",
+    ],
+    knownIssues: [],
+  },
   "4.1.0": {
     title: "Branching, Claude & Director Control",
     releasedAt: "2026-12-03T00:00:00+00:00",

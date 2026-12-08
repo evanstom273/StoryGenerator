@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CharacterPreviewButton } from "../components/characters/CharacterSheetPreview";
 import { filterCharactersBySearch } from "../lib/characterSearch";
+import { CloudSyncPanel } from "../components/settings/CloudSyncPanel";
 import { strToU8, zipSync } from "fflate";
 import { useSearchParams } from "react-router-dom";
 import { cn } from "../utils/cn";
@@ -830,7 +831,7 @@ export function SettingsPage() {
               Design Document
             </div>
             <p className="mt-2 text-[13px] leading-6 text-ink-muted">
-              The complete technical architecture and design reference for Story Engine â€” architecture,
+              The complete technical architecture and design reference for Story Engine — architecture,
               data models, AI pipeline, story text rules, and more.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -1087,6 +1088,7 @@ export function SettingsPage() {
       {/* Data tab */}
       {activeTab === "data" && (
         <div className="space-y-5">
+          <CloudSyncPanel />
           <Panel variant="flat">
             <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Backup & Restore</div>
             <p className="mt-2 text-[13px] leading-6 text-ink-muted">
@@ -1102,7 +1104,7 @@ export function SettingsPage() {
                   onChange={(event) => setBackupFile(event.target.files?.[0] ?? null)}
                 />
                 <div className="text-[11px] text-ink-muted">
-                  Android file pickers can mislabel JSON files â€” file filtering is disabled. The app validates contents during import.
+                  Android file pickers can mislabel JSON files — file filtering is disabled. The app validates contents during import.
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="ghost" onClick={handleImportBackup} disabled={!backupFile}>
@@ -1208,7 +1210,7 @@ export function SettingsPage() {
             <div className="mt-3 space-y-3">
               <Field
                 label="Type"
-                help="What kind of item to export â€” a full story (with format options), a universe, or a player character."
+                help="What kind of item to export — a full story (with format options), a universe, or a player character."
               >
                 <SelectInput
                   value={itemExportType}
@@ -1486,7 +1488,7 @@ export function SettingsPage() {
                     }
                   }}
                 >
-                  {dangerZoneLoading === "stories" ? "Deletingâ€¦" : "Delete All Stories"}
+                  {dangerZoneLoading === "stories" ? "Deleting…" : "Delete All Stories"}
                 </Button>
               </div>
 
@@ -1521,7 +1523,7 @@ export function SettingsPage() {
                     }
                   }}
                 >
-                  {dangerZoneLoading === "characters" ? "Deletingâ€¦" : "Delete All Characters"}
+                  {dangerZoneLoading === "characters" ? "Deleting…" : "Delete All Characters"}
                 </Button>
               </div>
 
@@ -1556,7 +1558,7 @@ export function SettingsPage() {
                     }
                   }}
                 >
-                  {dangerZoneLoading === "universes" ? "Deletingâ€¦" : "Delete All Universes"}
+                  {dangerZoneLoading === "universes" ? "Deleting…" : "Delete All Universes"}
                 </Button>
               </div>
             </div>
