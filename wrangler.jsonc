@@ -1,8 +1,26 @@
 {
   "name": "storygenerator",
   "compatibility_date": "2026-10-05",
+  // Serves the built app and the private sync/backup APIs (see worker/index.ts).
+  "main": "worker/index.ts",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Only /api/* reaches the Worker first; everything else is the app as before.
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "SYNC_DB",
+      "database_name": "storyengine-sync",
+      "database_id": "481848f5-9c32-4492-97e1-8b0861b78eef"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BACKUPS",
+      "bucket_name": "storyengine-backups"
+    }
+  ]
 }

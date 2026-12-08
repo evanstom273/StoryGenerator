@@ -5,6 +5,7 @@ import {
 } from "./autoBackupStorage";
 import { getAutoBackupIntervalMs } from "./autoBackupSchedule";
 import { downloadFile } from "./download";
+import { uploadCloudBackupIfEnabled } from "./sync/cloudBackup";
 
 const LAST_BACKUP_AT_KEY = "story-engine:backup:lastBackupAt";
 const LAST_BACKUP_SIGNATURE_KEY = "story-engine:backup:lastBackupSignature";
@@ -220,6 +221,9 @@ export async function runAutoBackupIfNeeded(repository: StoryEngineRepository) {
 	const filename = buildTimestampedFilename(new Date());
 	const json = JSON.stringify(backup, null, 2);
 	const createdAt = new Date().toISOString();
+
+	// A copy also goes to the cloud when sync is on, so a wiped device loses nothing.
+	await uploadCloudBackupIfEnabled(backup);
 
 	if (await isAndroidNative()) {
 		await persistAndroidBackup(filename, json);
