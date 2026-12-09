@@ -13,6 +13,7 @@ import { pendingUploadCount, runCloudSync, syncApi, SyncRequestError } from "../
 import { TextInput } from "../forms/Fields";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
+import { AiConnectionSection } from "./AiConnectionSection";
 
 function describeError(error: unknown) {
 	if (error instanceof SyncRequestError && error.code === "not_configured") {
@@ -205,6 +206,8 @@ export function CloudSyncPanel() {
 					)}
 				</div>
 			) : null}
+
+			{status.enabled ? <AiConnectionSection /> : null}
 		</Panel>
 	);
 }

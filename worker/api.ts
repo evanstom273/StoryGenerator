@@ -14,14 +14,16 @@ import {
 	type SyncChange,
 	type SyncPulledChange,
 } from "../src/lib/sync/syncStores";
+import { LINK_SCHEMA, createLink, deleteLink, readLink } from "./mcp/link";
 
 // Minimal shapes of the Cloudflare bindings used here (avoids a types dependency).
 interface D1PreparedStatement {
 	bind(...values: unknown[]): D1PreparedStatement;
 	all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+	first<T = Record<string, unknown>>(): Promise<T | null>;
 	run(): Promise<unknown>;
 }
-interface D1Database {
+export interface D1Database {
 	prepare(query: string): D1PreparedStatement;
 	batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
 	exec(query: string): Promise<unknown>;
@@ -71,11 +73,14 @@ const SCHEMA = [
 		PRIMARY KEY (store, id)
 	)`,
 	"CREATE INDEX IF NOT EXISTS records_seq ON records (seq)",
+	// Lets the AI connection fetch one story's messages without scanning every record.
+	"CREATE INDEX IF NOT EXISTS records_story ON records (store, json_extract(data, '$.storyId'))",
+	LINK_SCHEMA,
 ];
 
 let schemaReady: Promise<void> | null = null;
 
-function ensureSchema(db: D1Database) {
+export function ensureSchema(db: D1Database) {
 	schemaReady ??= db
 		.batch(SCHEMA.map((sql) => db.prepare(sql)))
 		.then(() => undefined)
@@ -221,6 +226,21 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
 	try {
 		if (url.pathname === "/api/sync/status" && request.method === "GET") {
 			return json({ ok: true, sync: Boolean(env.SYNC_DB), backups: Boolean(env.BACKUPS) });
+		}
+
+		if (url.pathname === "/api/mcp-link") {
+			if (!env.SYNC_DB) return json({ error: "not_configured", message: "The sync database is not connected." }, 503);
+			await ensureSchema(env.SYNC_DB);
+			if (request.method === "GET") return json(await readLink(env.SYNC_DB));
+			if (request.method === "DELETE") {
+				await deleteLink(env.SYNC_DB);
+				return json({ enabled: false, access: null, createdAt: null });
+			}
+			if (request.method === "POST") {
+				const body = (await request.json().catch(() => null)) as { access?: unknown } | null;
+				const access = body?.access === "edit" ? "edit" : "read";
+				return json(await createLink(env.SYNC_DB, access));
+			}
 		}
 
 		if (url.pathname.startsWith("/api/sync/")) {
