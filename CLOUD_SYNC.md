@@ -67,3 +67,29 @@ in `wrangler.jsonc`.
 - `worker/api.ts`: auth, `/api/sync/push`, `/api/sync/pull`, `/api/backups`.
 - `src/lib/sync/`: shared store list, per-device settings, sync engine, scheduler, cloud backups.
 - `src/components/settings/CloudSyncPanel.tsx`: the Settings → Data panel.
+
+## AI connection (ChatGPT, Claude)
+
+A secret connector link that lets ChatGPT or Claude read StoryEngine directly, so story
+archives don't need uploading. It reads the synced copy in D1, so it sees whatever your
+devices have synced.
+
+**Set up:** Settings → Data → Cloud sync & backup → AI connection → choose *Look only* or
+*Look and edit* → *Turn on and make a link* → *Copy*. In ChatGPT (developer mode):
+Settings → Connectors → add a custom connector, paste the link, authentication **none**.
+In Claude: add a custom connector with the same link.
+
+**Tools:** `search`, `list_stories`, `get_story` (with its chapter list), `read_chapter`
+(a chapter's transcript, `latest` for the newest; entries headed **YOU** are your own
+turns and Director notes, **STORYENGINE** ones were generated), `get_story_index`,
+`list_characters`, `get_character`, `list_universes`, `get_universe`, `get_changelog`,
+`get_design_document`. With *Look and edit* also `create_character` and
+`update_character`; those sheets reach your devices at their next sync.
+
+**Safety:** the link is the key, so keep it private. *New link* stops the old one
+straight away, and *Turn off* stops it completely. Only a hash of the key is stored. The
+AI connection never sees API keys or AI settings, and can't write or delete story
+content.
+
+**Code:** `worker/mcp/` (protocol, tools, D1 access, link storage) and
+`src/components/settings/AiConnectionSection.tsx`.

@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.2.0";
+export const APP_VERSION = "4.3.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.3.0": {
+    title: "ChatGPT & Claude Connector",
+    releasedAt: "2026-12-09T00:00:00+00:00",
+    added: [
+      "AI connection: a private connector link that lets ChatGPT or Claude search and read your stories, chapters, Story Index, character sheets, universes, changelog and design document directly, with no archive uploads. Settings → Data → AI connection",
+      "Chapter transcripts read through the connector mark which entries are yours (your character's turns and Director notes) and which StoryEngine generated",
+      "With Look and edit access, ChatGPT or Claude can create and update character sheets, which reach your devices at the next sync",
+    ],
+    knownIssues: [],
+  },
   "4.2.0": {
     title: "Cloud Sync, Undo & Better Search",
     releasedAt: "2026-12-08T00:00:00+00:00",
