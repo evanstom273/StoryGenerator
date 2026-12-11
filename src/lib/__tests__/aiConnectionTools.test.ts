@@ -128,6 +128,20 @@ describe("AI connection tools", () => {
 		expect((memory.stores.playerCharacters!.get(id) as PlayerCharacter).personality).toBe("Loves rocks.");
 	});
 
+	it("queues a character for StoryEngine to generate from a concept", async () => {
+		const memory = memoryData();
+		expect((await call("read", "generate_character", { universe: "b99", name: "Ellie", concept: "Rock collector." }, memory.data)).isError).toBe(true);
+		const queuedResult = await call("edit", "generate_character", { universe: "Brooklyn 99", name: "Ellie Peralta", concept: "Jake and Amy's youngest. Collects rocks.", pronouns: "she/her" }, memory.data);
+		expect(queuedResult.text).toContain("Queued \"Ellie Peralta\"");
+		const id = memory.writes[0]!.id;
+		const stored = memory.stores.playerCharacters!.get(id) as PlayerCharacter;
+		expect(stored.characterConcept).toBe("Jake and Amy's youngest. Collects rocks.");
+		expect(stored.pronouns).toBe("she/her");
+		expect(stored.pendingGeneration?.requestedBy).toBe("chatgpt");
+		const sheetText = (await call("read", "get_character", { character: id }, memory.data)).text;
+		expect(sheetText).toContain("Generation status: queued.");
+	});
+
 	it("serves the changelog and design document sections", async () => {
 		expect((await call("read", "get_changelog")).text).toContain(`Current version: ${APP_VERSION}`);
 		const section = (await call("read", "get_design_document", { section: "story index" })).text;

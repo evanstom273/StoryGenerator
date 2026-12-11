@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.3.0";
+export const APP_VERSION = "4.4.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.4.0": {
+    title: "Generate Characters from ChatGPT",
+    releasedAt: "2026-12-11T00:00:00+00:00",
+    added: [
+      "generate_character for the AI connection: ChatGPT or Claude writes just the character concept, and StoryEngine generates the rest of the sheet with its own Generate character details, on your device, the next time the app is open",
+      "Sheets waiting to be generated show a note on their page, and a reason if generation failed",
+    ],
+    knownIssues: [],
+  },
   "4.3.0": {
     title: "ChatGPT & Claude Connector",
     releasedAt: "2026-12-09T00:00:00+00:00",
