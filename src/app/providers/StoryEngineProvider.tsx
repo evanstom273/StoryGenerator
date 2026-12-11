@@ -362,6 +362,11 @@ interface StoryEngineContextValue {
     mergedDuplicates: number;
     updatedStories: number;
   }>;
+  /** Saves the outcome of a queued generation: the generated fields, or the failure. */
+  settlePendingCharacterGeneration: (
+    id: string,
+    outcome: { patch: Partial<PlayerCharacterDraft> } | { error: string },
+  ) => Promise<void>;
   updatePlayerCharacter: (
     id: string,
     draft: PlayerCharacterDraft,
@@ -4025,6 +4030,35 @@ export function StoryEngineProvider({
         await hydrate(false);
 
         return { mergedDuplicates, updatedStories };
+      },
+      async settlePendingCharacterGeneration(id, outcome) {
+        const current = await repository.getPlayerCharacter(id);
+        if (!current?.pendingGeneration) return;
+        const now = new Date().toISOString();
+        let next: PlayerCharacter;
+        if ("patch" in outcome) {
+          // Only fill fields that are still empty, so edits made while it waited are kept.
+          next = { ...current };
+          for (const [field, value] of Object.entries(outcome.patch)) {
+            const existing = (current as unknown as Record<string, unknown>)[field];
+            if (typeof value === "string" && !(typeof existing === "string" && existing.trim())) {
+              (next as unknown as Record<string, unknown>)[field] = value;
+            }
+          }
+          delete next.pendingGeneration;
+        } else {
+          next = {
+            ...current,
+            pendingGeneration: {
+              ...current.pendingGeneration,
+              attempts: (current.pendingGeneration.attempts ?? 0) + 1,
+              lastAttemptAt: now,
+              lastError: outcome.error.slice(0, 300),
+            },
+          };
+        }
+        await repository.savePlayerCharacter(next);
+        await hydrate(false);
       },
       async updatePlayerCharacter(id, draft) {
         const currentCharacter = await repository.getPlayerCharacter(id);

@@ -31,8 +31,17 @@ export function PlayerCharacterSheetView({
   const knownTies = normalizePlayerCharacterKnownTies(character.knownTies);
   const linkedIds = normalizeLinkedCharacterIds(character.linkedCharacterIds, character.id);
 
+  const pending = character.pendingGeneration;
+
   return (
     <>
+      {pending ? (
+        <div className="mb-3 rounded-[8px] border border-amber-400/25 bg-amber-400/10 px-3.5 py-2.5 text-[12px] leading-5 text-amber-100">
+          {pending.lastError
+            ? `Generating the rest of this sheet failed: ${pending.lastError}`
+            : "Waiting to be generated: StoryEngine fills in the rest of this sheet from its concept in a moment."}
+        </div>
+      ) : null}
       <dl className="divide-y divide-divider/[0.3]">
         <SheetRow label="Universes">{universeNames.join(", ") || "Not specified"}</SheetRow>
         <SheetRow label="Age">{character.age || "Not specified"}</SheetRow>

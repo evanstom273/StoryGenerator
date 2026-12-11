@@ -51,6 +51,9 @@ export async function syncApi<T>(path: string, init: RequestInit = {}, token = r
 
 export type SyncRunResult = { pulled: number; pushed: number; rejected: number };
 
+/** Fired on window after every successful sync pass, with the SyncRunResult as detail. */
+export const SYNC_COMPLETE_EVENT = "story-engine:sync-complete";
+
 async function pullAll(deviceId: string) {
 	let cursor = readSyncCursor();
 	let pulled = 0;
@@ -115,7 +118,11 @@ export function runCloudSync(): Promise<SyncRunResult> {
 			const pulled = await pullAll(deviceId);
 			const { pushed, rejected } = await pushAll(deviceId);
 			recordSyncResult(null);
-			return { pulled, pushed, rejected };
+			const result = { pulled, pushed, rejected };
+			if (typeof window !== "undefined") {
+				window.dispatchEvent(new CustomEvent<SyncRunResult>(SYNC_COMPLETE_EVENT, { detail: result }));
+			}
+			return result;
 		} catch (error) {
 			recordSyncResult(error instanceof Error ? error.message : "Sync failed.");
 			throw error;

@@ -83,8 +83,17 @@ In Claude: add a custom connector with the same link.
 (a chapter's transcript, `latest` for the newest; entries headed **YOU** are your own
 turns and Director notes, **STORYENGINE** ones were generated), `get_story_index`,
 `list_characters`, `get_character`, `list_universes`, `get_universe`, `get_changelog`,
-`get_design_document`. With *Look and edit* also `create_character` and
-`update_character`; those sheets reach your devices at their next sync.
+`get_design_document`. With *Look and edit* also `generate_character`,
+`create_character` and `update_character`; those sheets reach your devices at their next
+sync.
+
+**`generate_character`** is the one to use for new characters: the AI gives a name and a
+character concept, and StoryEngine writes the rest with its own generator, the same code as
+the *Generate character details* button, on your device with your AI settings. The sheet
+is queued until StoryEngine is open on one of your devices (within a minute if it is open
+now), then synced back; the AI can read the finished sheet with `get_character`. Only empty
+fields are filled. A failure (e.g. no API key on that device) is retried every 10 minutes,
+up to 5 times, and shown on the sheet.
 
 **Safety:** the link is the key, so keep it private. *New link* stops the old one
 straight away, and *Turn off* stops it completely. Only a hash of the key is stored. The

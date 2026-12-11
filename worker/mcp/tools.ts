@@ -193,7 +193,7 @@ export function createStoryEngineTools(options: {
 	function describeCharacter(lib: Library, character: PlayerCharacter) {
 		const stories = lib.stories.filter((s) => s.playerCharacterId === character.id && !s.isArchived).map((s) => s.title);
 		const concept = character.characterConcept?.trim().replace(/\s+/g, " ") ?? "";
-		return `${character.name} (id ${character.id}) · ${universeNames(lib, character)}${
+		return `${character.name} (id ${character.id})${character.pendingGeneration ? " · waiting to be generated" : ""} · ${universeNames(lib, character)}${
 			concept ? ` · ${concept.slice(0, 140)}${concept.length > 140 ? "…" : ""}` : " · empty sheet"
 		}${stories.length ? ` · in: ${stories.join(", ")}` : ""}`;
 	}
@@ -201,12 +201,22 @@ export function createStoryEngineTools(options: {
 	const describeUniverse = (universe: Universe) =>
 		`${universe.name} (id ${universe.id})${universe.description?.trim() ? ` · ${universe.description.trim().slice(0, 140)}` : ""}`;
 
+	function generationStatus(character: PlayerCharacter) {
+		const pending = character.pendingGeneration;
+		if (!pending) return null;
+		if (pending.lastError) {
+			return `Generation status: StoryEngine tried ${pending.attempts ?? 1} time(s) and failed: ${pending.lastError}`;
+		}
+		return "Generation status: queued. StoryEngine fills in the rest of this sheet the next time it is open on one of Lyra's devices (within a minute if it is open now).";
+	}
+
 	function characterSheet(lib: Library, character: PlayerCharacter) {
 		const linked = (character.linkedCharacterIds ?? []).map((id) => `${characterName(lib, id)} (id ${id})`);
 		const stories = lib.stories.filter((s) => s.playerCharacterId === character.id).map((s) => `${s.title} (id ${s.id})`);
 		return joinLines([
 			`# ${character.name}`,
 			`id: ${character.id}`,
+			generationStatus(character),
 			line("Universes", universeNames(lib, character)),
 			line("Aliases", character.aliases?.join(", ")),
 			line("Age", character.age),
@@ -587,9 +597,64 @@ export function createStoryEngineTools(options: {
 			},
 		},
 		{
+			name: "generate_character",
+			title: "Generate a character sheet from a concept",
+			description:
+				"The best way to make a new character. Give a name and a character concept (who they are, as much or as little detail as wanted); StoryEngine's own character generator then writes the appearance, personality, background and notes (and any blank age, gender, pronouns or species), exactly as when Lyra presses Generate character details in the app. It runs on Lyra's device the next time StoryEngine is open (within a minute if it is open now); check the result with get_character. Only when Lyra asks.",
+			write: true,
+			inputSchema: {
+				type: "object",
+				properties: {
+					universe: { type: "string", description: "Universe id or name." },
+					name: { type: "string" },
+					concept: { type: "string", description: "The character concept, in Lyra's words or as she asked for it." },
+					age: { type: "string" },
+					gender: { type: "string" },
+					pronouns: { type: "string" },
+					species: { type: "string" },
+					aliases: { type: "array", items: { type: "string" } },
+				},
+				required: ["universe", "name", "concept"],
+			},
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+			async run(args) {
+				const name = str(args.name);
+				const concept = str(args.concept);
+				if (!name || !concept) return { text: "Give both a name and a character concept.", isError: true };
+				const lib = await library();
+				const universe = pick(lib.universes, args.universe, (u) => u.name, "universe", describeUniverse);
+				if (!universe.item) return { text: universe.error!, isError: true };
+				const now = new Date().toISOString();
+				const character: PlayerCharacter = {
+					id: `player-character-${crypto.randomUUID()}`,
+					name,
+					age: str(args.age),
+					gender: str(args.gender),
+					species: str(args.species),
+					pronouns: str(args.pronouns),
+					characterConcept: concept,
+					appearance: "",
+					personality: "",
+					background: "",
+					goals: "",
+					notes: "",
+					universeId: universe.item.id,
+					scope: "library",
+					createdAt: now,
+					pendingGeneration: { requestedAt: now, requestedBy: "chatgpt" },
+				};
+				const aliases = Array.isArray(args.aliases) ? args.aliases.map(str).filter(Boolean) : [];
+				if (aliases.length) character.aliases = aliases;
+				await data.put("playerCharacters", character.id, character);
+				return {
+					text: `Queued "${name}" (id ${character.id}) in ${universe.item.name}. StoryEngine will generate the rest of the sheet from the concept the next time it is open on one of Lyra's devices (within a minute if it is open now). Use get_character with that id to see the finished sheet.`,
+				};
+			},
+		},
+		{
 			name: "create_character",
 			title: "Create a character sheet",
-			description: "Adds a new character sheet to a universe. It appears in StoryEngine on Lyra's devices at their next sync. Only when Lyra asks for one.",
+			description: "Adds a character sheet exactly as written here, with no generation. Prefer generate_character unless Lyra wants the sheet written out by hand. It appears on Lyra's devices at their next sync. Only when Lyra asks for one.",
 			write: true,
 			inputSchema: {
 				type: "object",

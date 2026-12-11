@@ -142,7 +142,22 @@ export interface PlayerCharacter {
   scope?: "library" | "story";
   storyId?: EntityId;
   createdAt: Timestamp;
+  /**
+   * Set when an outside AI (through the AI connection) asked StoryEngine to generate
+   * the rest of this sheet from its concept. The app does it with the same code as the
+   * Generate character details button, then clears this.
+   */
+  pendingGeneration?: PendingCharacterGeneration;
 }
+
+export type PendingCharacterGeneration = {
+  requestedAt: Timestamp;
+  /** Who asked, e.g. "chatgpt". */
+  requestedBy?: string;
+  attempts?: number;
+  lastAttemptAt?: Timestamp;
+  lastError?: string;
+};
 
 export type PlayerIdentityBasis = {
   playerCharacterId: EntityId;
