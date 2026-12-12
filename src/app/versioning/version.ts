@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.4.0";
+export const APP_VERSION = "4.4.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.4.1": {
+    title: "Nobody Gets Forgotten",
+    releasedAt: "2026-12-12T00:00:00+00:00",
+    fixed: [
+      "Characters no longer vanish from a scene after one quiet reply. StoryEngine now remembers everyone who has spoken in the last several replies, so a quieter character like Charles stays in the room",
+      "A quiet reminder tells the AI who is still present but hasn't said anything for a while, without forcing everyone to get a line",
+      "Replies get more room when the scene has a big cast, and a tense scene is no longer treated as small talk just because your line was a short question",
+    ],
+    knownIssues: [],
+  },
   "4.4.0": {
     title: "Generate Characters from ChatGPT",
     releasedAt: "2026-12-11T00:00:00+00:00",

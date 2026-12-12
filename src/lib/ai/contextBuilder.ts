@@ -11,7 +11,7 @@ import type {
 } from "../../types/models";
 import type { AIChatMessage } from "./types";
 import { sortByTimestampAsc } from "../dates";
-import { getSceneWordTarget, inferSceneDepth } from "./sceneSizing";
+import { getSceneWordTarget, inferSceneDepth, latestAssistantContent } from "./sceneSizing";
 import { extractExplicitPlayerStateHint } from "../storyText/playerState";
 import { parseStoryRuntimeState } from "../storyRuntimeState";
 import { buildMatureFictionPolicyBlock } from "./matureFictionPolicy";
@@ -33,6 +33,7 @@ import { formatDirectorNoteInterpretationGuidance } from "../storyText/directorS
 import { parseSceneBlocks } from "../storyText/parseSceneBlocks";
 import type { SceneDepth } from "./sceneSizing";
 import {
+	countPresentNonPlayerSpeakers,
 	formatResolvedParticipationPrompt,
 	type ResolvedSceneParticipant,
 } from "../sceneParticipation";
@@ -233,12 +234,18 @@ export function buildStoryChatContext({
     latestMessageIsContinueNote && (allowDirectedPlayerControl || guidedDirectedScene);
   // Director-controlled turns, where the player character is written like any other character.
   const directedPlayerTurn = latestMessageIsDirectorNote || guidedDirectedContinue;
+  const presentCastCount = resolvedParticipants
+    ? countPresentNonPlayerSpeakers(resolvedParticipants, playerSceneName)
+    : 0;
   const sceneDepth: SceneDepth = guidedChapterContext
     ? "standard"
     : latestMessageIsContinueNote
       ? "standard"
-      : inferSceneDepth(latestUserMessage);
-  const wordTarget = getSceneWordTarget(sceneDepth);
+      : inferSceneDepth(latestUserMessage, {
+          recentSceneText: latestAssistantContent(sortByTimestampAsc(recentMessages)),
+          presentCastCount,
+        });
+  const wordTarget = getSceneWordTarget(sceneDepth, presentCastCount);
   const mostRecentImport = imports[0];
   const playerStateHint = playerStateHintOverride?.trim() || extractExplicitPlayerStateHint({
     playerName: playerCharacter.name,
@@ -422,7 +429,7 @@ export function buildStoryChatContext({
           ? "Major scene: allow richer emotion and escalation, but stay anchored in the current scene; no unnecessary re-establishing shots."
           : "Standard scene: balanced dialogue and narration; advance the moment naturally without over-writing routine beats.",
       "One player message equals one scene. A scene can include multiple speakers, narration, actions, and scene progression.",
-      "Dynamically choose which canon characters are present and react based on context; in ensemble scenes, those most affected, authoritative, or emotionally exposed are the likeliest to respond.",
+      "Choose who reacts from context: in ensembles the most affected or authoritative usually lead, but quieter and comic characters still react. Don't let the same few voices carry every reply.",
       "Characters are not narrators of the story's emotional meaning. Do not use dialogue to explain the significance or theme of events the audience has witnessed, or have several characters repeat the same support or concern.",
       "Relationship awareness: characters behave differently depending on who they are speaking to and their power dynamics. Let established relationships show through behaviour, familiarity, humour, or presence rather than repeated declarations.",
       ...(universeMode === "referenced"

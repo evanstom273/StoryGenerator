@@ -67,3 +67,17 @@ export function deriveParticipationModeLabel(
 	}
 	return "present";
 }
+
+/** Non-player characters present in the scene who are able to speak. */
+export function countPresentNonPlayerSpeakers(
+	participants: readonly ResolvedSceneParticipant[],
+	playerName: string,
+): number {
+	const playerKey = normalizeParticipantKey(playerName);
+	return participants.filter(
+		(participant) =>
+			participant.active &&
+			participant.capabilities.canSpeak &&
+			normalizeParticipantKey(participant.canonicalName) !== playerKey,
+	).length;
+}

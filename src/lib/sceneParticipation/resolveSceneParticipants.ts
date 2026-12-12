@@ -31,7 +31,15 @@ export type SceneParticipantActivityEvidence =
 	| "current_scene_state"
 	| "latest_user_mention"
 	| "recent_speaker_block"
+	| "recent_scene_presence"
 	| "sole_known_non_player";
+
+/**
+ * How many generated replies back the app looks to remember who is in the
+ * scene. Only the latest reply used to count, so one quiet turn removed a
+ * character from the scene entirely.
+ */
+export const RECENT_PRESENCE_REPLY_WINDOW = 8;
 
 export type ResolvedSceneParticipant = {
 	participantKey: string;
@@ -40,6 +48,8 @@ export type ResolvedSceneParticipant = {
 	active: boolean;
 	capabilities: SceneParticipantCapabilities;
 	activityEvidence: SceneParticipantActivityEvidence[];
+	/** Generated replies since this character last had a block (0 = the latest reply). Undefined when they have not appeared within the window. */
+	repliesSinceLastSpoke?: number;
 };
 
 export type ResolveSceneParticipantsInput = {
@@ -55,6 +65,7 @@ type MutableIdentity = {
 	canonicalName: string;
 	aliases: Set<string>;
 	evidence: Set<SceneParticipantActivityEvidence>;
+	repliesSinceLastSpoke?: number;
 };
 
 function toPlayerIdentity(player: SceneParticipantIdentityInput): {
@@ -154,18 +165,39 @@ function collectIdentityCandidates(
 
 	const assistantMessages = (params.recentMessages ?? [])
 		.filter((message) => message.role === "assistant")
-		.slice(-3)
+		.slice(-RECENT_PRESENCE_REPLY_WINDOW)
 		.reverse();
-	for (const message of assistantMessages) {
+	// The newest reply with non-player speakers is the strongest evidence. Older
+	// replies keep quieter characters in the room instead of letting them vanish
+	// after one turn without a line.
+	let latestSpeakerReplyFound = false;
+	assistantMessages.forEach((message, repliesAgo) => {
+		const evidence: SceneParticipantActivityEvidence = latestSpeakerReplyFound
+			? "recent_scene_presence"
+			: "recent_speaker_block";
 		let foundNonPlayerSpeaker = false;
 		for (const block of parseSceneBlocks(message.content)) {
-			if (block.speakerLabel) {
-				foundNonPlayerSpeaker =
-					markByName(block.speakerLabel, "recent_speaker_block") || foundNonPlayerSpeaker;
+			if (!block.speakerLabel || isReservedSceneSpeaker(block.speakerLabel)) continue;
+			let identity: MutableIdentity | null;
+			if (evidence === "recent_speaker_block") {
+				// The newest label becomes the canonical name, as before.
+				if (!markByName(block.speakerLabel, evidence)) continue;
+				identity = findIdentity(expandIdentityNames([block.speakerLabel])) ?? null;
+			} else {
+				// Older replies only remember presence; they never rename anyone.
+				identity = addIdentity(block.speakerLabel);
+				if (identity && !identity.evidence.has("recent_speaker_block")) {
+					identity.evidence.add(evidence);
+				}
+			}
+			if (!identity) continue;
+			foundNonPlayerSpeaker = true;
+			if (identity.repliesSinceLastSpoke === undefined) {
+				identity.repliesSinceLastSpoke = repliesAgo;
 			}
 		}
-		if (foundNonPlayerSpeaker) break;
-	}
+		if (foundNonPlayerSpeaker) latestSpeakerReplyFound = true;
+	});
 
 	const latestUserMessage = params.latestUserMessage?.trim() ?? "";
 	const currentSceneText = [
@@ -267,6 +299,9 @@ export function resolveSceneParticipants(
 			active: evidence.length > 0,
 			capabilities: mergeParticipantCapabilities(override?.capabilities),
 			activityEvidence: evidence,
+			...(identity.repliesSinceLastSpoke !== undefined
+				? { repliesSinceLastSpoke: identity.repliesSinceLastSpoke }
+				: {}),
 		});
 	}
 

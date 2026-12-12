@@ -117,9 +117,34 @@ export function formatResolvedParticipationPrompt(
 		physical.length
 			? `- Participants allowed to act physically (${physical.map((participant) => participant.canonicalName).join(", ")}): a Name: header may include *action* beats and quoted dialogue.`
 			: "- No established non-player participant may perform physical actions in this scene.",
+		formatQuietPresentParticipantsNudge(active),
 		`- A block that looks at, touches, names, or addresses ${player.canonicalName} as another person cannot also be owned by ${player.canonicalName}. Label it with the actual established actor/speaker.`,
 		"- Never invent a speaker from pronouns alone. If ownership is unclear, use Narrator: for neutral prose or omit the uncertain beat.",
 	]
 		.filter(Boolean)
 		.join("\n");
+}
+
+/** Replies without a block before a present character gets a quiet reminder. */
+export const QUIET_PARTICIPANT_REPLY_THRESHOLD = 2;
+
+/**
+ * A soft reminder that characters who have gone quiet are still in the room.
+ * Models tend to drop the same lower-status or comic-relief characters, and the
+ * shorter the transcript memory, the faster they vanish for good.
+ */
+export function formatQuietPresentParticipantsNudge(
+	activeNonPlayerParticipants: readonly ResolvedSceneParticipant[],
+): string {
+	const quiet = activeNonPlayerParticipants.filter(
+		(participant) =>
+			participantIsDialogueEligible(participant) &&
+			participant.repliesSinceLastSpoke !== undefined &&
+			participant.repliesSinceLastSpoke >= QUIET_PARTICIPANT_REPLY_THRESHOLD,
+	);
+	if (!quiet.length) return "";
+	const names = quiet
+		.map((participant) => `${participant.canonicalName} (quiet for ${participant.repliesSinceLastSpoke} replies)`)
+		.join(", ");
+	return `- Still present but quiet lately: ${names}. They have not left unless the story showed them leaving. Keep them in the room, and when the moment gives them something to react to, let them speak or act in their own voice. This is a reminder, not a quota: do not give everyone a line.`;
 }
