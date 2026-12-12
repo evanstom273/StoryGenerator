@@ -51,7 +51,7 @@ import {
   shouldTriggerAutomaticIndexing,
 } from "../../lib/storyIndexManager";
 import { getValidModel, getAIModelForRole, getCharacterConceptRequestConfig, getIndexingRequestConfig, getModelStreamConfig, getStoryStreamIdleTimeoutMs } from "../../lib/ai/models";
-import { getSceneWordTarget, inferSceneDepth } from "../../lib/ai/sceneSizing";
+import { getSceneWordTarget, inferSceneDepth, latestAssistantContent } from "../../lib/ai/sceneSizing";
 import { buildDirectorAssistContext, buildPlayerAssistContext, resolveAssistMode } from "../../lib/ai/playerAssistContext";
 import { formatDirectorAssistContinuation, formatDirectorAssistOutput } from "../../lib/ai/playerAssist";
 import {
@@ -151,6 +151,7 @@ import {
 } from "../../lib/ai/sceneSpeakerRegistry";
 import {
 	applyDirectorIntentToStoryState,
+	countPresentNonPlayerSpeakers,
 	resolveStoryGenerationParticipants,
 	type ResolvedSceneParticipant,
 } from "../../lib/sceneParticipation";
@@ -4839,8 +4840,15 @@ export function StoryEngineProvider({
           }
         }
 
-        const sceneDepth = inferSceneDepth(previousMessage.content);
-        const target = getSceneWordTarget(sceneDepth);
+        const presentCastCount = countPresentNonPlayerSpeakers(
+          resolvedParticipants,
+          playerIdentity.sceneName,
+        );
+        const sceneDepth = inferSceneDepth(previousMessage.content, {
+          recentSceneText: latestAssistantContent(sanitizedHistoryMessages),
+          presentCastCount,
+        });
+        const target = getSceneWordTarget(sceneDepth, presentCastCount);
         const formatRewritePrompt = [
           "Generate a brand-new story continuation that follows the required Story Engine transcript grammar.",
           "Start from the original story context and latest user turn. Do not copy or paraphrase the rejected candidate.",
@@ -6686,8 +6694,15 @@ export function StoryEngineProvider({
             }
           }
 
-          const sceneDepth = inferSceneDepth(userMessage.content);
-          const target = getSceneWordTarget(sceneDepth);
+          const presentCastCount = countPresentNonPlayerSpeakers(
+            resolvedParticipants,
+            playerIdentity.sceneName,
+          );
+          const sceneDepth = inferSceneDepth(userMessage.content, {
+            recentSceneText: latestAssistantContent(sanitizedHistoryMessages),
+            presentCastCount,
+          });
+          const target = getSceneWordTarget(sceneDepth, presentCastCount);
           const formatRewritePrompt = [
             "Generate a brand-new story continuation that follows the required Story Engine transcript grammar.",
             "Start from the original story context and latest user turn. Do not copy or paraphrase the rejected candidate.",

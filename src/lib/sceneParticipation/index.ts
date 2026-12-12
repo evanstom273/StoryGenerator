@@ -25,6 +25,7 @@ export {
 	uniqueIdentityNames,
 } from "./identity";
 export {
+	countPresentNonPlayerSpeakers,
 	deriveParticipationModeLabel,
 	findResolvedParticipant,
 	participantCanBeAddressed,
@@ -40,10 +41,13 @@ export {
 	toSemanticSpeakerIdentities,
 } from "./generation";
 export {
+	formatQuietPresentParticipantsNudge,
 	formatResolvedParticipationPrompt,
 	projectResolvedParticipantsToSpeakerRegistry,
+	QUIET_PARTICIPANT_REPLY_THRESHOLD,
 } from "./promptProjection";
 export {
+	RECENT_PRESENCE_REPLY_WINDOW,
 	resolveSceneParticipants,
 	type ResolvedSceneParticipant,
 	type ResolveSceneParticipantsInput,
