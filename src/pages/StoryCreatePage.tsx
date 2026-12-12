@@ -17,6 +17,7 @@ import { providerSupportsThinkingLevel } from "../lib/ai/geminiThinking";
 import { getInheritedThinkingLevelLabel, isThinkingLevelPreference, THINKING_LEVEL_OPTIONS } from "../lib/ai/storyThinking";
 import { GuidedChapterPlanModal } from "../components/story/GuidedChapterPlanModal";
 import { ImportedCharactersPicker } from "../components/story/ImportedCharactersPicker";
+import { CharacterVariantList } from "../components/characters/CharacterVariantList";
 import { CharacterPreviewButton } from "../components/characters/CharacterSheetPreview";
 import { filterCharactersBySearch } from "../lib/characterSearch";
 import { resolveUpcomingChapterLabels } from "../lib/guidedChapterGeneration/chapterLabels";
@@ -74,6 +75,7 @@ export function StoryCreatePage() {
     generatePlayerCharacterConcept,
     generateStoryTitle,
     getPlayerCharacterById,
+    playerCharacters,
     getUniverseById,
     generateGuidedChapterPlan,
     universes,
@@ -583,50 +585,21 @@ export function StoryCreatePage() {
                     placeholder="Search characters, e.g. jamie marine or a story title"
                     aria-label="Search player characters"
                   />
-                  {selectableCharacters.length ? (
-                    <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                      {selectableCharacters.map((character) => {
-                        const selected = formState.playerCharacterId === character.id;
-                        const details = [character.age ? `Age ${character.age}` : "", character.gender?.trim() ?? ""]
-                          .filter(Boolean)
-                          .join(" · ");
-                        const concept = character.characterConcept?.trim() || "No character concept written yet.";
-
-                        return (
-                          <div key={character.id} className="relative">
-                            <button
-                              type="button"
-                              aria-pressed={selected}
-                              onClick={() =>
-                                setFormState((currentState) => ({
-                                  ...currentState,
-                                  playerCharacterId: character.id,
-                                }))
-                              }
-                              className={`w-full rounded-[10px] border py-3 pl-4 pr-28 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                                selected
-                                  ? "border-accent/50 bg-accent/[0.10]"
-                                  : "border-divider/[0.45] bg-panel-muted/40 hover:border-accent/[0.35] hover:bg-panel-muted/70"
-                              }`}
-                            >
-                              <span className="block text-sm font-semibold text-ink">{character.name}</span>
-                              {details ? (
-                                <span className="mt-1 block text-xs font-medium text-accent-soft">{details}</span>
-                              ) : null}
-                              <span className="mt-1.5 block overflow-hidden text-xs leading-5 text-ink-muted [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">
-                                {concept}
-                              </span>
-                            </button>
-                            <CharacterPreviewButton character={character} className="absolute right-3 top-3" />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="rounded-[10px] border border-divider/[0.45] bg-panel-muted/40 px-4 py-3 text-sm text-ink-muted">
-                      No characters match that search.
-                    </div>
-                  )}
+                  <CharacterVariantList
+                    characters={selectableCharacters}
+                    allCharacters={playerCharacters}
+                    stories={stories}
+                    expandAll={Boolean(characterSearch.trim())}
+                    isSelected={(character) => formState.playerCharacterId === character.id}
+                    onPick={(character) =>
+                      setFormState((currentState) => ({
+                        ...currentState,
+                        playerCharacterId: character.id,
+                      }))
+                    }
+                    renderCorner={(character) => <CharacterPreviewButton character={character} />}
+                    emptyText="No characters match that search."
+                  />
                 </div>
               ) : (
                 <div className="rounded-[10px] border border-divider/[0.45] bg-panel-muted/40 px-4 py-3 text-sm text-ink-muted">

@@ -1,3 +1,4 @@
+import { characterDisplayLabel } from "./characterVariants";
 import { getUniverseIds } from "./universeIds";
 import { resolveAdultContentMode } from "./ai/adultContentMode";
 import type { EntityId, PlayerCharacter, Story, StoryChapter, Universe } from "../types/models";
@@ -570,6 +571,7 @@ function searchCharacters(
 			];
 			const score = scoreFieldGroups(query, [
 				{ values: [character.name], weight: 40 },
+				{ values: [character.variantTag], weight: 20 },
 				{
 					values: [
 						...(character.aliases ?? []),
@@ -592,7 +594,7 @@ function searchCharacters(
 			return {
 				type: "character" as const,
 				id: character.id,
-				title: character.name,
+				title: characterDisplayLabel(character),
 				subtitle: universeNames || undefined,
 				meta: [
 					description,

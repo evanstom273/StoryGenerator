@@ -5,6 +5,9 @@ import { getSwappablePlayerCharacters, isPlayerCharacterSheetEmpty } from "../..
 import { cn } from "../../utils/cn";
 import { CharacterPreviewButton } from "../characters/CharacterSheetPreview";
 import { Button } from "../ui/Button";
+import { TextInput } from "../forms/Fields";
+import { CharacterVariantList } from "../characters/CharacterVariantList";
+import { filterCharactersBySearch } from "../../lib/characterSearch";
 
 function describeCharacter(character: PlayerCharacter) {
   return [character.age ? `Age ${character.age}` : "", character.gender?.trim() ?? "", character.pronouns?.trim() ?? ""]
@@ -17,7 +20,14 @@ function CharacterSummary({ character }: { character: PlayerCharacter }) {
   const empty = isPlayerCharacterSheetEmpty(character);
   return (
     <>
-      <span className="block text-sm font-semibold text-ink">{character.name}</span>
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-ink">{character.name}</span>
+        {character.variantTag?.trim() ? (
+          <span className="rounded-full border border-accent/30 bg-accent/[0.10] px-2 py-0.5 text-[11px] font-semibold text-accent-soft">
+            {character.variantTag.trim()}
+          </span>
+        ) : null}
+      </span>
       {details ? <span className="mt-1 block text-xs font-medium text-accent-soft">{details}</span> : null}
       <span
         className={cn(
@@ -41,9 +51,14 @@ export function StoryPlayerCharacterSwitcher({
   onNotice: (message: string) => void;
   onError: (message: string | null) => void;
 }) {
-  const { playerCharacters, getPlayerCharacterById, changeStoryPlayerCharacter } = useStoryEngine();
+  const { playerCharacters, stories, getPlayerCharacterById, changeStoryPlayerCharacter } = useStoryEngine();
+  const [search, setSearch] = useState("");
   const current = getPlayerCharacterById(story.playerCharacterId);
   const candidates = useMemo(() => getSwappablePlayerCharacters(story, playerCharacters), [playerCharacters, story]);
+  const shownCandidates = useMemo(
+    () => filterCharactersBySearch(candidates, search, stories),
+    [candidates, search, stories],
+  );
   const [choosing, setChoosing] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -95,29 +110,23 @@ export function StoryPlayerCharacterSwitcher({
           <p className="text-xs leading-5 text-ink-muted">
             Pick the sheet this story should use. Preview opens the full sheet without choosing it.
           </p>
-          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-            {candidates.map((character) => {
-              const selected = pendingId === character.id;
-              return (
-                <div key={character.id} className="relative">
-                  <button
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setPendingId(character.id)}
-                    className={cn(
-                      "w-full rounded-[10px] border py-3 pl-4 pr-28 text-left transition",
-                      selected
-                        ? "border-accent/50 bg-accent/[0.10]"
-                        : "border-divider/[0.45] bg-panel-muted/40 hover:border-accent/[0.35] hover:bg-panel-muted/70",
-                    )}
-                  >
-                    <CharacterSummary character={character} />
-                  </button>
-                  <CharacterPreviewButton character={character} className="absolute right-3 top-3" />
-                </div>
-              );
-            })}
-          </div>
+          <TextInput
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search characters"
+            aria-label="Search characters to switch to"
+          />
+          <CharacterVariantList
+            characters={shownCandidates}
+            allCharacters={playerCharacters}
+            stories={stories}
+            expandAll={Boolean(search.trim())}
+            isSelected={(character) => pendingId === character.id}
+            onPick={(character) => setPendingId(character.id)}
+            renderCorner={(character) => <CharacterPreviewButton character={character} />}
+            emptyText="No characters match that search."
+            listClassName="max-h-72"
+          />
           {pending ? (
             <div className="rounded-[8px] border border-divider bg-white/[0.02] px-3.5 py-3 text-xs leading-5 text-ink-muted">
               The transcript stays exactly as written. From now on {pending.name}'s sheet is the source of truth,

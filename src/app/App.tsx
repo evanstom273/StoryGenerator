@@ -4,12 +4,14 @@ import { ChangelogProvider } from "./versioning/ChangelogContext";
 import { ThemeProvider } from "./theming/ThemeContext";
 import { AppBootstrap } from "./bootstrap/AppBootstrap";
 import { CloudSyncScheduler } from "../lib/sync/CloudSyncScheduler";
+import { CharacterTagScheduler } from "../lib/CharacterTagScheduler";
 
 export function App() {
   return (
     <ThemeProvider>
       <StoryEngineProvider>
         <CloudSyncScheduler />
+        <CharacterTagScheduler />
         <MetaChatProvider>
           <ChangelogProvider>
             <AppBootstrap />

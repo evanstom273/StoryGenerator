@@ -4,6 +4,10 @@ import { TextInput } from "../forms/Fields";
 import { Badge } from "../ui/Badge";
 import { Panel } from "../ui/Panel";
 import { CharacterPreviewButton } from "../characters/CharacterSheetPreview";
+import { CharacterVariantList } from "../characters/CharacterVariantList";
+import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
+import { filterCharactersBySearch } from "../../lib/characterSearch";
+import { buildLinkedCharactersMap, characterDisplayLabel } from "../../lib/characterVariants";
 
 function getCharacterInitials(name: string) {
 	const tokens = name.trim().split(/\s+/).filter(Boolean);
@@ -67,6 +71,7 @@ export function ImportedCharactersPicker({
 	getPlayerCharacterById: (id: string) => PlayerCharacter | undefined;
 }) {
 	const [search, setSearch] = useState("");
+	const { playerCharacters, stories } = useStoryEngine();
 
 	const libraryCharacters = useMemo(() => {
 		if (!universeIds.length) {
@@ -97,26 +102,20 @@ export function ImportedCharactersPicker({
 		[libraryCharacters, selectedIds],
 	);
 
-	const filteredCharacters = useMemo(() => {
-		const query = search.trim().toLowerCase();
-		if (!query) {
-			return availableCharacters;
-		}
+	const filteredCharacters = useMemo(
+		() => filterCharactersBySearch(availableCharacters, search, stories),
+		[availableCharacters, search, stories],
+	);
 
-		return availableCharacters.filter((character) => {
-			const universeName = getUniverseById(character.universeId)?.name ?? "";
-			const haystack = [
-				character.name,
-				character.characterConcept ?? "",
-				character.background,
-				universeName,
-			]
-				.join(" ")
-				.toLowerCase();
-
-			return haystack.includes(query);
-		});
-	}, [availableCharacters, getUniverseById, search]);
+	// Sheets linked to the excluded one (usually the player character), ready to add in one go.
+	const linkedSuggestions = useMemo(() => {
+		if (!excludeCharacterId) return [];
+		const available = new Set(availableCharacters.map((character) => character.id));
+		return (buildLinkedCharactersMap(playerCharacters).get(excludeCharacterId) ?? []).filter((character) =>
+			available.has(character.id),
+		);
+	}, [availableCharacters, excludeCharacterId, playerCharacters]);
+	const linkedFrom = excludeCharacterId ? getPlayerCharacterById(excludeCharacterId) : undefined;
 
 	function addCharacter(characterId: string) {
 		if (disabled || selectedIds.includes(characterId)) {
@@ -125,6 +124,12 @@ export function ImportedCharactersPicker({
 
 		onChange([...selectedIds, characterId]);
 		setSearch("");
+	}
+
+	function addCharacters(characterIds: string[]) {
+		if (disabled) return;
+		const next = characterIds.filter((id) => !selectedIds.includes(id));
+		if (next.length) onChange([...selectedIds, ...next]);
 	}
 
 	function removeCharacter(characterId: string) {
@@ -166,6 +171,11 @@ export function ImportedCharactersPicker({
 										<div className="min-w-0 flex-1">
 											<div className="flex flex-wrap items-center gap-2">
 												<h4 className="text-sm font-semibold text-ink">{character.name}</h4>
+												{character.variantTag?.trim() ? (
+													<span className="rounded-full border border-accent/30 bg-accent/[0.10] px-2 py-0.5 text-[11px] font-semibold text-accent-soft">
+														{character.variantTag.trim()}
+													</span>
+												) : null}
 												<Badge>{universeName}</Badge>
 											</div>
 											{getCharacterDetails(character) ? (
@@ -216,48 +226,47 @@ export function ImportedCharactersPicker({
 				<p className="text-sm text-ink-muted">{emptyText}</p>
 			)}
 
+			{linkedSuggestions.length && linkedFrom ? (
+				<div className="rounded-[10px] border border-accent/25 bg-accent/[0.05] px-4 py-3">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<p className="text-xs font-semibold text-ink">Linked to {characterDisplayLabel(linkedFrom)}</p>
+						<button
+							type="button"
+							disabled={disabled}
+							onClick={() => addCharacters(linkedSuggestions.map((character) => character.id))}
+							className="rounded-[8px] border border-accent/40 px-2.5 py-1 text-xs font-semibold text-accent-soft transition hover:bg-accent/[0.10] disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							Add {linkedSuggestions.length === 1 ? "it" : `all ${linkedSuggestions.length}`}
+						</button>
+					</div>
+					<p className="mt-1 text-xs text-ink-muted">
+						{linkedSuggestions.map((character) => characterDisplayLabel(character)).join(", ")}
+					</p>
+				</div>
+			) : null}
+
 			<div className="space-y-2">
 				<p className="text-xs uppercase tracking-[0.18em] text-ink-muted">Library</p>
-				{filteredCharacters.length ? (
-					<div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-						{filteredCharacters.map((character) => {
-							const universeName = getUniverseById(character.universeId)?.name ?? "Unknown universe";
-							return (
-								<div key={character.id} className="relative">
-									<button
-										type="button"
-										disabled={disabled}
-										className="flex w-full items-start gap-3 rounded-[10px] border border-divider/[0.45] bg-panel-muted/40 py-3 pl-3 pr-28 text-left transition hover:border-accent/[0.35] hover:bg-panel-muted/70 disabled:cursor-not-allowed disabled:opacity-50"
-										onClick={() => addCharacter(character.id)}
-									>
-										<CharacterAvatar name={character.name} />
-										<span className="min-w-0 flex-1">
-											<span className="flex flex-wrap items-center gap-2">
-												<span className="text-sm font-semibold text-ink">{character.name}</span>
-												<Badge>{universeName}</Badge>
-											</span>
-											{getCharacterDetails(character) ? (
-												<span className="mt-1 block text-xs font-medium text-accent-soft">
-													{getCharacterDetails(character)}
-												</span>
-											) : null}
-											<span className="mt-1 block overflow-hidden text-xs leading-5 text-ink-muted [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">
-												{getCharacterConcept(character)}
-											</span>
-										</span>
-										<span className="shrink-0 text-xs font-medium text-accent-soft">Add</span>
-									</button>
-									<CharacterPreviewButton character={character} className="absolute right-3 top-3" />
-								</div>
-							);
-						})}
-					</div>
+				{libraryCharacters.length ? (
+					<CharacterVariantList
+						characters={filteredCharacters}
+						allCharacters={playerCharacters}
+						stories={stories}
+						expandAll={Boolean(search.trim())}
+						onPick={(character) => addCharacter(character.id)}
+						pickHint="Add"
+						disabled={disabled}
+						renderCorner={(character) => <CharacterPreviewButton character={character} />}
+						renderMeta={
+							universeIds.length > 1
+								? (character) => getUniverseById(character.universeId)?.name ?? "Unknown universe"
+								: undefined
+						}
+						emptyText="No library characters match your search."
+						listClassName="max-h-72"
+					/>
 				) : (
-					<p className="text-sm text-ink-muted">
-						{libraryCharacters.length
-							? "No library characters match your search."
-							: "No library characters are available for the selected universe(s)."}
-					</p>
+					<p className="text-sm text-ink-muted">No library characters are available for the selected universe(s).</p>
 				)}
 			</div>
 		</div>

@@ -148,6 +148,14 @@ export interface PlayerCharacter {
    * Generate character details button, then clears this.
    */
   pendingGeneration?: PendingCharacterGeneration;
+  /** Short label telling this sheet apart from others with the same name, e.g. "Cystic fibrosis". */
+  variantTag?: string;
+  /** "ai" tags are refreshed when the sheet changes; "user" tags are never replaced. */
+  variantTagSource?: "ai" | "user";
+  /** Fingerprint of the sheet text an AI tag was written from. */
+  variantTagHash?: string;
+  /** The tagger's age estimate, used for age filters when the age field is blank. */
+  inferredAge?: number;
 }
 
 export type PendingCharacterGeneration = {
@@ -537,6 +545,8 @@ export interface PlayerCharacterDraft {
   universeIds?: EntityId[];
   scope?: "library" | "story";
   storyId?: EntityId;
+  /** Edited variant tag; omitted by callers that do not edit it. */
+  variantTag?: string;
 }
 
 export interface StoryDraft {
