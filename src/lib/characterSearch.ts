@@ -18,6 +18,7 @@ export function filterCharactersBySearch(
 		(character) =>
 			scoreFieldGroups(query, [
 				{ values: [character.name, ...(character.aliases ?? [])], weight: 3 },
+				{ values: [character.variantTag], weight: 2 },
 				{
 					values: [
 						character.characterConcept,

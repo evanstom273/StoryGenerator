@@ -8,9 +8,21 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.4.1";
+export const APP_VERSION = "4.5.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.5.0": {
+    title: "Which Jamie?",
+    releasedAt: "2026-12-12T00:00:00+00:00",
+    added: [
+      "Every character sheet gets a short tag saying what makes it different from others with the same name, like \"Cystic fibrosis\" or \"Secretly Spider-Man\". StoryEngine writes them in the background with your character model, and you can type your own on the sheet (clear it to get a fresh one)",
+      "Sheets with the same name collapse into one row, e.g. \"Jamie Peralta · 38 versions\", which opens to show each one's tag, age, stories and linked characters",
+      "Recently used characters come first, and Kid / Teen / Adult chips filter by age",
+      "Each row shows which characters it goes with, from linked character sheets, and adding library characters to a story offers the player character's linked ones in one tap",
+      "All of this in story setup, the Characters page, Change player character, the export list and library search. Tags also show to ChatGPT and Claude through the AI connection",
+    ],
+    knownIssues: [],
+  },
   "4.4.1": {
     title: "Nobody Gets Forgotten",
     releasedAt: "2026-12-12T00:00:00+00:00",

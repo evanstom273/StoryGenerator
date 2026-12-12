@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { CharacterPreviewButton } from "../components/characters/CharacterSheetPreview";
+import { CharacterVariantList } from "../components/characters/CharacterVariantList";
 import { filterCharactersBySearch } from "../lib/characterSearch";
 import { CloudSyncPanel } from "../components/settings/CloudSyncPanel";
 import { strToU8, zipSync } from "fflate";
@@ -1244,42 +1245,25 @@ export function SettingsPage() {
                       aria-label="Search player characters to export"
                     />
                   ) : null}
-                  {exportableCharacters.length ? (
-                    <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                      {exportableCharacters.map((character) => {
-                        const selected = itemExportCharacterIds.includes(character.id);
-                        const details = [
-                          character.age ? `Age ${character.age}` : "",
-                          character.gender?.trim() ?? "",
-                          character.pronouns?.trim() ?? "",
-                        ].filter(Boolean).join(" · ");
-                        const concept = character.characterConcept?.trim() || "No character concept written yet.";
-                        return (
-                          <div key={character.id} className="relative">
-                            <button
-                              type="button"
-                              aria-pressed={selected}
-                              onClick={() => setItemExportCharacterIds((current) =>
-                                selected ? current.filter((id) => id !== character.id) : [...current, character.id]
-                              )}
-                              className={cn(
-                                "w-full rounded-[10px] border py-3 pl-4 pr-28 text-left transition",
-                                selected
-                                  ? "border-accent/50 bg-accent/[0.10]"
-                                  : "border-divider/[0.45] bg-panel-muted/40 hover:border-accent/[0.35] hover:bg-panel-muted/70",
-                              )}
-                            >
-                              <span className="block text-sm font-semibold text-ink">{character.name}</span>
-                              {details ? <span className="mt-1 block text-xs font-medium text-accent-soft">{details}</span> : null}
-                              <span className="mt-1.5 block overflow-hidden text-xs leading-5 text-ink-muted [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">{concept}</span>
-                            </button>
-                            <CharacterPreviewButton character={character} className="absolute right-3 top-3" />
-                          </div>
-                        );
-                      })}
-                    </div>
+                  {playerCharacters.length ? (
+                    <CharacterVariantList
+                      characters={exportableCharacters}
+                      allCharacters={playerCharacters}
+                      stories={stories}
+                      expandAll={Boolean(exportCharacterSearch.trim())}
+                      isSelected={(character) => itemExportCharacterIds.includes(character.id)}
+                      onPick={(character) =>
+                        setItemExportCharacterIds((current) =>
+                          current.includes(character.id)
+                            ? current.filter((id) => id !== character.id)
+                            : [...current, character.id],
+                        )
+                      }
+                      renderCorner={(character) => <CharacterPreviewButton character={character} />}
+                      emptyText="No characters match that search."
+                    />
                   ) : (
-                    <div className="rounded-[10px] border border-divider/[0.45] bg-panel-muted/40 px-4 py-3 text-sm text-ink-muted">{playerCharacters.length ? "No characters match that search." : "No player characters"}</div>
+                    <div className="rounded-[10px] border border-divider/[0.45] bg-panel-muted/40 px-4 py-3 text-sm text-ink-muted">No player characters</div>
                   )}
                   <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-ink-muted">
                     <span>{itemExportCharacterIds.length} selected</span>

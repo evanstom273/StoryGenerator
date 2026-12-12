@@ -1,3 +1,4 @@
+import { applyVariantTagEdit } from "./characterVariants";
 import type {
   PlayerCharacter,
   PlayerCharacterDraft,
@@ -128,6 +129,9 @@ export function createCharacterRecord(
     universeId: draft.universeId,
     scope: draft.scope ?? "library",
     storyId: draft.storyId,
+    ...(draft.variantTag?.trim()
+      ? { variantTag: draft.variantTag.trim().slice(0, 40), variantTagSource: "user" as const }
+      : {}),
     createdAt: new Date().toISOString(),
   } satisfies PlayerCharacter);
   return nextCharacter;
@@ -162,6 +166,7 @@ export function updateCharacterRecord(
     universeId: draft.universeId,
     scope: draft.scope ?? currentCharacter.scope ?? "library",
     storyId: draft.storyId ?? currentCharacter.storyId,
+    ...(draft.variantTag !== undefined ? applyVariantTagEdit(draft.variantTag, currentCharacter) : {}),
   });
   return nextCharacter;
 }

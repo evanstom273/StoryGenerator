@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { characterDisplayLabel } from "../lib/characterVariants";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState } from "../components/EmptyState";
@@ -99,7 +100,7 @@ export function PlayerCharacterDetailPage() {
               getPlayerCharacterById={getPlayerCharacterById}
               renderLinkedCharacter={(linked) => (
                 <Link to={`/player-characters/${linked.id}`} className="text-accent-soft hover:underline">
-                  {linked.name}
+                  {characterDisplayLabel(linked)}
                 </Link>
               )}
             />

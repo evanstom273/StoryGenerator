@@ -25,6 +25,7 @@ import {
 import { cn } from "../../utils/cn";
 import type { PlayerCharacter } from "../../types/models";
 import { CharacterPreviewButton } from "../characters/CharacterSheetPreview";
+import { characterDisplayLabel } from "../../lib/characterVariants";
 
 const selectClasses =
 	"w-full rounded-[8px] border border-divider bg-panel-muted px-3 py-2 text-[13px] text-ink outline-none transition focus:border-accent/[0.4] focus:ring-2 focus:ring-accent/[0.15]";
@@ -422,7 +423,7 @@ export function LibrarySearchOverlay({
 									<option value="all">Any protagonist</option>
 									{libraryCharacters.map((character) => (
 										<option key={character.id} value={character.id}>
-											{character.name}
+											{characterDisplayLabel(character)}
 										</option>
 									))}
 								</select>

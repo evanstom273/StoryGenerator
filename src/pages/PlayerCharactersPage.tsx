@@ -2,42 +2,32 @@ import { Link } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState } from "../components/EmptyState";
-import { CharacterCard } from "../components/cards/CharacterCard";
+import { CharacterVariantList } from "../components/characters/CharacterVariantList";
+import { CharacterPreviewButton } from "../components/characters/CharacterSheetPreview";
+import { TextInput } from "../components/forms/Fields";
+import { filterCharactersBySearch } from "../lib/characterSearch";
+import type { CharacterSortMode } from "../lib/characterVariants";
 import { buttonClasses } from "../components/ui/Button";
 import { useStoryEngine } from "../app/providers/StoryEngineProvider";
-import { characterMatchesUniverses, getUniverseIds } from "../lib/universeIds";
+import { characterMatchesUniverses } from "../lib/universeIds";
 
 export function PlayerCharactersPage() {
-  const {
-    playerCharacters,
-    getStoriesForPlayerCharacter,
-    getUniverseById,
-    universes,
-  } = useStoryEngine();
-  const [sortMode, setSortMode] = useState<"created" | "alpha">("created");
+  const { playerCharacters, stories, getUniverseById, universes } = useStoryEngine();
+  const [sortMode, setSortMode] = useState<CharacterSortMode>("recent");
   const [universeFilter, setUniverseFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
 
   const libraryCharacters = playerCharacters.filter(
     (character) => (character.scope ?? "library") === "library",
   );
 
   const filteredCharacters = useMemo(() => {
-    let items = libraryCharacters;
-    if (universeFilter !== "all") {
-      items = items.filter((character) =>
-        characterMatchesUniverses(character, [universeFilter]),
-      );
-    }
-
-    const sorted = [...items];
-    if (sortMode === "alpha") {
-      sorted.sort((a, b) => a.name.localeCompare(b.name));
-    } else {
-      sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    }
-
-    return sorted;
-  }, [libraryCharacters, sortMode, universeFilter]);
+    const items =
+      universeFilter === "all"
+        ? libraryCharacters
+        : libraryCharacters.filter((character) => characterMatchesUniverses(character, [universeFilter]));
+    return filterCharactersBySearch(items, search, stories);
+  }, [libraryCharacters, search, stories, universeFilter]);
 
   return (
     <div className="space-y-8">
@@ -52,9 +42,20 @@ export function PlayerCharactersPage() {
         }
       />
 
-      {filteredCharacters.length ? (
+      {libraryCharacters.length ? (
         <>
           <div className="grid gap-3 rounded-xl border border-divider/[0.6] bg-app px-[18px] py-[15px] md:grid-cols-2">
+            <label className="space-y-2 md:col-span-2">
+              <div className="text-xs font-semibold uppercase tracking-[0.22em] text-ink-muted">
+                Search
+              </div>
+              <TextInput
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="e.g. jamie marine, cystic fibrosis or a story title"
+                aria-label="Search characters"
+              />
+            </label>
             <label className="space-y-2">
               <div className="text-xs font-semibold uppercase tracking-[0.22em] text-ink-muted">
                 Universe
@@ -80,34 +81,31 @@ export function PlayerCharactersPage() {
               <select
                 className="w-full rounded-[8px] border border-divider bg-panel-muted px-3 py-2.5 text-sm text-ink outline-none transition focus:border-accent/[0.4] focus:ring-2 focus:ring-accent/[0.15]"
                 value={sortMode}
-                onChange={(event) => setSortMode(event.target.value as "created" | "alpha")}
+                onChange={(event) => setSortMode(event.target.value as CharacterSortMode)}
               >
+                <option value="recent">Recently used</option>
                 <option value="created">Recently created</option>
                 <option value="alpha">Alphabetical</option>
               </select>
             </label>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {filteredCharacters.map((character) => (
-            <CharacterCard
-              key={character.id}
-              character={character}
-              universeName={getUniverseIds(character)
-                .map((universeId) => getUniverseById(universeId)?.name ?? "Unknown universe")
-                .join(", ")}
-              linkedStoryCount={getStoriesForPlayerCharacter(character.id).length}
-              actions={
-                <Link
-                  to={`/player-characters/${character.id}`}
-                  className={buttonClasses({ variant: "ghost", size: "sm" })}
-                >
-                  View
-                </Link>
-              }
-            />
-            ))}
-          </div>
+          <CharacterVariantList
+            characters={filteredCharacters}
+            allCharacters={playerCharacters}
+            stories={stories}
+            sort={sortMode}
+            expandAll={Boolean(search.trim())}
+            linkTo={(character) => `/player-characters/${character.id}`}
+            renderCorner={(character) => <CharacterPreviewButton character={character} />}
+            renderMeta={
+              universeFilter === "all"
+                ? (character) => getUniverseById(character.universeId)?.name ?? "Unknown universe"
+                : undefined
+            }
+            emptyText="No characters match that search."
+            listClassName=""
+          />
         </>
       ) : (
         <EmptyState

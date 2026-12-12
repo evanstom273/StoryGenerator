@@ -68,6 +68,11 @@ import {
 } from "../../lib/ai/universeGenerator";
 import { extractFirstJsonObject, safeParseJsonObject, tryRepairTruncatedJson } from "../../lib/ai/json";
 import {
+  buildVariantTagPrompt,
+  parseVariantTagResponse,
+  type ParsedVariantTag,
+} from "../../lib/characterVariants";
+import {
   adultContentModeToLegacyMatureFictionMode,
   resolveAdultContentMode,
   resolveNewStoryAdultContentMode,
@@ -363,6 +368,15 @@ interface StoryEngineContextValue {
     mergedDuplicates: number;
     updatedStories: number;
   }>;
+  /** Asks the character-creation model for short variant tags for a batch of sheets. */
+  generateCharacterVariantTags: (
+    batch: PlayerCharacter[],
+    takenTags?: string[],
+  ) => Promise<Map<string, ParsedVariantTag>>;
+  /** Stores AI variant tags; sheets given a tag by hand in the meantime are left alone. */
+  saveCharacterVariantTags: (
+    results: Array<{ id: string; tag: string; age?: number; sourceHash: string }>,
+  ) => Promise<number>;
   /** Saves the outcome of a queued generation: the generated fields, or the failure. */
   settlePendingCharacterGeneration: (
     id: string,
@@ -4031,6 +4045,58 @@ export function StoryEngineProvider({
         await hydrate(false);
 
         return { mergedDuplicates, updatedStories };
+      },
+      async generateCharacterVariantTags(batch, takenTags = []) {
+        if (!batch.length) return new Map();
+        const settings = await getNormalizedAISettings();
+        if (!settings) {
+          throw new Error("Configure an AI provider in Settings before tagging characters.");
+        }
+        const providerType = settings.activeProviderType;
+        const { apiKey, model } = await resolveAIProfile(providerType, undefined, "creation");
+        const provider = createAIProvider(providerType);
+        const universeNames = new Map<string, string>();
+        for (const universeId of new Set(batch.map((character) => character.universeId))) {
+          const universe = await repository.getUniverse(universeId);
+          if (universe) universeNames.set(universeId, universe.name);
+        }
+        const prompt = buildVariantTagPrompt(batch, universeNames, takenTags);
+        const response = await generateResponseWithRetry({
+          providerType,
+          provider,
+          apiKey,
+          model,
+          messages: [
+            { role: "system", content: prompt.system },
+            { role: "user", content: prompt.user },
+          ],
+          maxTokens: 1500,
+          temperature: 0,
+          jsonMode: true,
+        });
+        return parseVariantTagResponse(
+          response.content,
+          batch.map((character) => character.id),
+        );
+      },
+      async saveCharacterVariantTags(results) {
+        let saved = 0;
+        for (const result of results) {
+          const current = await repository.getPlayerCharacter(result.id);
+          if (!current || current.variantTagSource === "user") continue;
+          const next: PlayerCharacter = {
+            ...current,
+            variantTag: result.tag,
+            variantTagSource: "ai",
+            variantTagHash: result.sourceHash,
+          };
+          if (result.age !== undefined) next.inferredAge = result.age;
+          else delete next.inferredAge;
+          await repository.savePlayerCharacter(next);
+          saved += 1;
+        }
+        if (saved) await hydrate(false);
+        return saved;
       },
       async settlePendingCharacterGeneration(id, outcome) {
         const current = await repository.getPlayerCharacter(id);

@@ -136,6 +136,7 @@ export function PlayerCharacterFormPage() {
       formState.personality,
       formState.background,
       formState.notes,
+      formState.variantTag,
       formState.universeId,
       formState.universeIds?.join("|"),
       isSubmitting,
@@ -354,6 +355,34 @@ export function PlayerCharacterFormPage() {
                   }))
                 }
                 placeholder="Alex Rivera"
+              />
+            </Field>
+
+            <Field
+              label="Tag"
+              hint={
+                formState.variantTag !== undefined
+                  ? formState.variantTag.trim()
+                    ? "Yours"
+                    : "StoryEngine will write one"
+                  : existingCharacter?.variantTag?.trim()
+                    ? existingCharacter.variantTagSource === "user"
+                      ? "Yours"
+                      : "Written by StoryEngine"
+                    : "Optional"
+              }
+              help="A few words that tell this sheet apart from others with the same name, shown in every character list, e.g. Cystic fibrosis or Secretly Spider-Man. StoryEngine writes one for you; type your own to replace it, or clear it to get a fresh one."
+            >
+              <TextInput
+                value={formState.variantTag ?? existingCharacter?.variantTag ?? ""}
+                maxLength={40}
+                onChange={(event) =>
+                  setFormState((currentState) => ({
+                    ...currentState,
+                    variantTag: event.target.value,
+                  }))
+                }
+                placeholder="e.g. Marine, Single dad to Lyra"
               />
             </Field>
 

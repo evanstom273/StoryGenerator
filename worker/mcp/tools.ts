@@ -193,7 +193,8 @@ export function createStoryEngineTools(options: {
 	function describeCharacter(lib: Library, character: PlayerCharacter) {
 		const stories = lib.stories.filter((s) => s.playerCharacterId === character.id && !s.isArchived).map((s) => s.title);
 		const concept = character.characterConcept?.trim().replace(/\s+/g, " ") ?? "";
-		return `${character.name} (id ${character.id})${character.pendingGeneration ? " · waiting to be generated" : ""} · ${universeNames(lib, character)}${
+		const tag = character.variantTag?.trim();
+		return `${character.name}${tag ? ` [${tag}]` : ""} (id ${character.id})${character.pendingGeneration ? " · waiting to be generated" : ""} · ${universeNames(lib, character)}${
 			concept ? ` · ${concept.slice(0, 140)}${concept.length > 140 ? "…" : ""}` : " · empty sheet"
 		}${stories.length ? ` · in: ${stories.join(", ")}` : ""}`;
 	}
@@ -216,6 +217,7 @@ export function createStoryEngineTools(options: {
 		return joinLines([
 			`# ${character.name}`,
 			`id: ${character.id}`,
+			line("Tag (what sets this sheet apart from same-named ones)", character.variantTag),
 			generationStatus(character),
 			line("Universes", universeNames(lib, character)),
 			line("Aliases", character.aliases?.join(", ")),

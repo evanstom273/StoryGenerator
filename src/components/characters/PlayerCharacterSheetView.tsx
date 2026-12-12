@@ -43,6 +43,7 @@ export function PlayerCharacterSheetView({
         </div>
       ) : null}
       <dl className="divide-y divide-divider/[0.3]">
+        {character.variantTag?.trim() ? <SheetRow label="Tag">{character.variantTag.trim()}</SheetRow> : null}
         <SheetRow label="Universes">{universeNames.join(", ") || "Not specified"}</SheetRow>
         <SheetRow label="Age">{character.age || "Not specified"}</SheetRow>
         <SheetRow label="Gender">{character.gender || "Not specified"}</SheetRow>
