@@ -800,6 +800,8 @@ export interface StoryPhoneText {
   sentByPlayer?: boolean;
   /** The transcript message it was sent in or read from; texts show in story order by it. */
   messageId?: EntityId;
+  /** Its words appear in that message as written, so editing them out of it removes the text. */
+  quoted?: boolean;
 }
 
 /** A text conversation (one-to-one or group) and its messages. */

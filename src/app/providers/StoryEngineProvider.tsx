@@ -266,7 +266,7 @@ import {
   parseSystemsExtraction,
   transcriptLocator,
   payOutBets,
-  reconcileSentTexts,
+  reconcileTexts,
 } from "../../lib/storySystems";
 import {
 	buildStoryImportedCharacterAllowlist,
@@ -2966,17 +2966,16 @@ export function StoryEngineProvider({
       phoneSyncRunningRef.current.add(storyId);
       try {
         const messages = sortByTimestampAsc(await repository.listStoryMessages(storyId));
-        const playerTurns = messages.filter((m) => m.role === "user").map((m) => ({ id: m.id, content: m.content }));
 
         // Texts are kept in story order (by the message each came from), for every reader.
         const position = new Map(messages.map((m, at) => [m.id, at] as const));
         const locate = transcriptLocator(messages);
         const inOrder = (chats: NonNullable<StoryIndex["phone"]>) => chats.map((chat) => ({ ...chat, messages: orderTexts(chat.messages, position, locate) }));
 
-        // 1. Texts sent from the phone whose turn was deleted (or never went in) come off.
+        // 1. Texts follow their messages: deleted or edited out of the story, they come off.
         const before = await repository.getStoryIndex(storyId);
         if (before?.phone?.length) {
-          const reconciled = reconcileSentTexts(before.phone, playerTurns);
+          const reconciled = reconcileTexts(before.phone, messages);
           const ordered = inOrder(reconciled.chats);
           const moved = ordered.some((chat, at) => chat.messages.some((m, i) => m.id !== reconciled.chats[at]!.messages[i]!.id));
           if (reconciled.changed || moved) await saveStoryIndexEntries(storyId, { phone: ordered });
@@ -3031,7 +3030,7 @@ export function StoryEngineProvider({
         }
         if (!found?.length) return;
         const latest = await repository.getStoryIndex(storyId);
-        const phone = mergePhone(latest?.phone ?? [], found, [reply.id], new Date().toISOString(), undefined, reply.id);
+        const phone = reconcileTexts(mergePhone(latest?.phone ?? [], found, [reply.id], new Date().toISOString(), undefined, reply.id), messages).chats;
         await saveStoryIndexEntries(storyId, { phone: inOrder(phone) });
       } catch (error) {
         console.warn("Phone check failed", error);
@@ -5740,7 +5739,7 @@ export function StoryEngineProvider({
         await touchStory(currentMessage.storyId);
         await hydrate(false);
         void syncStoryMoney(currentMessage.storyId);
-        void syncStoryPhone(currentMessage.storyId);
+        void syncStoryPhone(currentMessage.storyId, { extract: false });
       },
       async listDeletedMessages(storyId) {
         const { kept, expired } = partitionDeletedMessages(await repository.listDeletedStoryMessages(storyId));

@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.7";
+export const APP_VERSION = "4.16.8";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.8": {
+    title: "Texts Follow the Story",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "Texts follow their message the way money does: delete a reply and its texts come off the phone; regenerate it (or pick another version) and the old texts go while the new reply's are picked up; edit a text's words out of a reply and it goes",
+      "A chat left with no texts disappears from the phone",
+    ],
+    knownIssues: [],
+  },
   "4.16.7": {
     title: "Locked Layouts in the AI Connection",
     releasedAt: "2026-12-13T00:00:00+00:00",
