@@ -466,13 +466,31 @@ export function findChat(chats: StoryIndexPhoneChat[], found: { matchedId?: stri
   return undefined;
 }
 
-export function mergePhone(existing: StoryIndexPhoneChat[], extracted: ExtractedPhoneChat[], messageIds: EntityId[], now: string, chapterLabel?: string): StoryIndexPhoneChat[] {
+/** Same person ("Jamie" and "Jamie Peralta") counts once in a chat's members; the fuller name wins. */
+function addMembers(members: string[], names: string[] | undefined) {
+  for (const name of names ?? []) {
+    const at = members.findIndex((m) => samePerson(m, name));
+    if (at < 0) members.push(name);
+    else if (name.trim().length > members[at]!.trim().length) members[at] = name;
+  }
+}
+
+export function mergePhone(
+  existing: StoryIndexPhoneChat[],
+  extracted: ExtractedPhoneChat[],
+  messageIds: EntityId[],
+  now: string,
+  chapterLabel?: string,
+  /** When the texts all come from one transcript message (a live check of a reply). */
+  sourceMessageId?: EntityId,
+): StoryIndexPhoneChat[] {
   const chats = existing.map((c) => ({ ...c, aliases: [...c.aliases], members: [...c.members], messages: c.messages.map((m) => ({ ...m })), developments: [...c.developments], provenance: [...c.provenance] }));
   for (const found of extracted) {
     let chat = findChat(chats, found);
     if (!chat) {
-      const members = [...found.members];
-      for (const message of found.messages) addUnique(members, [message.from]);
+      const members: string[] = [];
+      addMembers(members, found.members);
+      for (const message of found.messages) addMembers(members, [message.from]);
       if (members.length < 2) continue;
       const isGroup = found.isGroup ?? members.length > 2;
       chat = {
@@ -488,11 +506,11 @@ export function mergePhone(existing: StoryIndexPhoneChat[], extracted: Extracted
       };
       chats.push(chat);
     } else {
-      addUnique(chat.members, found.members);
+      addMembers(chat.members, found.members);
       if (found.name && chat.isGroup && !chat.name) chat.name = found.name;
     }
     for (const message of found.messages) {
-      addUnique(chat.members, [message.from]);
+      addMembers(chat.members, [message.from]);
       const key = textKey(message.from, message.text);
       const already = chat.messages.find((m) => textKey(m.from, m.text) === key);
       if (already) {
@@ -501,7 +519,13 @@ export function mergePhone(existing: StoryIndexPhoneChat[], extracted: Extracted
         if (!already.chapter && chapterLabel) already.chapter = chapterLabel;
         continue;
       }
-      chat.messages.push({ id: createEntityId("text"), from: message.from, text: message.text, ...(chapterLabel ? { chapter: chapterLabel } : {}) });
+      chat.messages.push({
+        id: createEntityId("text"),
+        from: message.from,
+        text: message.text,
+        ...(chapterLabel ? { chapter: chapterLabel } : {}),
+        ...(sourceMessageId ? { messageId: sourceMessageId } : {}),
+      });
     }
     // The same text sent twice in a row from the phone drawer (a double tap) is one text.
     chat.messages = chat.messages.filter((m, at) => {
@@ -509,6 +533,9 @@ export function mergePhone(existing: StoryIndexPhoneChat[], extracted: Extracted
       return !(before && m.sentByPlayer && textKey(before.from, before.text) === textKey(m.from, m.text));
     });
     chat.messages = chat.messages.slice(-MAX_PHONE_MESSAGES);
+    const tidy: string[] = [];
+    addMembers(tidy, chat.members);
+    chat.members = tidy;
     if (chat.members.length > 2 && !chat.isGroup) chat.isGroup = true;
     for (const id of messageIds) if (!chat.provenance.includes(id)) chat.provenance.push(id);
     chat.updatedAt = now;
@@ -778,6 +805,25 @@ export function buildPhoneExtractionPrompt(params: {
   };
 }
 
+/**
+ * A chat's texts in story order: by the transcript message each came from; texts
+ * without one stay just after the text before them.
+ */
+export function orderTexts<T extends { messageId?: string; text: string }>(
+  messages: T[],
+  position: Map<string, number>,
+  /** Fallback: where in the transcript these words first appear. */
+  locate?: (text: string) => number | undefined,
+): T[] {
+  let last = -1;
+  const keyed = messages.map((message, at) => {
+    const pos = (message.messageId !== undefined ? position.get(message.messageId) : undefined) ?? locate?.(message.text);
+    if (pos !== undefined) last = pos;
+    return { message, key: pos ?? last, at };
+  });
+  return keyed.sort((a, b) => a.key - b.key || a.at - b.at).map((entry) => entry.message);
+}
+
 export function chatsFor(chats: StoryIndexPhoneChat[], person: string): StoryIndexPhoneChat[] {
   return chats
     .filter((chat) => chat.members.some((m) => samePerson(m, person)))
@@ -839,24 +885,45 @@ export function formatSystemsForConnector(index: Pick<StoryIndex, "bets" | "scor
  * Texts sent from the phone drawer belong to their Director turn: if the turn was
  * deleted (or never made it in), the text comes off the phone too.
  */
-export function reconcileSentTexts(chats: StoryIndexPhoneChat[], playerTurns: string[]): { chats: StoryIndexPhoneChat[]; changed: boolean } {
-  const turns = playerTurns.map(looseKey);
-  const used = new Map<string, number>();
+export function reconcileSentTexts(
+  chats: StoryIndexPhoneChat[],
+  playerTurns: Array<{ id: EntityId; content: string }>,
+): { chats: StoryIndexPhoneChat[]; changed: boolean } {
+  const turns = playerTurns.map((turn) => ({ id: turn.id, key: looseKey(turn.content) }));
+  const used = new Set<string>();
   let changed = false;
   const next = chats.map((chat) => {
-    const messages = chat.messages.filter((message) => {
-      if (!message.sentByPlayer) return true;
+    let touched = false;
+    const messages = chat.messages.flatMap((message) => {
+      if (!message.sentByPlayer) return [message];
       const body = looseKey(message.text);
-      const available = turns.filter((turn) => turn.includes(body)).length;
-      const taken = used.get(body) ?? 0;
-      if (taken < available) {
-        used.set(body, taken + 1);
-        return true;
+      const own = message.messageId ? turns.find((t) => t.id === message.messageId && !used.has(t.id)) : undefined;
+      const turn = own ?? turns.find((t) => !used.has(t.id) && t.key.includes(body));
+      if (!turn) {
+        changed = touched = true;
+        return [];
       }
-      changed = true;
-      return false;
+      used.add(turn.id);
+      if (message.messageId === turn.id) return [message];
+      changed = touched = true;
+      return [{ ...message, messageId: turn.id }];
     });
-    return messages.length === chat.messages.length ? chat : { ...chat, messages };
+    return touched ? { ...chat, messages } : chat;
   });
   return { chats: changed ? next : chats, changed };
+}
+
+/** Finds where a text's words first appear in the transcript (for texts with no source message). */
+export function transcriptLocator(transcript: Array<{ content: string }>): (text: string) => number | undefined {
+  const keys = transcript.map((m) => looseKey(m.content));
+  const cache = new Map<string, number | undefined>();
+  return (text) => {
+    const body = looseKey(text);
+    if (!body) return undefined;
+    if (!cache.has(body)) {
+      const at = keys.findIndex((key) => key.includes(body));
+      cache.set(body, at >= 0 ? at : undefined);
+    }
+    return cache.get(body);
+  };
 }
