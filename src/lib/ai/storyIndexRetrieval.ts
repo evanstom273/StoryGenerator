@@ -193,8 +193,10 @@ export function selectRelevantLocations(
 /**
  * Formats story-established places for the Director prompt.
  */
-export function formatIndexedLocationsForDirector(locations: StoryIndexLocation[]): string {
+export function formatIndexedLocationsForDirector(locations: StoryIndexLocation[], recentText = ""): string {
   if (!locations.length) return "";
+  const text = recentText.toLowerCase();
+  const named = (names: string[]) => names.some((n) => n.trim().length > 2 && text.includes(n.trim().toLowerCase()));
   return locations
     .map((l) => {
       const label = [l.kind, l.status === "former" ? "FORMER — no longer in use" : ""].filter(Boolean).join(", ");
@@ -203,6 +205,17 @@ export function formatIndexedLocationsForDirector(locations: StoryIndexLocation[
       if (l.associations.length) lines.push(`  - Who: ${l.associations.join("; ")}`);
       if (l.description) lines.push(`  - ${l.description}`);
       if (l.developments.length) lines.push(`  - Changes: ${l.developments.join("; ")}`);
+      const rooms = l.rooms ?? [];
+      if (rooms.length) {
+        lines.push(`  - Rooms and areas:`);
+        for (const room of rooms) {
+          // Moments only for rooms the scene is in or mentions, to keep the prompt short.
+          const here = named([room.name, ...room.aliases]);
+          const detail = [room.description, here && room.moments.length ? `happened here: ${room.moments.slice(-3).join("; ")}` : ""].filter(Boolean).join("; ");
+          lines.push(`    · ${room.name}${room.owner ? ` (${room.owner}'s)` : ""}${detail ? `: ${detail}` : ""}`);
+        }
+      }
+      if (l.moments?.length && named([l.name, ...l.aliases])) lines.push(`  - Happened here: ${l.moments.slice(-3).join("; ")}`);
       return lines.join("\n");
     })
     .join("\n");
@@ -423,7 +436,7 @@ export function buildDirectorIndexedMemory(
   const relevantLocations = selectRelevantLocations(allLocations, recentMessages, maxLocations);
   if (relevantLocations.length) {
     sections.push(
-      `#### Established Places (this story's version; overrides the show's usual settings)\n${formatIndexedLocationsForDirector(relevantLocations)}`,
+      `#### Established Places (this story's version; overrides the show's usual settings)\n${formatIndexedLocationsForDirector(relevantLocations, recentMessages.slice(-10).map((m) => m.content).join(" "))}`,
     );
   }
 

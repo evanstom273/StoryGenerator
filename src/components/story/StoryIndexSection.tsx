@@ -9,6 +9,7 @@ import { formatDateTime } from "../../lib/dates";
 import { calculatePendingMessages } from "../../lib/storyIndexManager";
 import { StoryIndexBelongings, StoryIndexKnowledgeSection, StoryIndexLocations, StoryIndexRunningBits, StoryIndexThreadsSection } from "./StoryIndexLocations";
 import { RelationshipNicknames } from "./RelationshipNicknames";
+import { applyNicknameEdit } from "../../lib/relationshipNicknames";
 import type {
   IndexingCadence,
   StoryIndex,
@@ -638,7 +639,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
                               const saved = await saveStoryIndexEntries(storyId, {
                                 relationships: relationships.map((candidate) =>
                                   candidate.id === rel.id && candidate.characterIdA === rel.characterIdA && candidate.characterIdB === rel.characterIdB
-                                    ? { ...candidate, nicknames }
+                                    ? applyNicknameEdit(candidate, nicknames)
                                     : candidate,
                                 ),
                               });

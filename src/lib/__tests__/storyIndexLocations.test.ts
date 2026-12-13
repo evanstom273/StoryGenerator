@@ -150,7 +150,7 @@ describe("story index locations", () => {
     expect(prompt).toContain('"locations": [');
     expect(prompt).toContain("UNNAMED PLACES");
     expect(prompt).toContain("Jamie and Mac's high school");
-    expect(prompt).toContain("ROOMS BELONG TO BUILDINGS");
+    expect(prompt).toContain("ROOMS: rooms and areas inside a place go in that place's rooms list");
     expect(prompt).toContain("SUPPLIES AND KITS COUNT");
     expect(prompt).toContain("GIFTS AND TREATS, ALWAYS, ONE PER ITEM");
     expect(prompt).toContain("EVERYDAY THINGS FROM THE SECOND MENTION");
@@ -396,5 +396,87 @@ describe("story index locations", () => {
     expect(next.threads![0]!.involves).toEqual(["Jamie Peralta", "Tyler", "Mac Peralta"]);
     // "Mac" is the same person as "Mac Peralta", so he can't also be in "doesn't know".
     expect(next.knowledge![0]).toMatchObject({ knownBy: ["Mac Peralta", "Amy"], unknownTo: [] });
+  });
+});
+
+describe("rooms and areas", () => {
+  it("adds rooms inside a place, with whose they are and notable moments, and never repeats a moment", async () => {
+    const { mergeExtractedLocations } = await import("../ai/storyIndexingPipeline");
+    const school = place({ id: "loc-school", name: "Jamie and Mac's high school", aliases: ["school"], kind: "school" });
+    const first = mergeExtractedLocations(
+      [school],
+      [
+        {
+          name: "Jamie and Mac's high school",
+          matchedId: "loc-school",
+          rooms: [
+            { name: "Cafeteria", description: "Packed at Friday lunch", moments: ["Jamie bought the table a round of drinks"] },
+            { name: "Hallway by the gym stairs", aliases: ["vending machine hallway"], description: "Quieter, with a drink machine against the cinderblock wall" },
+          ],
+        },
+      ],
+      ["m2"],
+      now,
+    );
+    const rooms = first[0]!.rooms!;
+    expect(rooms.map((room) => room.name)).toEqual(["Cafeteria", "Hallway by the gym stairs"]);
+    const again = mergeExtractedLocations(first, [{ name: "school", rooms: [{ name: "cafeteria", moments: ["Jamie bought the table a round of drinks!", "Mac lost a carrot trick-shot bet"] }] }], ["m3"], now);
+    expect(again[0]!.rooms![0]!.moments).toEqual(["Jamie bought the table a round of drinks", "Mac lost a carrot trick-shot bet"]);
+  });
+
+  it("protects a pinned room's wording but still adds moments to it", async () => {
+    const { mergeExtractedRooms } = await import("../ai/storyIndexingPipeline");
+    const pinned = { id: "room-jamie", name: "Jamie's bedroom", aliases: [], description: "Top floor", owner: "Jamie", moments: [], developments: [], provenance: [], pinned: true, updatedAt: now };
+    const merged = mergeExtractedRooms([pinned], [{ name: "Jamie's bedroom", description: "A messy room", owner: "Mac", moments: ["Mac and Jamie stayed up talking about college"] }], ["m4"], now);
+    expect(merged[0]).toMatchObject({ description: "Top floor", owner: "Jamie", moments: ["Mac and Jamie stayed up talking about college"] });
+  });
+
+  it("keeps pinned rooms through a full rebuild, even inside a place the indexer owns", () => {
+    const pinnedRoom = { id: "room-jamie", name: "Jamie's bedroom", aliases: [], description: "Top floor", owner: "Jamie", moments: ["Old moment"], developments: [], provenance: ["m1"], pinned: true, updatedAt: now };
+    const latest = index({ locations: [place({ rooms: [pinnedRoom] })] });
+    const seeded = carryPinnedLocations(index({ locations: [] }), latest, "seed");
+    expect(seeded.locations?.[0]?.rooms?.[0]).toMatchObject({ name: "Jamie's bedroom", moments: [] });
+    const rebuilt = carryPinnedLocations(
+      index({ locations: [place({ id: "loc-new", rooms: [{ ...pinnedRoom, id: "room-x", description: "Indexer text", pinned: false, moments: ["New moment"] }] })] }),
+      latest,
+      "rebuild",
+    );
+    expect(rebuilt.locations?.[0]?.rooms).toHaveLength(1);
+    expect(rebuilt.locations?.[0]?.rooms?.[0]).toMatchObject({ description: "Top floor", pinned: true, moments: ["New moment"] });
+  });
+});
+
+describe("hand-made nicknames", () => {
+  const characters = [
+    { id: "c-jamie", canonicalName: "Jamie Peralta" },
+    { id: "c-mac", canonicalName: "Mac Peralta" },
+  ] as StoryIndex["characters"];
+
+  it("remembers what Lyra added and removed", async () => {
+    const { applyNicknameEdit } = await import("../relationshipNicknames");
+    const rel = { id: "r1", characterIdA: "c-jamie", characterIdB: "c-mac", nature: "Brothers", state: "", nicknames: ['Mac calls Jamie "genius"', 'Mac calls Jamie "best friend"'], developments: [], provenance: [], updatedAt: now };
+    const edited = applyNicknameEdit(rel, ['Mac calls Jamie "genius"', 'Jamie calls Mac "M"']);
+    expect(edited.manualNicknames).toEqual(['Jamie calls Mac "M"']);
+    expect(edited.removedNicknames).toEqual(['Mac calls Jamie "best friend"']);
+  });
+
+  it("puts them back after a rebuild, matched by character names, without the removed ones", () => {
+    const latest = index({
+      characters,
+      relationships: [
+        { id: "r1", characterIdA: "c-jamie", characterIdB: "c-mac", nature: "Brothers", state: "", nicknames: ['Jamie calls Mac "M"'], manualNicknames: ['Jamie calls Mac "M"', 'Mac calls Jamie "Jay"'], removedNicknames: ['Mac calls Jamie "best friend"'], developments: [], provenance: [], updatedAt: now },
+      ],
+    });
+    const rebuiltCharacters = [
+      { id: "c-new-jamie", canonicalName: "Jamie Peralta" },
+      { id: "c-new-mac", canonicalName: "Mac Peralta" },
+    ] as StoryIndex["characters"];
+    const staged = index({
+      characters: rebuiltCharacters,
+      relationships: [{ id: "r9", characterIdA: "c-new-mac", characterIdB: "c-new-jamie", nature: "Brothers", state: "", nicknames: ['Mac calls Jamie "best friend"', 'Mac calls Jamie "buddy"'], developments: [], provenance: [], updatedAt: now }],
+    });
+    const result = carryPinnedLocations(staged, latest, "rebuild");
+    expect(result.relationships[0]!.nicknames).toEqual(['Jamie calls Mac "M"', 'Mac calls Jamie "Jay"', 'Mac calls Jamie "buddy"']);
+    expect(result.relationships[0]!.manualNicknames).toEqual(['Jamie calls Mac "M"', 'Mac calls Jamie "Jay"']);
   });
 });
