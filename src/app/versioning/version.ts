@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.8";
+export const APP_VERSION = "4.16.9";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.9": {
+    title: "No Cut-Off in the AI Connection",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "ChatGPT and Claude see every character sheet and every story through the AI connection, not just the first 120 sheets or 60 stories. Sheets are listed newest first, with your library before the Vault",
+    ],
+    knownIssues: [],
+  },
   "4.16.8": {
     title: "Texts Follow the Story",
     releasedAt: "2026-12-13T00:00:00+00:00",

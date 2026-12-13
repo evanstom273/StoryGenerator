@@ -15,7 +15,6 @@ export type McpAccess = "read" | "edit";
 
 /** Transcript text returned per call; longer chapters are split into parts. */
 const PART_CHARS = 60_000;
-const LIST_LIMIT = 60;
 
 const CHARACTER_TEXT_FIELDS = [
 	"age",
@@ -317,9 +316,8 @@ export function createStoryEngineTools(options: {
 					stories = stories.filter((story) => universeIdsOf(story).includes(universe.item!.id));
 				}
 				stories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-				const shown = stories.slice(0, LIST_LIMIT);
 				return {
-					text: `${stories.length} stories${stories.length > shown.length ? ` (newest ${shown.length} shown)` : ""}:\n${shown
+					text: `${stories.length} stories:\n${stories
 						.map((story) => `- ${describeStory(lib, story)}`)
 						.join("\n")}`,
 				};
@@ -530,9 +528,12 @@ export function createStoryEngineTools(options: {
 					if (universe.error) return { text: universe.error, isError: true };
 					characters = characters.filter((c) => universeIdsOf(c).includes(universe.item!.id));
 				}
-				const shown = characters.slice(0, LIST_LIMIT * 2);
+				// Every sheet, no cut-off: live sheets first, then the Vault, newest first in each.
+				const vaulted = (c: PlayerCharacter) => Boolean((c as { vaulted?: boolean }).vaulted);
+				const stamp = (c: PlayerCharacter) => (c as { updatedAt?: string }).updatedAt ?? c.createdAt ?? "";
+				const sorted = [...characters].sort((a, b) => Number(vaulted(a)) - Number(vaulted(b)) || stamp(b).localeCompare(stamp(a)));
 				return {
-					text: `${characters.length} character sheets${characters.length > shown.length ? ` (first ${shown.length} shown; use search to narrow)` : ""}:\n${shown
+					text: `${characters.length} character sheets:\n${sorted
 						.map((c) => `- ${describeCharacter(lib, c)}`)
 						.join("\n")}`,
 				};
@@ -597,7 +598,7 @@ export function createStoryEngineTools(options: {
 						line("Blueprint", universe.universeBlueprint),
 						"",
 						`## Character sheets (${characters.length})`,
-						...characters.slice(0, LIST_LIMIT * 2).map((c) => `- ${describeCharacter(lib, c)}`),
+						...characters.map((c) => `- ${describeCharacter(lib, c)}`),
 						"",
 						`## Stories (${stories.length})`,
 						...stories.map((s) => `- ${describeStory(lib, s)}`),
