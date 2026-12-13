@@ -95,6 +95,8 @@ export function VaultPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<"all" | "story" | "character">("all");
+  const [libraryKind, setLibraryKind] = useState<"story" | "character">("story");
+  const [librarySearch, setLibrarySearch] = useState("");
   const [storyDialog, setStoryDialog] = useState<string[] | null>(null);
   const [characterDialog, setCharacterDialog] = useState<string[] | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -121,6 +123,18 @@ export function VaultPage() {
     [character.variantTag, universeNames(character.universeIds?.length ? character.universeIds : [character.universeId])].filter(Boolean).join(" · ");
 
   const archived = stories.filter((story) => story.isArchived);
+  const libraryCharacters = playerCharacters.filter((character) => (character.scope ?? "library") === "library");
+  const matches = (text: string) => {
+    const words = librarySearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const lower = text.toLowerCase();
+    return words.every((word) => lower.includes(word));
+  };
+  const libraryStories = [...stories]
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .filter((story) => matches(`${story.title} ${storyMeta(story)}`));
+  const libraryCharacterList = [...libraryCharacters]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .filter((character) => matches(`${character.name} ${characterMeta(character)}`));
   const stale = staleStories(stories.filter((story) => !story.isArchived));
   const unused = unusedCharacters(playerCharacters, stories);
 
@@ -234,6 +248,57 @@ export function VaultPage() {
               <PickList items={unused} label={(character) => character.name} meta={characterMeta} onVault={(ids) => setCharacterDialog(ids)} />
             </div>
           ) : null}
+        </Section>
+      ) : null}
+
+      {enabled && (stories.length || libraryCharacters.length) ? (
+        <Section
+          title="Everything in your library"
+          description="Pick anything (or everything) to move to the Vault. Characters a library story still uses stay until their stories go too."
+        >
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <TextInput
+              value={librarySearch}
+              onChange={(event) => setLibrarySearch(event.target.value)}
+              placeholder={libraryKind === "story" ? "Filter stories" : "Filter characters"}
+              aria-label="Filter your library"
+            />
+            <div className="flex shrink-0 overflow-hidden rounded-[8px] border border-divider/60 text-[12px]">
+              {(["story", "character"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setLibraryKind(value)}
+                  className={cn("px-3 py-2 transition", libraryKind === value ? "bg-accent/20 text-ink" : "text-ink-muted hover:bg-panel-muted/40")}
+                >
+                  {value === "story" ? `Stories (${stories.length})` : `Characters (${libraryCharacters.length})`}
+                </button>
+              ))}
+            </div>
+          </div>
+          {libraryKind === "story" ? (
+            libraryStories.length ? (
+              <PickList
+                key="library-stories"
+                items={libraryStories}
+                label={(story) => `${story.isFavorite ? "★ " : ""}${story.title}`}
+                meta={storyMeta}
+                onVault={(ids) => setStoryDialog(ids)}
+              />
+            ) : (
+              <div className="py-3 text-center text-sm text-ink-muted">No stories match that.</div>
+            )
+          ) : libraryCharacterList.length ? (
+            <PickList
+              key="library-characters"
+              items={libraryCharacterList}
+              label={(character) => character.name}
+              meta={characterMeta}
+              onVault={(ids) => setCharacterDialog(ids)}
+            />
+          ) : (
+            <div className="py-3 text-center text-sm text-ink-muted">No characters match that.</div>
+          )}
         </Section>
       ) : null}
 

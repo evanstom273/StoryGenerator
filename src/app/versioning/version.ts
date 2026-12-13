@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.10.1";
+export const APP_VERSION = "4.10.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.10.2": {
+    title: "Vault Everything",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "\"Everything in your library\" on the Vault page: every story and character with a filter and Select all, so you can vault as much as you like in one go, not just the suggestions",
+      "\"Tick all\" for the characters that can go with the stories you're vaulting",
+      "Progress while a big batch uploads (\"Uploading and checking 12 of 40…\")",
+    ],
+    knownIssues: [],
+  },
   "4.10.1": {
     title: "Vault on the Top Bar",
     releasedAt: "2026-12-13T00:00:00+00:00",
