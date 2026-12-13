@@ -450,7 +450,7 @@ export function createStoryEngineTools(options: {
 									"## Locations",
 									...(index.locations ?? []).map((place) =>
 										joinLines([
-											`### ${place.name}${place.aliases?.length ? ` (also ${place.aliases.join(", ")})` : ""}${place.status === "former" ? " — former" : ""}${place.pinned ? " — pinned by Lyra" : ""}`,
+											`### ${place.name}${place.aliases?.length ? ` (also ${place.aliases.join(", ")})` : ""}${place.status === "former" ? " — former" : ""}${place.pinned ? " — pinned by Lyra" : ""}${place.roomsLocked ? " — room layout locked" : ""}`,
 											line("Kind", place.kind),
 											line("Who", (place.associations ?? []).join("; ")),
 											line("Details", place.description),
