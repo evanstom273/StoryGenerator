@@ -1133,6 +1133,7 @@ export function StoryWorkspacePage() {
   return (
     <div className="flex min-h-[72vh] flex-col pb-28 lg:pb-14">
       {branchFromMessage ? (
+        <StoryWorkspaceViewportPortal>
         <div
           className="fixed inset-0 z-[80] flex items-center justify-center bg-app/80 p-4"
           onClick={() => !isCreatingBranch && setBranchFromMessage(null)}
@@ -1178,6 +1179,7 @@ export function StoryWorkspacePage() {
             </div>
           </Panel>
         </div>
+        </StoryWorkspaceViewportPortal>
       ) : null}
       <GenerationFailureModal
         open={generationFailureOpen}
@@ -1222,6 +1224,7 @@ export function StoryWorkspacePage() {
         />
       ) : null}
 
+      <StoryWorkspaceViewportPortal>
       <div
         className={[
           "fixed inset-0 z-[70]",
@@ -1275,6 +1278,7 @@ export function StoryWorkspacePage() {
           </div>
         </div>
       </div>
+      </StoryWorkspaceViewportPortal>
       <div className="border-b border-divider/[0.3] pb-4">
         <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">
           {activeUniverse.name} · {activePlayerCharacter.name}
@@ -1819,12 +1823,17 @@ export function StoryWorkspacePage() {
 
       {storyId ? (
         <>
-          <StoryMoneyDrawer open={moneyOpen} onClose={() => setMoneyOpen(false)} storyId={storyId} />
-          <StoryIndexDrawer
-            open={storyIndexOpen}
-            storyId={storyId}
-            onClose={() => setStoryIndexOpen(false)}
-          />
+          {/* Portalled so iOS Safari layers them above the portalled bottom bar
+              and Jump button (the page wrapper's backface-visibility flattens
+              everything inside it beneath body-level fixed elements). */}
+          <StoryWorkspaceViewportPortal>
+            <StoryMoneyDrawer open={moneyOpen} onClose={() => setMoneyOpen(false)} storyId={storyId} />
+            <StoryIndexDrawer
+              open={storyIndexOpen}
+              storyId={storyId}
+              onClose={() => setStoryIndexOpen(false)}
+            />
+          </StoryWorkspaceViewportPortal>
         </>
       ) : null}
 
