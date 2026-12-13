@@ -152,7 +152,10 @@ describe("story index locations", () => {
     expect(prompt).toContain("Jamie and Mac's high school");
     expect(prompt).toContain("ROOMS BELONG TO BUILDINGS");
     expect(prompt).toContain("SUPPLIES AND KITS COUNT");
-    expect(prompt).toContain("MEANING, NOT DURABILITY");
+    expect(prompt).toContain("GIFTS AND TREATS, ALWAYS, ONE PER ITEM");
+    expect(prompt).toContain("EVERYDAY THINGS FROM THE SECOND MENTION");
+    expect(prompt).toContain("VEHICLES FROM THE FIRST MENTION");
+    expect(prompt).toContain("MONEY ISN'T A BELONGING");
     expect(prompt).toContain("Gone entries stay in the index");
     expect(prompt).toContain("They are NOT what happened there");
     expect(prompt).toContain("Never who happens to be there in the current scene");

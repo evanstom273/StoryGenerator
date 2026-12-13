@@ -665,8 +665,14 @@ export interface StoryIndexRunningBit {
    * Indexes from 4.8.0 may still hold "active" (treated as rest) or "retired" (noted).
    */
   status: StoryRunningBitStatus;
-  /** "verbal": catchphrase/jargon/joke register. "situational": a recurring setup, cutaway or sight gag. */
-  kind?: "verbal" | "situational";
+  /**
+   * "verbal": catchphrase/jargon/joke register. "situational": a recurring setup, cutaway or sight gag.
+   * "topic": a story subject that keeps being the punchline (Mac failing physics); resting it eases off
+   * the jokes, not the subject.
+   */
+  kind?: "verbal" | "situational" | "topic";
+  /** How many chapters were indexed when it was rested automatically; the rest ends two chapters later. */
+  restedAtChapter?: number;
   developments: string[];
   provenance: EntityId[];
   pinned?: boolean;
