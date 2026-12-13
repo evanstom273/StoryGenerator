@@ -143,7 +143,8 @@ describe("scoreboards, health and phone", () => {
         { id: "b", from: "Jamie", text: "CGM said 150", sentByPlayer: true },
         { id: "c", from: "Amy", text: "Thank you!" },
       ] };
-    const kept = reconcileSentTexts([chat], ['Director: *Jamie texts the group chat (Amy Peralta, Jake Peralta): ("CGM said 150")*']);
+    const kept = reconcileSentTexts([chat], [{ id: "turn-1", content: 'Director: *Jamie texts the group chat (Amy Peralta, Jake Peralta): ("CGM said 150")*' }]);
+    expect(kept.chats[0]!.messages[0]!.messageId).toBe("turn-1");
     expect(kept.chats[0]!.messages.map((m) => m.id)).toEqual(["a", "c"]);
     const gone = reconcileSentTexts([chat], []);
     expect(gone.chats[0]!.messages.map((m) => m.id)).toEqual(["c"]);
@@ -250,5 +251,25 @@ describe("starting cast", () => {
     expect(sentPrompt).toContain("STARTING CAST");
     expect(index.characters.find((c) => c.id === "pc-mac")!.status).toBe("At lunch with Jamie");
     expect(index.characters.filter((c) => c.canonicalName === "Mac Peralta")).toHaveLength(1);
+  });
+});
+
+describe("phone order and members", () => {
+  it("shows texts in story order and counts Jamie and Jamie Peralta once", async () => {
+    const { orderTexts, transcriptLocator } = await import("../storySystems");
+    const chats = mergePhone(
+      [{ id: "c", name: "", aliases: [], members: ["Jamie", "Amy Peralta", "Jake Peralta"], isGroup: true, developments: [], provenance: [], updatedAt: now,
+        messages: [{ id: "x", from: "Amy Peralta", text: "Thank you for the update!" }, { id: "y", from: "Jamie", text: "CGM said 150" }] }],
+      [{ matchedId: "c", members: ["Jamie Peralta", "Amy Peralta"], messages: [{ from: "Jamie Peralta", text: "CGM said 150" }] }],
+      ["r1"],
+      now,
+    );
+    expect(chats[0]!.members).toEqual(["Jamie Peralta", "Amy Peralta", "Jake Peralta"]);
+    const transcript = [
+      { id: "t1", content: 'Director: *Jamie texts the group chat: ("CGM said 150")*' },
+      { id: "t2", content: "Amy's text: 'Thank you for the update!'" },
+    ];
+    const ordered = orderTexts(chats[0]!.messages, new Map(transcript.map((m, at) => [m.id, at] as const)), transcriptLocator(transcript));
+    expect(ordered.map((m) => m.from)).toEqual(["Jamie", "Amy Peralta"]);
   });
 });

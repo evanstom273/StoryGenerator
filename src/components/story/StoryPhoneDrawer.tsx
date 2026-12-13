@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
 import { DRAWER_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "../../app/ui/motion";
 import { createEntityId } from "../../lib/ids";
-import { chatLabel, chatsFor, findChat, phoneTurnText, samePerson } from "../../lib/storySystems";
+import { chatLabel, chatsFor, findChat, orderTexts, phoneTurnText, samePerson, transcriptLocator } from "../../lib/storySystems";
 import type { StoryIndexPhoneChat } from "../../types/models";
 import { cn } from "../../utils/cn";
 import { Button } from "../ui/Button";
@@ -23,7 +23,16 @@ interface Props {
  * the story as a turn.
  */
 export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendText, sendDisabled }: Props) {
-  const { storyIndexes, saveStoryIndexEntries } = useStoryEngine();
+  const { storyIndexes, saveStoryIndexEntries, syncStoryPhone, messages: allMessages } = useStoryEngine();
+  const { position, locate } = useMemo(() => {
+    const transcript = allMessages.filter((m) => m.storyId === storyId).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    return { position: new Map(transcript.map((m, at) => [m.id, at] as const)), locate: transcriptLocator(transcript) };
+  }, [allMessages, storyId]);
+
+  // Opening the phone tidies it (story order, texts whose turn was deleted) without an AI call.
+  useEffect(() => {
+    if (open) void syncStoryPhone(storyId, { extract: false });
+  }, [open, storyId, syncStoryPhone]);
   const index = useMemo(() => storyIndexes.find((i) => i.storyId === storyId) ?? null, [storyIndexes, storyId]);
   const chats = useMemo(() => index?.phone ?? [], [index]);
   const [owner, setOwner] = useState(playerName);
@@ -60,6 +69,7 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
   const ownerChats = chatsFor(chats, owner);
   const chat = chatId ? chats.find((c) => c.id === chatId) ?? null : null;
   const isPlayerPhone = samePerson(owner, playerName);
+  const texts = chat ? orderTexts(chat.messages, position, locate) : [];
 
   useEffect(() => {
     if (chat) requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
@@ -151,7 +161,7 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
           <div className="min-w-0 flex-1">
             <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Phone · experimental</div>
             <div className="mt-0.5 truncate text-lg font-bold text-ink">{header}</div>
-            {chat?.isGroup ? <div className="truncate text-[11px] text-ink-muted">{chat.members.join(", ")}</div> : null}
+            {chat?.isGroup ? <div className="truncate text-[11px] text-ink-muted">{chat.members.map((m) => m.split(" ")[0]).join(", ")}</div> : null}
           </div>
           <Button variant="ghost" onClick={onClose}>
             Close
@@ -202,15 +212,15 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
             </div>
           ) : chat ? (
             <div className="space-y-1.5 px-3 py-4">
-              {chat.messages.map((message, at) => {
+              {texts.map((message, at) => {
                 const mine = samePerson(message.from, owner);
-                const showName = chat.isGroup && !mine && chat.messages[at - 1]?.from !== message.from;
-                const chapterBreak = message.chapter && chat.messages[at - 1]?.chapter !== message.chapter;
+                const showName = chat.isGroup && !mine && texts[at - 1]?.from !== message.from;
+                const chapterBreak = message.chapter && texts[at - 1]?.chapter !== message.chapter;
                 return (
                   <div key={message.id}>
                     {chapterBreak ? <div className="py-2 text-center text-[10px] uppercase tracking-wider text-ink-muted/70">{message.chapter}</div> : null}
                     <div className={cn("flex flex-col", mine ? "items-end" : "items-start")}>
-                      {showName ? <span className="mb-0.5 ml-2 text-[10px] text-ink-muted">{message.from}</span> : null}
+                      {showName ? <span className="mb-0.5 ml-2 text-[10px] text-ink-muted">{message.from.split(" ")[0]}</span> : null}
                       <div
                         className={cn(
                           "max-w-[80%] whitespace-pre-wrap break-words rounded-[16px] px-3 py-1.5 text-[13px] leading-snug",
@@ -230,7 +240,8 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
           ) : (
             <div className="divide-y divide-divider/25">
               {ownerChats.map((c) => {
-                const last = c.messages[c.messages.length - 1];
+                const ordered = orderTexts(c.messages, position, locate);
+                const last = ordered[ordered.length - 1];
                 return (
                   <button key={c.id} type="button" onClick={() => setChatId(c.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-panel-muted/20">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/20 text-[13px] font-semibold text-ink">

@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.3";
+export const APP_VERSION = "4.16.4";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.4": {
+    title: "Texts In Order",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "Texts on the phone show in story order (each is tied to the message it came from), so your text no longer drops below the replies to it",
+      "The same person isn't listed twice in a chat (\"Jamie\" and \"Jamie Peralta\"), and group chats show first names",
+      "Opening the phone tidies it up (order, texts whose turn was deleted) without an AI call",
+    ],
+    knownIssues: [],
+  },
   "4.16.3": {
     title: "Live Phone",
     releasedAt: "2026-12-13T00:00:00+00:00",

@@ -796,6 +796,8 @@ export interface StoryPhoneText {
   chapter?: string;
   /** Sent from the phone drawer and not yet seen by the indexer. */
   sentByPlayer?: boolean;
+  /** The transcript message it was sent in or read from; texts show in story order by it. */
+  messageId?: EntityId;
 }
 
 /** A text conversation (one-to-one or group) and its messages. */

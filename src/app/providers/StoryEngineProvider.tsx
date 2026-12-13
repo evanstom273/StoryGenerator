@@ -262,7 +262,9 @@ import {
   buildPhoneExtractionPrompt,
   mentionsTexting,
   mergePhone,
+  orderTexts,
   parseSystemsExtraction,
+  transcriptLocator,
   payOutBets,
   reconcileSentTexts,
 } from "../../lib/storySystems";
@@ -530,7 +532,7 @@ interface StoryEngineContextValue {
   /** Re-checks recent replies for money changes (runs automatically after replies, edits and deletes). */
   syncStoryMoney: (storyId: string) => Promise<void>;
   /** Experimental phone: drops texts whose turn is gone and pulls new texts out of the latest reply. */
-  syncStoryPhone: (storyId: string) => Promise<void>;
+  syncStoryPhone: (storyId: string, options?: { extract?: boolean }) => Promise<void>;
   queueGuidedChapterJob: (
     storyId: string,
     opts: { entry: GuidedChapterGenerationEntry; plan: GuidedChapterPlan },
@@ -2957,21 +2959,30 @@ export function StoryEngineProvider({
   const phoneSyncedRef = useRef(new Map<string, string>());
   const phoneSyncRunningRef = useRef(new Set<string>());
   const syncStoryPhone = useCallback(
-    async (storyId: string) => {
+    async (storyId: string, options?: { extract?: boolean }) => {
       if (phoneSyncRunningRef.current.has(storyId)) return;
       const story = await repository.getStory(storyId);
       if (!story?.experiments?.phone) return;
       phoneSyncRunningRef.current.add(storyId);
       try {
         const messages = sortByTimestampAsc(await repository.listStoryMessages(storyId));
-        const playerTurns = messages.filter((m) => m.role === "user").map((m) => m.content);
+        const playerTurns = messages.filter((m) => m.role === "user").map((m) => ({ id: m.id, content: m.content }));
+
+        // Texts are kept in story order (by the message each came from), for every reader.
+        const position = new Map(messages.map((m, at) => [m.id, at] as const));
+        const locate = transcriptLocator(messages);
+        const inOrder = (chats: NonNullable<StoryIndex["phone"]>) => chats.map((chat) => ({ ...chat, messages: orderTexts(chat.messages, position, locate) }));
 
         // 1. Texts sent from the phone whose turn was deleted (or never went in) come off.
         const before = await repository.getStoryIndex(storyId);
         if (before?.phone?.length) {
           const reconciled = reconcileSentTexts(before.phone, playerTurns);
-          if (reconciled.changed) await saveStoryIndexEntries(storyId, { phone: reconciled.chats });
+          const ordered = inOrder(reconciled.chats);
+          const moved = ordered.some((chat, at) => chat.messages.some((m, i) => m.id !== reconciled.chats[at]!.messages[i]!.id));
+          if (reconciled.changed || moved) await saveStoryIndexEntries(storyId, { phone: ordered });
         }
+
+        if (options?.extract === false) return;
 
         // 2. The newest reply's texts go on the phone straight away (the index catches up later).
         const reply = [...messages].reverse().find((m) => m.role === "assistant");
@@ -3020,8 +3031,8 @@ export function StoryEngineProvider({
         }
         if (!found?.length) return;
         const latest = await repository.getStoryIndex(storyId);
-        const phone = mergePhone(latest?.phone ?? [], found, [reply.id], new Date().toISOString());
-        await saveStoryIndexEntries(storyId, { phone });
+        const phone = mergePhone(latest?.phone ?? [], found, [reply.id], new Date().toISOString(), undefined, reply.id);
+        await saveStoryIndexEntries(storyId, { phone: inOrder(phone) });
       } catch (error) {
         console.warn("Phone check failed", error);
       } finally {
