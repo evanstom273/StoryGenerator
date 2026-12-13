@@ -8,9 +8,21 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.7.2";
+export const APP_VERSION = "4.7.3";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.7.3": {
+    title: "Four Chocolate Bars",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "Belongings track meaningful things even when they're small or get eaten, like a gift bought with someone's allowance. When they're eaten or used up they're marked gone instead of disappearing, so the moment is remembered",
+      "A location's Changes only record changes to the place itself (someone moved in, a renovation), not everything that happened there",
+      "A location's \"who\" lists people who live, work or go there regularly, not whoever was there in the last scene",
+      "Vehicles are filed as belongings instead of locations, and places no longer get the type \"other short label\"",
+      "Run a Full Re-index to tidy places and belongings indexed before this",
+    ],
+    knownIssues: [],
+  },
   "4.7.2": {
     title: "Twenty-Five Standard",
     releasedAt: "2026-12-13T00:00:00+00:00",

@@ -146,6 +146,12 @@ describe("story index locations", () => {
     expect(prompt).toContain("Jamie and Mac's high school");
     expect(prompt).toContain("ROOMS BELONG TO BUILDINGS");
     expect(prompt).toContain("SUPPLIES AND KITS COUNT");
+    expect(prompt).toContain("MEANING, NOT DURABILITY");
+    expect(prompt).toContain("Gone entries stay in the index");
+    expect(prompt).toContain("They are NOT what happened there");
+    expect(prompt).toContain("Never who happens to be there in the current scene");
+    expect(prompt).toContain("Vehicles (the family car, a ship's shuttle) are belongings, not locations");
+    expect(prompt).not.toContain("other short label");
     expect(prompt).toContain("They are NOT each time it was used or what it showed");
     expect(prompt).toContain("Don't tie it to the current scene's location");
   });
