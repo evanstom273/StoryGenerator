@@ -436,6 +436,7 @@ export function createStoryEngineTools(options: {
 							joinLines([
 								`### ${nameFor(relationship.characterIdA)} & ${nameFor(relationship.characterIdB)}`,
 								line("Nature", relationship.nature),
+								line("What they call each other", (relationship.nicknames ?? []).join("; ")),
 								line("State", relationship.state),
 								...(relationship.developments ?? []).map((item) => `- ${item}`),
 							]),
@@ -452,6 +453,26 @@ export function createStoryEngineTools(options: {
 											line("Details", place.description),
 											...(place.developments ?? []).map((item) => `- ${item}`),
 										]),
+									),
+								]
+							: []),
+						...((index.knowledge ?? []).length
+							? [
+									"",
+									"## Who knows what",
+									...(index.knowledge ?? []).map(
+										(fact) =>
+											`- ${fact.name}${fact.status === "out" ? " (common knowledge)" : ""}${fact.knownBy?.length ? `; knows: ${fact.knownBy.join(", ")}` : ""}${fact.unknownTo?.length ? `; doesn't know: ${fact.unknownTo.join(", ")}` : ""}`,
+									),
+								]
+							: []),
+						...((index.threads ?? []).length
+							? [
+									"",
+									"## Open threads",
+									...(index.threads ?? []).map(
+										(thread) =>
+											`- ${thread.name}${thread.kind ? ` (${thread.kind})` : ""}${thread.due ? `, due ${thread.due}` : ""}${thread.status === "resolved" ? " [resolved]" : ""}${thread.involves?.length ? `: ${thread.involves.join(", ")}` : ""}`,
 									),
 								]
 							: []),

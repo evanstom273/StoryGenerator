@@ -105,12 +105,24 @@ export function carryPinnedLocations(
   const locations = carryPinned(staged.locations, latest?.locations, mode);
   const items = carryPinned(staged.items, latest?.items, mode);
   const runningBits = carryPinned(staged.runningBits, latest?.runningBits, mode);
-  if (locations === staged.locations && items === staged.items && runningBits === staged.runningBits) return staged;
+  const knowledge = carryPinned(staged.knowledge, latest?.knowledge, mode);
+  const threads = carryPinned(staged.threads, latest?.threads, mode);
+  if (
+    locations === staged.locations &&
+    items === staged.items &&
+    runningBits === staged.runningBits &&
+    knowledge === staged.knowledge &&
+    threads === staged.threads
+  ) {
+    return staged;
+  }
   return {
     ...staged,
     ...(locations ? { locations } : {}),
     ...(items ? { items } : {}),
     ...(runningBits ? { runningBits } : {}),
+    ...(knowledge ? { knowledge } : {}),
+    ...(threads ? { threads } : {}),
   };
 }
 

@@ -4,7 +4,9 @@ import type {
   StoryIndexChapterSummary,
   StoryIndexCharacter,
   StoryIndexItem,
+  StoryIndexKnowledge,
   StoryIndexLocation,
+  StoryIndexThread,
   StoryIndexRelationship,
   StoryMessage,
 } from "../../types/models";
@@ -154,10 +156,11 @@ export function formatIndexedRelationshipsForDirector(
       const nameA = characterMap.get(r.characterIdA)?.canonicalName ?? r.characterIdA;
       const nameB = characterMap.get(r.characterIdB)?.canonicalName ?? r.characterIdB;
       const statePart = r.state ? ` [State: ${r.state}]` : "";
+      const namesPart = r.nicknames?.length ? `\n  - What they call each other: ${r.nicknames.join("; ")}` : "";
       const devPart = r.developments.length
         ? `\n  - Developments: ${r.developments.join("; ")}`
         : "";
-      return `* ${nameA} & ${nameB}: ${r.nature}${statePart}${devPart}`;
+      return `* ${nameA} & ${nameB}: ${r.nature}${statePart}${namesPart}${devPart}`;
     })
     .join("\n");
 }
@@ -255,6 +258,76 @@ export function formatIndexedItemsForDirector(items: StoryIndexItem[]): string {
     .join("\n");
 }
 
+function mentionsAny(text: string, names: string[]): boolean {
+  const lower = text.toLowerCase();
+  return names.some((name) => name.length > 2 && lower.includes(name));
+}
+
+function activeNameKeys(activeNames: string[]): string[] {
+  const names = activeNames.map((n) => n.trim().toLowerCase()).filter((n) => n.length > 2);
+  return Array.from(new Set([...names, ...names.map((n) => n.split(/\s+/)[0]!).filter((n) => n.length > 2)]));
+}
+
+/** Secrets that matter to whoever's in the scene (or are pinned / just mentioned). Common knowledge is skipped. */
+export function selectRelevantKnowledge(
+  facts: StoryIndexKnowledge[],
+  recentMessages: StoryMessage[],
+  activeNames: string[],
+  max = 8,
+): StoryIndexKnowledge[] {
+  const names = activeNameKeys(activeNames);
+  const recentText = recentMessages.slice(-10).map((m) => m.content).join(" ").toLowerCase();
+  const score = (fact: StoryIndexKnowledge) =>
+    (fact.pinned ? 4 : 0) +
+    (mentionsAny(`${fact.knownBy.join(" ")} ${fact.unknownTo.join(" ")}`, names) ? 2 : 0) +
+    ([fact.name, ...fact.aliases].some((n) => n.length > 3 && recentText.includes(n.toLowerCase())) ? 1 : 0);
+  return facts
+    .filter((fact) => fact.status !== "out" && score(fact) > 0)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, max);
+}
+
+export function formatKnowledgeForDirector(facts: StoryIndexKnowledge[]): string {
+  return facts
+    .map((fact) => {
+      const parts = [
+        fact.knownBy.length ? `known by ${fact.knownBy.join(", ")}` : "",
+        fact.unknownTo.length ? `NOT known by ${fact.unknownTo.join(", ")}` : "",
+      ].filter(Boolean);
+      return `* ${fact.name}${parts.length ? `: ${parts.join("; ")}` : ""}${fact.description ? `\n  - ${fact.description}` : ""}`;
+    })
+    .join("\n");
+}
+
+/** Open threads for whoever's in the scene, pinned ones, or ones just mentioned. */
+export function selectRelevantThreads(
+  threads: StoryIndexThread[],
+  recentMessages: StoryMessage[],
+  activeNames: string[],
+  max = 8,
+): StoryIndexThread[] {
+  const names = activeNameKeys(activeNames);
+  const recentText = recentMessages.slice(-10).map((m) => m.content).join(" ").toLowerCase();
+  const score = (thread: StoryIndexThread) =>
+    (thread.pinned ? 4 : 0) +
+    ([thread.name, ...thread.aliases].some((n) => n.length > 3 && recentText.includes(n.toLowerCase())) ? 3 : 0) +
+    (mentionsAny(thread.involves.join(" "), names) ? 2 : 0);
+  return threads
+    .filter((thread) => thread.status !== "resolved" && score(thread) > 0)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, max);
+}
+
+export function formatThreadsForDirector(threads: StoryIndexThread[]): string {
+  return threads
+    .map((thread) => {
+      const tags = [thread.kind, thread.due ? `due ${thread.due}` : ""].filter(Boolean).join(", ");
+      const involves = thread.involves.length ? ` (${thread.involves.join(", ")})` : "";
+      return `* ${thread.name}${tags ? ` [${tags}]` : ""}${involves}${thread.description ? `\n  - ${thread.description}` : ""}`;
+    })
+    .join("\n");
+}
+
 /**
  * Formats chapter summaries for Director prompt.
  */
@@ -300,8 +373,18 @@ export function buildDirectorIndexedMemory(
   const allChapterSummaries = index.chapterSummaries ?? [];
   const allLocations = index.locations ?? [];
   const allItems = index.items ?? [];
+  const allKnowledge = index.knowledge ?? [];
+  const allThreads = index.threads ?? [];
 
-  if (!allCharacters.length && !allRelationships.length && !allChapterSummaries.length && !allLocations.length && !allItems.length) {
+  if (
+    !allCharacters.length &&
+    !allRelationships.length &&
+    !allChapterSummaries.length &&
+    !allLocations.length &&
+    !allItems.length &&
+    !allKnowledge.length &&
+    !allThreads.length
+  ) {
     return null;
   }
 
@@ -352,6 +435,20 @@ export function buildDirectorIndexedMemory(
   if (relevantItems.length) {
     sections.push(
       `#### Belongings (who has what right now; don't produce an item someone no longer has)\n${formatIndexedItemsForDirector(relevantItems)}`,
+    );
+  }
+
+  const relevantKnowledge = selectRelevantKnowledge(allKnowledge, recentMessages, activeNames);
+  if (relevantKnowledge.length) {
+    sections.push(
+      `#### Who Knows What (characters only act on what they know; nobody "just knows" a secret)\n${formatKnowledgeForDirector(relevantKnowledge)}`,
+    );
+  }
+
+  const relevantThreads = selectRelevantThreads(allThreads, recentMessages, activeNames);
+  if (relevantThreads.length) {
+    sections.push(
+      `#### Open Threads (set up but not finished; keep them consistent and don't resolve one unless this scene does. Don't force them in)\n${formatThreadsForDirector(relevantThreads)}`,
     );
   }
 

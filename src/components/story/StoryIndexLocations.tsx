@@ -3,7 +3,7 @@ import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { cn } from "../../utils/cn";
 import { createEntityId } from "../../lib/ids";
-import type { StoryIndexItem, StoryIndexLocation, StoryIndexRunningBit } from "../../types/models";
+import type { StoryIndexItem, StoryIndexKnowledge, StoryIndexLocation, StoryIndexRunningBit, StoryIndexThread } from "../../types/models";
 
 /**
  * Shared list for the hand-editable Story Index sections (Locations, Belongings).
@@ -34,6 +34,10 @@ interface FieldSpec<T> {
   summary?: boolean;
   narrow?: boolean;
   datalist?: string[];
+  /** Pre-filled value when adding a new entry. */
+  defaultValue?: string;
+  /** Already shown as the row's tag, so not repeated in the details. */
+  inTag?: boolean;
 }
 
 interface SectionConfig<T extends PinnableEntry> {
@@ -90,7 +94,7 @@ function PinnableSection<T extends PinnableEntry>(
 
   const emptyDraft = (): Draft => {
     const base: Draft = { name: "", aliases: "", description: "", status: config.statuses[0] };
-    for (const field of config.fields) base[field.key] = field.key === "kind" ? "home" : "";
+    for (const field of config.fields) base[field.key] = field.defaultValue ?? "";
     return base;
   };
 
@@ -297,7 +301,7 @@ function PinnableSection<T extends PinnableEntry>(
                     {detailFields.map((field) => {
                       const value = entry[field.key] as unknown;
                       const text = Array.isArray(value) ? value.join("; ") : typeof value === "string" ? value : "";
-                      if (!text || field.key === "kind") return null;
+                      if (!text || field.inTag) return null;
                       return (
                         <div key={field.key} className="text-[11px] text-ink-muted">
                           <span className="text-ink/60">{field.label}:</span> {text}
@@ -438,7 +442,7 @@ const LOCATION_CONFIG: SectionConfig<StoryIndexLocation> = {
   pinnedNote: "Places you save are pinned: StoryEngine treats them as this story's canon over the show's, and the indexer won't rewrite them.",
   tag: (entry) => entry.kind,
   fields: [
-    { key: "kind", label: "Kind", kind: "text", placeholder: "home", narrow: true, datalist: ["home", "workplace", "school", "hangout"] },
+    { key: "kind", label: "Kind", kind: "text", placeholder: "home", narrow: true, datalist: ["home", "workplace", "school", "hangout"], defaultValue: "home", inTag: true },
     { key: "associations", label: "Who lives or goes there (one per line)", kind: "list", multiline: true, summary: true, placeholder: "Jake and Amy Peralta live here with their kids" },
   ],
 };
@@ -502,6 +506,66 @@ const RUNNING_BIT_CONFIG: SectionConfig<StoryIndexRunningBit> = {
 
 export const StoryIndexRunningBits = forwardRef<HTMLDivElement, SectionProps<StoryIndexRunningBit>>(function StoryIndexRunningBits(props, ref) {
   return <PinnableSectionRef<StoryIndexRunningBit> {...props} config={RUNNING_BIT_CONFIG} ref={ref} />;
+});
+
+const KNOWLEDGE_CONFIG: SectionConfig<StoryIndexKnowledge> = {
+  title: "Who knows",
+  idPrefix: "know",
+  icon: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent-soft">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  ),
+  emptyText: "Nothing tracked yet. Secrets, surprises and things only some people saw show up here with who knows and who doesn't, so nobody \"just knows\" something they shouldn't.",
+  addLabel: "+ Add something only some people know",
+  saveLabel: "Save",
+  namePlaceholder: "Ellie faked being sick to dodge the diorama",
+  aliasPlaceholder: "the fake sick day",
+  descriptionPlaceholder: "Any context worth keeping",
+  statuses: ["secret", "out"],
+  inactiveStatus: "out",
+  inactiveBadge: "common knowledge",
+  pinnedNote: "Saved entries are pinned: the indexer keeps your wording but still updates who knows as people find out.",
+  fields: [
+    { key: "knownBy", label: "Knows (one per line)", kind: "list", multiline: true, summary: true, placeholder: "Jake\nAmy" },
+    { key: "unknownTo", label: "Doesn't know (one per line)", kind: "list", multiline: true, placeholder: "Mac" },
+  ],
+};
+
+export const StoryIndexKnowledgeSection = forwardRef<HTMLDivElement, SectionProps<StoryIndexKnowledge>>(function StoryIndexKnowledgeSection(props, ref) {
+  return <PinnableSectionRef<StoryIndexKnowledge> {...props} config={KNOWLEDGE_CONFIG} ref={ref} />;
+});
+
+const THREAD_CONFIG: SectionConfig<StoryIndexThread> = {
+  title: "Open threads",
+  idPrefix: "thread",
+  icon: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent-soft">
+      <path d="M9 11l3 3L22 4" />
+      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+    </svg>
+  ),
+  emptyText: "No open threads. Promises, plans and upcoming events the story sets up show up here until they're resolved.",
+  addLabel: "+ Add a thread",
+  saveLabel: "Save thread",
+  namePlaceholder: "Ellie's recorder recital",
+  aliasPlaceholder: "the recital",
+  descriptionPlaceholder: "What was set up",
+  statuses: ["open", "resolved"],
+  inactiveStatus: "resolved",
+  inactiveBadge: "resolved",
+  pinnedNote: "Saved threads are pinned: your wording stays, but the indexer still marks it resolved when the story resolves it.",
+  tag: (entry) => [entry.kind, entry.due].filter(Boolean).join(" · ") || undefined,
+  fields: [
+    { key: "kind", label: "Kind", kind: "text", narrow: true, placeholder: "event", datalist: ["promise", "plan", "event", "debt", "question", "conflict", "deadline"], inTag: true },
+    { key: "due", label: "When", kind: "text", placeholder: "next Tuesday", inTag: true },
+    { key: "involves", label: "Involves (one per line)", kind: "list", multiline: true, summary: true, placeholder: "Ellie\nJake\nAmy" },
+  ],
+};
+
+export const StoryIndexThreadsSection = forwardRef<HTMLDivElement, SectionProps<StoryIndexThread>>(function StoryIndexThreadsSection(props, ref) {
+  return <PinnableSectionRef<StoryIndexThread> {...props} config={THREAD_CONFIG} ref={ref} />;
 });
 
 export const StoryIndexBelongings = forwardRef<HTMLDivElement, SectionProps<StoryIndexItem>>(function StoryIndexBelongings(props, ref) {

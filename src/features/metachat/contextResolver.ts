@@ -419,6 +419,8 @@ export async function resolveContext(
         relationships,
         locations: (index?.locations ?? []).map(({ provenance: _provenance, ...place }) => place),
         belongings: (index?.items ?? []).map(({ provenance: _provenance, ...thing }) => thing),
+        whoKnowsWhat: (index?.knowledge ?? []).map(({ provenance: _provenance, ...fact }) => fact),
+        openThreads: (index?.threads ?? []).filter((thread) => thread.status !== "resolved").map(({ provenance: _provenance, ...thread }) => thread),
         summaries,
       }),
       Math.min(6500, perStoryBudget / 4),

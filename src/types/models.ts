@@ -548,6 +548,8 @@ export interface StoryIndexRelationship {
   characterIdB: EntityId;
   nature: string;
   state: string;
+  /** What they call each other, one line each: 'Jake calls Amy "Ames"'. */
+  nicknames?: string[];
   developments: string[];
   provenance: EntityId[];
   updatedAt: Timestamp;
@@ -601,6 +603,44 @@ export interface StoryIndexItem {
  * A recurring joke, catchphrase or comic register (e.g. Jake's tactical/cop-ops banter),
  * with whose bit it is. Used to stop one character's joke spreading to the whole cast.
  */
+/**
+ * A fact where who knows it matters: a secret, a surprise, a lie, something some
+ * characters saw and others didn't.
+ */
+export interface StoryIndexKnowledge {
+  id: EntityId;
+  /** The fact itself: "Ellie faked being sick to dodge the diorama". */
+  name: string;
+  aliases: string[];
+  knownBy: string[];
+  unknownTo: string[];
+  description: string;
+  /** "secret" while some people don't know; "out" once it's common knowledge. */
+  status: "secret" | "out";
+  developments: string[];
+  provenance: EntityId[];
+  pinned?: boolean;
+  updatedAt: Timestamp;
+}
+
+/** Unfinished business: a promise, plan, upcoming event, debt or unanswered question. */
+export interface StoryIndexThread {
+  id: EntityId;
+  name: string;
+  aliases: string[];
+  /** "promise", "plan", "event", "debt", "question", "conflict"… */
+  kind?: string;
+  /** When it's due, if the story said ("next Tuesday", "after dinner"). */
+  due?: string;
+  involves: string[];
+  description: string;
+  status: "open" | "resolved";
+  developments: string[];
+  provenance: EntityId[];
+  pinned?: boolean;
+  updatedAt: Timestamp;
+}
+
 export type StoryRunningBitStatus = "keep" | "rest" | "noted" | "active" | "retired";
 
 export interface StoryIndexRunningBit {
@@ -641,6 +681,10 @@ export interface StoryIndex {
   items?: StoryIndexItem[];
   /** Recurring jokes/catchphrases and whose they are. Optional for older indexes. */
   runningBits?: StoryIndexRunningBit[];
+  /** Who knows what. Optional for older indexes. */
+  knowledge?: StoryIndexKnowledge[];
+  /** Open threads: promises, plans, upcoming events. Optional for older indexes. */
+  threads?: StoryIndexThread[];
   lastIndexedMessageId?: EntityId;
   lastIndexedAt?: Timestamp;
   indexedMessageCount: number;
