@@ -45,8 +45,8 @@ describe("skins", () => {
 
   it("skins use their own palette instead of the accent theme", () => {
     const vars = buildThemeCssVariables({ themeKey: "emerald", customAccent: "#000000", skinKey: "manuscript" });
-    expect(vars["--app-rgb"]).toBe("244 236 216");
-    expect(vars["--accent-rgb"]).toBe("122 46 46");
+    expect(vars["--app-rgb"]).toBe("217 197 156");
+    expect(vars["--accent-rgb"]).toBe("110 36 36");
     const plain = buildThemeCssVariables({ themeKey: "emerald", customAccent: "#000000", skinKey: "default" });
     expect(plain["--accent-rgb"]).toBe("16 185 129");
   });
@@ -99,7 +99,7 @@ describe("skins with your accent theme", () => {
 
   it("darkens a pale accent on paper so it stays readable", () => {
     expect(resolveAccentHex({ themeKey: "topaz", customAccent: "#000000", skinKey: "manuscript", useThemeAccent: true })).not.toBe("#F59E0B");
-    expect(readableAccentOn("#7A2E2E", "#F4ECD8", "light")).toBe("#7A2E2E");
+    expect(readableAccentOn("#6E2424", "#D9C59C", "light")).toBe("#6E2424");
     expect(resolveAccentHex({ themeKey: "custom", customAccent: "#123456", skinKey: "default", useThemeAccent: true })).toBe("#123456");
   });
 });

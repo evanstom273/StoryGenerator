@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.11.1";
+export const APP_VERSION = "4.11.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.11.2": {
+    title: "Tea-Stained Manuscript",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "Manuscript is darker and older: aged parchment with tea stains, darkened edges, a faint paper grain and a mug ring, instead of bright cream",
+    ],
+    knownIssues: [],
+  },
   "4.11.1": {
     title: "Skins with Your Accent",
     releasedAt: "2026-12-13T00:00:00+00:00",

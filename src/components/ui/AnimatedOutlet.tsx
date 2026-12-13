@@ -54,7 +54,7 @@ export function AnimatedOutlet() {
 	}, [location.key, location.pathname, outlet, displayedKey, reducedMotion, bypassAnimation]);
 
 	return (
-		<div className={cn("relative min-w-0 bg-app", isMetaChat ? "h-full min-h-0 overflow-hidden" : "min-h-full")}>
+		<div className={cn("se-shell-surface relative min-w-0 bg-app", isMetaChat ? "h-full min-h-0 overflow-hidden" : "min-h-full")}>
 			<div
 				className={cn(
 					isMetaChat ? "h-full min-h-0 min-w-0 overflow-hidden backface-hidden" : "min-h-full min-w-0 backface-hidden",
