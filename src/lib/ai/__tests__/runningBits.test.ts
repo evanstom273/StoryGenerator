@@ -51,7 +51,7 @@ describe("running bits", () => {
     expect(nudge).not.toContain('"the operation"');
     // With the index knowing it's Jake's bit, the nudge says so instead of guessing.
     const withIndex = formatRunningBitsNudge(detectRunningBits(skippedAGrade), [
-      { id: "b1", name: "Tactical/cop-ops banter", aliases: [], owner: "Jake", spreadTo: ["Mac", "Amy", "Ellie"], description: "\"perimeter\", \"asset protection\"", status: "active", developments: [], provenance: [], updatedAt: "" },
+      { id: "b1", name: "Tactical/cop-ops banter", aliases: [], owner: "Jake", spreadTo: ["Mac", "Amy", "Ellie"], description: "\"perimeter\", \"asset protection\"", status: "rest", developments: [], provenance: [], updatedAt: "" },
     ]);
     expect(withIndex).toContain("it's Jake's, used lightly; nobody else picks it up");
     expect(withIndex).not.toContain("already picked up by");
@@ -74,10 +74,35 @@ Jake: "Copy that. Warrant comes through at six."`),
 
   it("includes bits the index recorded across chapters, with whose they are", () => {
     const nudge = formatRunningBitsNudge([], [
-      { id: "b1", name: "Tactical/cop-ops banter", aliases: [], owner: "Jake", spreadTo: ["Mac", "Amy"], description: "\"perimeter\", \"asset protection\"", status: "active", developments: [], provenance: [], updatedAt: "" },
-      { id: "b2", name: "Retired bit", aliases: [], spreadTo: [], description: "", status: "retired", developments: [], provenance: [], updatedAt: "" },
+      { id: "b1", name: "Tactical/cop-ops banter", aliases: [], owner: "Jake", spreadTo: ["Mac", "Amy"], description: "\"perimeter\", \"asset protection\"", status: "rest", developments: [], provenance: [], updatedAt: "" },
+      { id: "b2", name: "Noted bit", aliases: [], spreadTo: [], description: "", status: "noted", developments: [], provenance: [], updatedAt: "" },
     ]);
     expect(nudge).toContain("Tactical/cop-ops banter: Jake's bit, already picked up by Mac, Amy");
-    expect(nudge).not.toContain("Retired bit");
+    expect(nudge).not.toContain("Noted bit");
+  });
+
+  it("keeps the gags Lyra wants kept, and never rests them", () => {
+    const alexGag = {
+      id: "g1",
+      name: "The squad discusses Alex while he does something mundane",
+      aliases: [],
+      owner: "Alex",
+      kind: "situational" as const,
+      spreadTo: [],
+      description: "Squad slag him off in the bullpen; cut to Alex calmly eating a sandwich",
+      status: "keep" as const,
+      developments: [],
+      provenance: [],
+      updatedAt: "",
+    };
+    const nudge = formatRunningBitsNudge([], [alexGag]);
+    expect(nudge).toContain("Running gags worth keeping (the author likes these):");
+    expect(nudge).toContain("The squad discusses Alex while he does something mundane (Alex's): Squad slag him off");
+    expect(nudge).toContain("vary the details each time and don't force it");
+    expect(nudge).not.toContain("to rest");
+
+    // A kept verbal bit isn't rested even when the word scan sees it everywhere.
+    const keptBanter = { ...alexGag, id: "g2", name: "Tactical/cop-ops banter", owner: "Jake", kind: "verbal" as const, description: '"perimeter"' };
+    expect(formatRunningBitsNudge(detectRunningBits(skippedAGrade), [keptBanter])).not.toContain("tactical / military-ops jargon as a joke");
   });
 });

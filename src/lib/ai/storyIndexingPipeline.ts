@@ -80,6 +80,7 @@ export interface IndexingExtractionItem {
 export interface IndexingExtractionRunningBit {
   name: string;
   matchedId?: string;
+  kind?: "verbal" | "situational";
   owner?: string;
   usedBy?: string[];
   examples?: string[];
@@ -390,6 +391,7 @@ export function parseAndValidateIndexingExtraction(
       .map((b) => ({
         name: typeof b.name === "string" ? b.name.trim() : "",
         matchedId: typeof b.matchedId === "string" && b.matchedId.trim() ? b.matchedId.trim() : undefined,
+        kind: b.kind === "situational" ? "situational" as const : b.kind === "verbal" ? "verbal" as const : undefined,
         owner: typeof b.owner === "string" && b.owner.trim() ? b.owner.trim() : undefined,
         usedBy: stringList(b.usedBy),
         examples: stringList(b.examples),
@@ -466,7 +468,7 @@ export function buildIndexingPrompt(params: {
 
   const runningBitsList = existingRunningBits.length
     ? existingRunningBits
-        .map((b) => `- ID: ${b.id} | Bit: "${b.name}" | Owner: ${b.owner || "Unknown"} | Also used by: [${b.spreadTo.join(", ")}] | Examples: ${b.description || "None"}`)
+        .map((b) => `- ID: ${b.id} | Bit: "${b.name}" | Kind: ${b.kind ?? "verbal"} | Owner: ${b.owner || "Unknown"} | Also used by: [${b.spreadTo.join(", ")}] | Examples: ${b.description || "None"}`)
         .join("\n")
     : "None recorded yet.";
 
@@ -576,8 +578,10 @@ export function buildIndexingPrompt(params: {
     "- If matching an existing belonging listed above, put its ID in matchedId. Same delta-only rule: developments are only materially new facts about the object.",
     "",
     "### Running Bits (Important):",
-    "- A running bit is a joke, catchphrase, comic framing or jargon register that recurs across replies (e.g. Jake's tactical/cop-ops banter: \"perimeter\", \"asset protection\", \"field expenses\"). Record it when it appears in two or more replies, or when one character's bit starts coming out of other characters' mouths.",
-    "- owner is whose bit it is: who started it or whose character it genuinely fits. usedBy lists everyone who has used it in these messages. examples are 2-4 short phrases from the transcript.",
+    "- A running bit is anything comic that recurs across replies or chapters. Two kinds:",
+    "  - verbal: a catchphrase, joke, comic framing or jargon register (e.g. Jake's tactical/cop-ops banter: \"perimeter\", \"asset protection\", \"field expenses\"). Record it when it appears in two or more replies, or when one character's bit starts coming out of other characters' mouths.",
+    "  - situational: a recurring setup, cutaway, contrast or sight gag, even with no repeated words (e.g. the squad discussing Alex, usually unkindly, while Alex is shown calmly doing something mundane like eating or reading). Record it when the same setup happens twice or more.",
+    "- owner is whose bit it is: who started it or whose character it genuinely fits; for a situational gag, the character it's built around, or \"the story\". usedBy (verbal only) lists everyone who used it in these messages. examples are 2-4 short phrases or one-line descriptions of instances.",
     "- Not a running bit: personality traits, story topics (a character's illness, a job), facts, or a one-off joke. If matching an existing bit listed above, put its ID in matchedId.",
     "",
     "### Required Output JSON Format:",
@@ -633,8 +637,9 @@ export function buildIndexingPrompt(params: {
     "    {",
     '      "matchedId": "Existing running bit ID if this matches one listed above, or omit",',
     '      "name": "Short label for the bit, e.g. Tactical/cop-ops banter",',
+    '      "kind": "verbal or situational",',
     '      "owner": "Whose bit it is",',
-    '      "usedBy": ["Everyone who used it in these messages"],',
+    '      "usedBy": ["Verbal bits: everyone who used it in these messages"],',
     '      "examples": ["2-4 short phrases from the transcript"]',
     "    }",
     "  ]",
@@ -1047,16 +1052,28 @@ export function mergeExtractedRunningBits(
     let match = bit.matchedId ? bits.find((b) => b.id === bit.matchedId) : undefined;
     if (!match) match = bits.find((b) => sameName(b.name, bit.name) || b.aliases.some((a) => sameName(a, bit.name)));
     const owner = bit.owner?.trim();
-    const users = (bit.usedBy ?? []).filter((name) => !owner || !sameName(name, owner));
+    const kind = match?.kind ?? bit.kind ?? "verbal";
+    // A situational gag involves several people by design; "spreading" only means
+    // something for verbal bits (a catchphrase coming out of other characters' mouths).
+    const users = kind === "verbal" ? (bit.usedBy ?? []).filter((name) => !owner || !sameName(name, owner)) : [];
     if (match) {
       // Whose bit it is doesn't flip just because someone else used it more this chapter.
       if (!match.owner && owner) match.owner = owner;
+      if (!match.kind && bit.kind) match.kind = bit.kind;
+      const spreadBefore = match.spreadTo.length;
       for (const name of users) {
         if (!(match.owner && sameName(name, match.owner)) && !match.spreadTo.some((s) => sameName(s, name))) match.spreadTo.push(name);
       }
+      // Lyra's own choice (hand edits pin the entry) is never overridden. Otherwise a
+      // noted verbal bit that starts spreading gets rested.
+      if (!match.pinned && (match.status === "noted" || match.status === "retired") && match.spreadTo.length > spreadBefore) {
+        match.status = "rest";
+      }
       if (!match.pinned && bit.examples?.length) {
-        const merged = Array.from(new Set([...quote(bit.examples), ...(match.description ? match.description.split(/,\s*(?=")/) : [])]));
-        match.description = merged.slice(0, 5).join(", ");
+        const situational = kind === "situational";
+        const previous = match.description ? match.description.split(situational ? /;\s*/ : /,\s*(?=")/) : [];
+        const merged = Array.from(new Set([...(situational ? bit.examples : quote(bit.examples)), ...previous]));
+        match.description = merged.slice(0, situational ? 4 : 5).join(situational ? "; " : ", ");
       }
       if (!sameName(bit.name, match.name) && !match.aliases.some((a) => sameName(a, bit.name))) match.aliases.push(bit.name);
       for (const mid of messageIds) if (!match.provenance.includes(mid)) match.provenance.push(mid);
@@ -1067,9 +1084,12 @@ export function mergeExtractedRunningBits(
         name: bit.name,
         aliases: [],
         owner,
+        kind,
         spreadTo: Array.from(new Set(users)),
-        description: quote(bit.examples ?? []).slice(0, 4).join(", "),
-        status: "active",
+        description: (kind === "situational" ? bit.examples ?? [] : quote(bit.examples ?? [])).slice(0, 4).join(kind === "situational" ? "; " : ", "),
+        // Only a verbal bit that's already spreading is rested automatically; everything
+        // else waits for Lyra to choose keep or rest.
+        status: users.length ? "rest" : "noted",
         developments: [],
         provenance: [...messageIds],
         updatedAt: now,

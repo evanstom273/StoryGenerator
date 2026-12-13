@@ -601,6 +601,8 @@ export interface StoryIndexItem {
  * A recurring joke, catchphrase or comic register (e.g. Jake's tactical/cop-ops banter),
  * with whose bit it is. Used to stop one character's joke spreading to the whole cast.
  */
+export type StoryRunningBitStatus = "keep" | "rest" | "noted" | "active" | "retired";
+
 export interface StoryIndexRunningBit {
   id: EntityId;
   /** Short label: "Tactical/cop-ops banter". */
@@ -612,8 +614,15 @@ export interface StoryIndexRunningBit {
   spreadTo: string[];
   /** A few example phrases. */
   description: string;
-  /** "retired" bits are kept for reference but no longer sent to the story model. */
-  status: "active" | "retired";
+  /**
+   * - "keep": a signature gag worth keeping; the story uses it when a scene fits.
+   * - "rest": spreading or stale; the story is told to rest it and keep it to its owner.
+   * - "noted": recorded only, no instruction either way (until Lyra picks).
+   * Indexes from 4.8.0 may still hold "active" (treated as rest) or "retired" (noted).
+   */
+  status: StoryRunningBitStatus;
+  /** "verbal": catchphrase/jargon/joke register. "situational": a recurring setup, cutaway or sight gag. */
+  kind?: "verbal" | "situational";
   developments: string[];
   provenance: EntityId[];
   pinned?: boolean;

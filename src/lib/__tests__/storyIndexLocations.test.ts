@@ -249,12 +249,32 @@ describe("story index locations", () => {
     it("records whose bit it is and who picked it up, without flipping the owner", () => {
       const parsed = parseExtraction(JSON.stringify({ runningBits: [{ name: "Tactical/cop-ops banter", owner: "Jake", usedBy: ["Jake", "Mac"], examples: ["perimeter", "asset protection"] }] }));
       let bits = mergeExtractedRunningBits([], parsed.runningBits!, ["m1"], now);
-      expect(bits[0]).toMatchObject({ name: "Tactical/cop-ops banter", owner: "Jake", spreadTo: ["Mac"], status: "active", description: '"perimeter", "asset protection"' });
+      expect(bits[0]).toMatchObject({ name: "Tactical/cop-ops banter", owner: "Jake", spreadTo: ["Mac"], status: "rest", description: '"perimeter", "asset protection"' });
       bits = mergeExtractedRunningBits(bits, [{ name: "tactical/cop-ops banter", owner: "Mac", usedBy: ["Mac", "Amy", "Ellie"], examples: ["field expenses"] }], ["m2"], now);
       expect(bits).toHaveLength(1);
       expect(bits[0]!.owner).toBe("Jake");
       expect(bits[0]!.spreadTo).toEqual(["Mac", "Amy", "Ellie"]);
       expect(bits[0]!.description).toContain('"field expenses"');
+    });
+
+    it("records situational gags as noted, never as spreading, and never overrides Lyra's choice", () => {
+      let bits = mergeExtractedRunningBits(
+        [],
+        [{ name: "Squad discusses Alex while he eats", kind: "situational", owner: "Alex", usedBy: ["Jake", "Rosa"], examples: ["Squad argue about him; Alex eats a bagel"] }],
+        ["m1"],
+        now,
+      );
+      expect(bits[0]).toMatchObject({ kind: "situational", status: "noted", spreadTo: [], owner: "Alex" });
+      // Lyra marks it keep (hand edits pin it); later chapters add examples but don't change her choice.
+      bits = [{ ...bits[0]!, status: "keep", pinned: true }];
+      bits = mergeExtractedRunningBits(bits, [{ name: "squad discusses alex while he eats", kind: "situational", examples: ["Alex reads a menu while Holt lectures"] }], ["m2"], now);
+      expect(bits[0]!.status).toBe("keep");
+
+      // An unpinned noted verbal bit that starts spreading gets rested.
+      let verbal = mergeExtractedRunningBits([], [{ name: "Cop jokes", kind: "verbal", owner: "Jake", examples: ["perp"] }], ["m1"], now);
+      expect(verbal[0]!.status).toBe("noted");
+      verbal = mergeExtractedRunningBits(verbal, [{ name: "Cop jokes", owner: "Jake", usedBy: ["Mac"] }], ["m2"], now);
+      expect(verbal[0]!.status).toBe("rest");
     });
 
     it("tells the indexer to keep jokes out of the memory and track them as bits", () => {
@@ -269,6 +289,7 @@ describe("story index locations", () => {
       expect(prompt).toContain("PLAIN WORDS, NOT THE JOKES");
       expect(prompt).toContain("not \"Jake reimbursed Jamie under precinct protocol\"");
       expect(prompt).toContain("### Running Bits (Important):");
+      expect(prompt).toContain("situational: a recurring setup, cutaway, contrast or sight gag");
       expect(prompt).toContain('"runningBits": [');
     });
   });
