@@ -8,9 +8,21 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.7.3";
+export const APP_VERSION = "4.7.4";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.7.4": {
+    title: "Clean Slate",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Remove a single line from a place's or belonging's Changes with the × next to it",
+    ],
+    fixed: [
+      "A Full Re-index rebuilds the Changes on places and belongings you've pinned, instead of keeping every old one. Your own wording stays",
+      "New places and belongings no longer get how they first showed up logged as a change (\"used to drive Ellie home\"), and a car's whereabouts is where it's kept, not who drove it last",
+    ],
+    knownIssues: [],
+  },
   "4.7.3": {
     title: "Four Chocolate Bars",
     releasedAt: "2026-12-13T00:00:00+00:00",
