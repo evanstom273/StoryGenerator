@@ -273,3 +273,29 @@ describe("phone order and members", () => {
     expect(ordered.map((m) => m.from)).toEqual(["Jamie", "Amy Peralta"]);
   });
 });
+
+describe("locked room layout", () => {
+  it("keeps exactly the locked rooms through a full rebuild, with moments from the rebuild", () => {
+    const room = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, aliases: [], description: `${name} as Lyra wrote it`, moments: [], developments: [], provenance: [], updatedAt: now, ...extra });
+    const place = (rooms: ReturnType<typeof room>[], extra: Record<string, unknown> = {}) => ({
+      id: "loc-b", name: "The Peralta Brownstone", aliases: [], kind: "home", description: "", associations: [], status: "current" as const, developments: [], provenance: [], pinned: true, updatedAt: now, rooms, ...extra,
+    });
+    const base = { storyId: "s", chapterSummaries: [], characters: [], relationships: [], indexedMessageCount: 0, updatedAt: now } as StoryIndex;
+    const latest = { ...base, locations: [place([room("r1", "Kitchen"), room("r2", "Detached Garage")], { roomsLocked: true })] } as StoryIndex;
+
+    const seeded = carryPinnedLocations(base, latest, "seed");
+    expect(seeded.locations![0]!.rooms!.map((r) => r.name)).toEqual(["Kitchen", "Detached Garage"]);
+    expect(seeded.locations![0]!.rooms![0]!.pinned).toBeUndefined();
+
+    const rebuilt = { ...base, locations: [place([room("r1", "Kitchen", { description: "indexer wording", moments: ["Amy made pancakes"] }), room("r9", "Attic")])] } as StoryIndex;
+    const saved = carryPinnedLocations(rebuilt, latest, "rebuild");
+    const rooms = saved.locations![0]!.rooms!;
+    expect(rooms.map((r) => r.name)).toEqual(["Kitchen", "Detached Garage"]);
+    expect(rooms[0]).toMatchObject({ description: "Kitchen as Lyra wrote it", moments: ["Amy made pancakes"] });
+    expect(saved.locations![0]!.roomsLocked).toBe(true);
+
+    // Normal updates can still add rooms.
+    const updated = carryPinnedLocations(rebuilt, latest, "update");
+    expect(updated.locations![0]!.rooms!.some((r) => r.name === "Attic")).toBe(true);
+  });
+});

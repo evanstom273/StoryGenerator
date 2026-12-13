@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.5";
+export const APP_VERSION = "4.16.6";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.6": {
+    title: "Locked Room Layouts",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Lock a place's room layout (Story State → Locations → open the place → Lock layout). A full rebuild then keeps exactly those rooms with your wording, re-finding only their moments; normal index updates can still add rooms",
+    ],
+    knownIssues: [],
+  },
   "4.16.5": {
     title: "Whose Phone",
     releasedAt: "2026-12-13T00:00:00+00:00",

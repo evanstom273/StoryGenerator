@@ -243,12 +243,42 @@ function carrySentTexts(staged: StoryIndex["phone"], latest: StoryIndex["phone"]
   return changed ? chats : staged;
 }
 
+/**
+ * Places with their room layout locked: on a full rebuild every room is carried as if
+ * pinned (wording kept, moments re-derived), and the rebuild can't add or drop rooms.
+ * Normal updates treat them like any other place.
+ */
+function carryLockedRooms(staged: StoryIndexLocation[] | undefined, latest: StoryIndexLocation[] | undefined, mode: CarryPinnedMode) {
+  const locked = mode === "update" ? [] : (latest ?? []).filter((place) => place.roomsLocked && place.rooms?.length);
+  const asPinned = locked.length
+    ? (latest ?? []).map((place) => (place.roomsLocked ? { ...place, rooms: (place.rooms ?? []).map((room) => ({ ...room, pinned: true })) } : place))
+    : latest;
+  const carried = carryPinnedRooms(carryPinnedPlaces(staged, asPinned, mode), asPinned, mode);
+  if (!locked.length || !carried) return carried;
+  return carried.map((place) => {
+    const lock = locked.find((candidate) => candidate.id === place.id || placeKey(candidate.name) === placeKey(place.name));
+    if (!lock) return place;
+    const original = lock.rooms ?? [];
+    const same = (a: StoryIndexRoom, b: StoryIndexRoom) => a.id === b.id || placeKey(a.name) === placeKey(b.name);
+    const rooms = (place.rooms ?? [])
+      .filter((room) => original.some((o) => same(o, room)))
+      .map((room) => {
+        const was = original.find((o) => same(o, room))!;
+        const next = { ...room };
+        if (was.pinned) next.pinned = true;
+        else delete next.pinned;
+        return next;
+      });
+    return { ...place, roomsLocked: true, rooms };
+  });
+}
+
 export function carryPinnedLocations(
   staged: StoryIndex,
   latest: StoryIndex | null,
   mode: CarryPinnedMode = "update",
 ): StoryIndex {
-  const locations = carryPinnedRooms(carryPinnedPlaces(staged.locations, latest?.locations, mode), latest?.locations, mode);
+  const locations = carryLockedRooms(staged.locations, latest?.locations, mode);
   const items = carryPinned(staged.items, latest?.items, mode);
   const runningBits = carryPinned(staged.runningBits, latest?.runningBits, mode);
   const knowledge = carryPinned(staged.knowledge, latest?.knowledge, mode);

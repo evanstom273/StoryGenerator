@@ -119,7 +119,26 @@ export function PlaceRooms({
         disabled={saving}
         onRemove={(index) => void onChange({ ...place, moments: (place.moments ?? []).filter((_, i) => i !== index) })}
       />
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted pt-1">Rooms and areas ({rooms.length}):</div>
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Rooms and areas ({rooms.length}):</div>
+        {rooms.length ? (
+          <button
+            type="button"
+            disabled={saving}
+            aria-pressed={Boolean(place.roomsLocked)}
+            onClick={() => void onChange({ ...place, roomsLocked: !place.roomsLocked })}
+            className={cn(
+              "rounded-full border px-2.5 py-0.5 text-[10px] font-semibold transition disabled:opacity-50",
+              place.roomsLocked ? "border-accent/60 bg-accent/20 text-ink" : "border-divider/60 text-ink-muted hover:text-ink",
+            )}
+          >
+            {place.roomsLocked ? "🔒 Layout locked" : "Lock layout"}
+          </button>
+        ) : null}
+      </div>
+      {place.roomsLocked ? (
+        <div className="text-[10px] leading-snug text-ink-muted">A full rebuild keeps exactly these rooms and your wording; moments are re-found. Normal updates can still add rooms.</div>
+      ) : null}
       {rooms.map((room) => {
         const open = openIds.has(room.id);
         if (draft?.id === room.id) return <div key={room.id}>{form()}</div>;
