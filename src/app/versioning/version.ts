@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.10.0";
+export const APP_VERSION = "4.10.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.10.1": {
+    title: "Vault on the Top Bar",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: ["The Vault now has a button on the top bar, so you can reach it on a phone (where there's no sidebar)"],
+    knownIssues: [],
+  },
   "4.10.0": {
     title: "The Vault",
     releasedAt: "2026-12-13T00:00:00+00:00",
