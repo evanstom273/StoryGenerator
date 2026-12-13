@@ -47,6 +47,7 @@ import { useDebouncedEffect } from "../lib/useDebouncedEffect";
 import { TutorialSettingsTab } from "../components/settings/TutorialSettingsTab";
 import { ThemePicker } from "../components/settings/ThemePicker";
 import { SkinPicker } from "../components/settings/SkinPicker";
+import { ElevenLabsKeyPanel } from "../components/settings/ElevenLabsKeyPanel";
 import { skins } from "../app/theming/skins";
 import { ProviderSelect } from "../components/settings/ProviderSelect";
 import {
@@ -1125,6 +1126,7 @@ export function SettingsPage() {
               {isValidating ? "Validating..." : "Validate Connection"}
             </Button>
           </div>
+          <ElevenLabsKeyPanel />
         </div>
       )}
 

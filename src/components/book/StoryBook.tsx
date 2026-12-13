@@ -2,6 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { StoryChapter, StoryMessage } from "../../types/models";
 import type { SkinKey } from "../../app/theming/skins";
 import { BookProse } from "./BookProse";
+import { BookListenPanel } from "./BookListenPanel";
+import { useBookAudiobook } from "./useBookAudiobook";
+import type { StoryAudiobookSettings } from "../../lib/audiobook/script";
+import type { VoiceGender } from "../../lib/audiobook/voices";
 import {
   BOOK_FONT_MAX,
   BOOK_FONT_MIN,
@@ -31,6 +35,10 @@ type StoryBookProps = {
   chapters?: StoryChapter[];
   skin: SkinKey;
   onClose: () => void;
+  audiobook?: StoryAudiobookSettings;
+  onAudiobookChange: (next: StoryAudiobookSettings) => void;
+  /** For picking voices: a character's gender from their sheet, if known. */
+  genderOf: (name: string) => VoiceGender;
 };
 
 type Turn = { dir: "next" | "prev"; oldLayer: HTMLElement };
@@ -157,7 +165,7 @@ function animateTurn(overlay: HTMLElement, turn: Turn, newLayer: HTMLElement, ge
   else finish();
 }
 
-export function StoryBook({ storyId, title, universeName, playerName, playerFullName, messages, chapters, skin, onClose }: StoryBookProps) {
+export function StoryBook({ storyId, title, universeName, playerName, playerFullName, messages, chapters, skin, onClose, audiobook, onAudiobookChange, genderOf }: StoryBookProps) {
   useBookSerif(skin === "default");
   const sections = useMemo(() => buildBookSections(messages, chapters), [chapters, messages]);
   const chapterSections = sections.filter((section) => section.kind === "chapter");
@@ -186,6 +194,8 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
   // Where to land once a section has been measured: a saved fraction, or its last page.
   const pendingRef = useRef<{ fraction: number } | { end: true } | null>(initialPlace ? { fraction: initialPlace.fraction } : null);
   const turnRef = useRef<Turn | null>(null);
+  /** A paragraph to land on once a newly opened chapter has been laid out (the audiobook follows along). */
+  const pendingParaRef = useRef<number | null>(null);
   const animatingRef = useRef(false);
   const section = sections[Math.min(sectionIndex, sections.length - 1)]!;
 
@@ -200,6 +210,17 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
     return () => observer.disconnect();
   }, []);
 
+  /** Which view (page or spread) a paragraph starts on, from where the columns put it. */
+  const viewForParagraph = useCallback(
+    (para: number, totalViews: number) => {
+      const element = stripRef.current?.querySelector<HTMLElement>(`[data-para="${para}"]`);
+      if (!element || !geometry) return 0;
+      const column = Math.floor((element.offsetLeft + 2) / (geometry.contentW + geometry.gap));
+      return Math.max(0, Math.min(totalViews - 1, Math.floor(column / geometry.pages)));
+    },
+    [geometry],
+  );
+
   const measure = useCallback(() => {
     const strip = stripRef.current;
     if (!strip || !geometry) return;
@@ -207,6 +228,13 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
     const nextViews = viewCount(cols, geometry.pages);
     setColumns(cols);
     setViews(nextViews);
+    const pendingPara = pendingParaRef.current;
+    if (pendingPara !== null) {
+      pendingParaRef.current = null;
+      pendingRef.current = null;
+      setView(viewForParagraph(pendingPara, nextViews));
+      return;
+    }
     const pending = pendingRef.current;
     if (pending) {
       pendingRef.current = null;
@@ -216,7 +244,7 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
     } else {
       setView((current) => Math.min(current, nextViews - 1));
     }
-  }, [geometry, ribbon, ribbonView, section.key]);
+  }, [geometry, ribbon, ribbonView, section.key, viewForParagraph]);
 
   // Re-measure whenever the section, size or text size changes, and once web fonts arrive.
   useLayoutEffect(() => {
@@ -291,6 +319,44 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
     [goTo, sectionIndex, sections],
   );
 
+  const [listenOpen, setListenOpen] = useState(false);
+  const follow = useCallback(
+    (sectionKey: string, para: number) => {
+      if (animatingRef.current) return;
+      if (sectionKey !== section.key) {
+        const index = sections.findIndex((candidate) => candidate.key === sectionKey);
+        if (index < 0) return;
+        pendingParaRef.current = para;
+        goTo(index, 0, "next");
+        return;
+      }
+      const target = viewForParagraph(para, views);
+      if (target !== view) goTo(sectionIndex, target, target > view ? "next" : "prev");
+    },
+    [goTo, section.key, sectionIndex, sections, view, viewForParagraph, views],
+  );
+  const audio = useBookAudiobook({
+    storyId,
+    storyTitle: title,
+    sections,
+    currentSectionKey: section.key,
+    playerName,
+    settings: audiobook,
+    onSettingsChange: onAudiobookChange,
+    genderOf,
+    follow,
+  });
+  /** First paragraph on the page you're looking at, so Play starts where you are. */
+  const firstParagraphOnView = () => {
+    const strip = stripRef.current;
+    if (!strip || !geometry) return undefined;
+    const pitch = geometry.contentW + geometry.gap;
+    const onView = Array.from(strip.querySelectorAll<HTMLElement>("[data-para]")).find(
+      (element) => Math.floor(Math.floor((element.offsetLeft + 2) / pitch) / geometry.pages) === view,
+    );
+    return onView ? Number(onView.dataset.para) : undefined;
+  };
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
@@ -355,7 +421,7 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
   };
 
   return (
-    <div className="se-book" data-skin={skin} role="dialog" aria-modal="true" aria-label={`${title}, reading mode`}>
+    <div className={audio.player.playing ? "se-book is-playing" : "se-book"} data-skin={skin} role="dialog" aria-modal="true" aria-label={`${title}, reading mode`}>
       <div
         ref={viewportRef}
         className="se-book-desk"
@@ -437,7 +503,11 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
                       {!chapterSections.length ? <p className="se-book-empty">Nothing written yet.</p> : null}
                     </div>
                   ) : (
-                    <BookProse messages={section.messages} playerName={playerName} />
+                    <BookProse
+                      messages={section.messages}
+                      playerName={playerName}
+                      activeParagraph={audio.player.playing?.chapterKey === section.key ? audio.player.para : null}
+                    />
                   )}
                 </div>
               </div>
@@ -455,6 +525,15 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
           </button>
           <div className="se-book-bar-title">{title}</div>
           <div className="se-book-bar-actions">
+            <button
+              type="button"
+              onClick={() => {
+                setListenOpen(true);
+                setChromeOpen(false);
+              }}
+            >
+              Listen
+            </button>
             <button type="button" onClick={() => jumpToSection("contents")}>
               Contents
             </button>
@@ -477,6 +556,66 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
           </div>
         </div>
       </div>
+
+      {listenOpen ? (
+        <BookListenPanel
+          storyId={storyId}
+          settings={audio.settings}
+          onChange={onAudiobookChange}
+          voices={audio.voices}
+          voicesError={audio.voicesError}
+          narrator={audio.narrator}
+          cast={audio.cast}
+          speakers={audio.speakers}
+          hasElevenKey={audio.hasElevenKey}
+          elevenModels={audio.elevenModels}
+          elevenCredits={audio.elevenCredits}
+          chapterLabel={audio.currentChapter?.label ?? null}
+          chapterStatus={audio.chapterStatus}
+          chapterManifest={audio.chapterManifest}
+          bookPending={audio.pendingCount}
+          estimate={audio.estimate}
+          job={audio.job}
+          onDownloadChapter={audio.downloadChapter}
+          onDownloadBook={audio.downloadBook}
+          onCancel={audio.cancel}
+          onPlay={() => {
+            if (audio.currentChapter) audio.player.play(audio.currentChapter.key, firstParagraphOnView());
+            setListenOpen(false);
+          }}
+          onDelete={() => void audio.deleteChapter()}
+          onClose={() => setListenOpen(false)}
+        />
+      ) : null}
+
+      {audio.player.playing ? (
+        <div className="se-book-player" role="region" aria-label="Audiobook player">
+          <div className="se-book-player-title">{audio.player.playing.manifest.chapterLabel}</div>
+          <button type="button" aria-label="Back a paragraph" onClick={() => audio.player.skip(-1)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z" /></svg>
+          </button>
+          <button type="button" className="se-book-player-main" aria-label={audio.player.paused ? "Play" : "Pause"} onClick={audio.player.toggle}>
+            {audio.player.paused ? (
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            ) : (
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
+            )}
+          </button>
+          <button type="button" aria-label="Forward a paragraph" onClick={() => audio.player.skip(1)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" /></svg>
+          </button>
+          <button type="button" className="se-book-player-rate" aria-label="Playback speed" onClick={audio.player.cycleRate}>
+            {audio.player.rate}×
+          </button>
+          <div className="se-book-player-time">
+            {Math.floor(audio.player.time / 60)}:{String(Math.floor(audio.player.time % 60)).padStart(2, "0")} /{" "}
+            {Math.floor(audio.player.playing.manifest.duration / 60)}:{String(Math.round(audio.player.playing.manifest.duration % 60)).padStart(2, "0")}
+          </div>
+          <button type="button" aria-label="Stop listening" onClick={audio.player.stop}>
+            ✕
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

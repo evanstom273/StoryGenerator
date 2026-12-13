@@ -4829,6 +4829,11 @@ export function StoryEngineProvider({
           }
         }
 
+        if ("audiobook" in patch) {
+          if (patch.audiobook) nextStory.audiobook = patch.audiobook;
+          else delete nextStory.audiobook;
+        }
+
         if ("skinKey" in patch) {
           if (patch.skinKey && isSkinKey(patch.skinKey)) {
             nextStory.skinKey = patch.skinKey;

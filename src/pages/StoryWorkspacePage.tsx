@@ -21,6 +21,7 @@ import { useUiPrefs } from "../app/ui/UiPrefsContext";
 import { cn } from "../utils/cn";
 import { useEffectiveSkinKey, useTheme } from "../app/theming/ThemeContext";
 import { StoryBook } from "../components/book/StoryBook";
+import { genderFromName, genderFromPronouns, type VoiceGender } from "../lib/audiobook/voices";
 import { isSkinKey } from "../app/theming/skins";
 import { type AccentThemeKey, isAccentThemeKey } from "../app/theming/themes";
 import { appendAdditiveText } from "../lib/ai/additiveJoin";
@@ -158,11 +159,28 @@ export function StoryWorkspacePage() {
     setMessageDirectorIntent,
     updateMessage,
     restoreDeletedMessage,
+    updateStory,
+    playerCharacters,
   } = useStoryEngine();
   const { setStoryThemeOverride, setStorySkinOverride } = useTheme();
   const effectiveSkin = useEffectiveSkinKey();
   const story = storyId ? getStoryById(storyId) : undefined;
   const universe = story ? getUniverseById(story.universeId) : undefined;
+  // Audiobook voices: a speaker's gender from a matching character sheet, preferring this story's universe.
+  const genderOfSpeaker = useCallback(
+    (name: string): VoiceGender => {
+      const key = name.trim().toLowerCase();
+      if (!key) return "unknown";
+      const matches = playerCharacters.filter((character) => {
+        const full = character.name.trim().toLowerCase();
+        return full === key || full.split(/\s+/)[0] === key;
+      });
+      const inUniverse = matches.find((character) => character.universeId === story?.universeId) ?? matches[0];
+      const fromSheet = inUniverse ? genderFromPronouns(inUniverse.pronouns, inUniverse.gender) : "unknown";
+      return fromSheet !== "unknown" ? fromSheet : genderFromName(name);
+    },
+    [playerCharacters, story?.universeId],
+  );
   const playerCharacter = story
     ? getPlayerCharacterById(story.playerCharacterId)
     : undefined;
@@ -1852,6 +1870,9 @@ export function StoryWorkspacePage() {
             chapters={storyChapters}
             skin={effectiveSkin}
             onClose={() => setReaderMode(false)}
+            audiobook={activeStory.audiobook}
+            onAudiobookChange={(next) => void updateStory(activeStory.id, { audiobook: next })}
+            genderOf={genderOfSpeaker}
           />
         </StoryWorkspaceViewportPortal>
       ) : null}
