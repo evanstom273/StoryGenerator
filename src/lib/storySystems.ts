@@ -913,6 +913,59 @@ export function reconcileSentTexts(
   return { chats: changed ? next : chats, changed };
 }
 
+/**
+ * Texts follow the transcript, like money does: a text whose message was deleted goes,
+ * a text whose words were edited out of its message goes (unless they're found in
+ * another message), and texts with no message yet get tied to where their words appear.
+ * Texts sent from the phone are matched to their Director turn first.
+ */
+export function reconcileTexts(
+  chats: StoryIndexPhoneChat[],
+  transcript: Array<{ id: EntityId; role: string; content: string }>,
+): { chats: StoryIndexPhoneChat[]; changed: boolean } {
+  const sent = reconcileSentTexts(
+    chats,
+    transcript.filter((m) => m.role === "user").map((m) => ({ id: m.id, content: m.content })),
+  );
+  const keys = new Map(transcript.map((m) => [m.id, looseKey(m.content)] as const));
+  const ordered = transcript.map((m) => ({ id: m.id, key: keys.get(m.id)! }));
+  const findWords = (body: string) => (body ? ordered.find((m) => m.key.includes(body))?.id : undefined);
+  let changed = sent.changed;
+  const next = sent.chats.map((chat) => {
+    let touched = false;
+    const messages = chat.messages.flatMap((text) => {
+      if (text.sentByPlayer) return [text];
+      const body = looseKey(text.text);
+      if (text.messageId) {
+        const source = keys.get(text.messageId);
+        if (source === undefined) {
+          changed = touched = true;
+          return [];
+        }
+        if (text.quoted && body && !source.includes(body)) {
+          const moved = findWords(body);
+          changed = touched = true;
+          return moved ? [{ ...text, messageId: moved }] : [];
+        }
+        if (!text.quoted && body && source.includes(body)) {
+          changed = touched = true;
+          return [{ ...text, quoted: true }];
+        }
+        return [text];
+      }
+      const found = findWords(body);
+      if (!found) return [text];
+      changed = touched = true;
+      return [{ ...text, messageId: found, quoted: true }];
+    });
+    return touched ? { ...chat, messages } : chat;
+  });
+  // A chat left with no texts (and not one Lyra pinned) goes too.
+  const kept = next.filter((chat) => chat.messages.length || chat.pinned);
+  if (kept.length !== next.length) changed = true;
+  return { chats: changed ? kept : chats, changed };
+}
+
 /** Finds where a text's words first appear in the transcript (for texts with no source message). */
 export function transcriptLocator(transcript: Array<{ content: string }>): (text: string) => number | undefined {
   const keys = transcript.map((m) => looseKey(m.content));

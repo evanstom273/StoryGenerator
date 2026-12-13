@@ -299,3 +299,29 @@ describe("locked room layout", () => {
     expect(updated.locations![0]!.rooms!.some((r) => r.name === "Attic")).toBe(true);
   });
 });
+
+describe("texts follow the transcript", () => {
+  it("removes texts whose message is deleted or edited, and ties loose ones to their message", async () => {
+    const { reconcileTexts } = await import("../storySystems");
+    const chat = (messages: Array<Record<string, unknown>>) => ({ id: "c", name: "", aliases: [], members: ["Jamie", "Mac"], isGroup: false, developments: [], provenance: [], updatedAt: now, messages }) as never;
+    const transcript = [
+      { id: "t1", role: "user", content: 'Director: *Jamie texts Mac: ("where r u")*' },
+      { id: "r1", role: "assistant", content: "Mac's reply pops up: 'library'." },
+    ];
+    // A loose text (from the indexer) gets tied to the message its words are in.
+    const tied = reconcileTexts([chat([{ id: "a", from: "Mac", text: "library" }])], transcript);
+    expect(tied.chats[0]!.messages[0]).toMatchObject({ messageId: "r1", quoted: true });
+
+    // Deleting the reply takes the text with it, and an emptied chat goes too.
+    const deleted = reconcileTexts(tied.chats, transcript.slice(0, 1));
+    expect(deleted.chats).toHaveLength(0);
+
+    // Editing the words out of the reply removes it.
+    const edited = reconcileTexts(tied.chats, [transcript[0]!, { id: "r1", role: "assistant", content: "Mac doesn't reply." }]);
+    expect(edited.chats).toHaveLength(0);
+
+    // A paraphrased text (words not in the story) with no message is left alone.
+    const loose = reconcileTexts([chat([{ id: "b", from: "Mac", text: "[asks where he is]" }])], transcript);
+    expect(loose.changed).toBe(false);
+  });
+});
