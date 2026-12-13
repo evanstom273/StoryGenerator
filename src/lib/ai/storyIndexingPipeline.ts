@@ -467,6 +467,8 @@ export function buildIndexingPrompt(params: {
     "- status is \"current\" while the place is still in use. When the story explicitly moves someone out (a move, sale, eviction, destruction), return the old place with status \"former\" and record the change as a development; record the new place as current.",
     "- If matching an existing location listed above, put its ID in matchedId. Treat \"the brownstone\", \"home\" and \"the Peralta house\" as the same place when the transcript makes that clear, and add the other names as aliases.",
     "- Same delta-only rule as characters: developments are only materially new facts about the place (a renovation, a new room, who moved in).",
+    "- UNNAMED PLACES: a recurring place the story never names still counts. Record it under a plain descriptive name built from who uses it (e.g. \"Jamie and Mac's high school\", \"the Peralta family car\"), never an invented proper name. If a later message names it, return the real name with the existing ID in matchedId and keep the descriptive name as an alias.",
+    "- ROOMS BELONG TO BUILDINGS: a room, classroom, office or floor inside a larger place (\"Room 304\", \"the nurse's office\", \"Jamie's bedroom\") is part of that place. Record it in the building's description, aliases or developments, not as its own location, unless the story treats it as a separate destination in its own right.",
     "",
     "### Required Output JSON Format:",
     "Return a single JSON object with EXACTLY this structure (no markdown fences, no explanatory preamble):",

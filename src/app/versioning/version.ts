@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.6.0";
+export const APP_VERSION = "4.6.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.6.1": {
+    title: "The School With No Name",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "Places the story uses but never names still get indexed, under a plain description like \"Jamie and Mac's high school\" rather than a made-up name. If the story names it later, the real name takes over and the description stays as an alias",
+      "Rooms are filed under the building they're in, so a classroom like Room 304 becomes part of the school instead of its own location. Run a Full Re-index to tidy up places indexed before this",
+      "\"Last indexed\" in Story State only changes when the story is actually indexed, not when you save a place by hand",
+    ],
+    knownIssues: [],
+  },
   "4.6.0": {
     title: "The Brownstone Stays",
     releasedAt: "2026-12-13T00:00:00+00:00",

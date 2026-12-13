@@ -141,6 +141,9 @@ describe("story index locations", () => {
     expect(prompt).toContain("ID: loc-brownstone");
     expect(prompt).toContain("Story-established places outrank the show/universe's usual setting");
     expect(prompt).toContain('"locations": [');
+    expect(prompt).toContain("UNNAMED PLACES");
+    expect(prompt).toContain("Jamie and Mac's high school");
+    expect(prompt).toContain("ROOMS BELONG TO BUILDINGS");
   });
 
   it("re-applies pinned places saved while an index run was in flight", () => {
