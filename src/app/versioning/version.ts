@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.6";
+export const APP_VERSION = "4.16.7";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.7": {
+    title: "Locked Layouts in the AI Connection",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: ["ChatGPT and Claude can see when a place's room layout is locked"],
+    knownIssues: [],
+  },
   "4.16.6": {
     title: "Locked Room Layouts",
     releasedAt: "2026-12-13T00:00:00+00:00",
