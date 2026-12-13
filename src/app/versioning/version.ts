@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.12.0";
+export const APP_VERSION = "4.12.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.12.1": {
+    title: "Typeset Like a Novel",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "The book is now typeset like a novel in every skin: indented, justified paragraphs, curly quotes and plain narration instead of bubbles, tags and italics",
+      "Dialogue reads like a book: \"He points his fork\" becomes \"Mac points his fork\", and a line with no action gets a tag (\"Walked under his own power,\" Mac said). Longer lines are tagged after their first sentence, the way novels do. This only changes how the book looks; your story's wording is never altered",
+      "Each skin keeps its own chapter openings: fleurons for Manuscript, an ON FILE stamp for Case File, a Ship's Log heading for Starship, gold rules for Grimoire, a window bar for Retro Desktop and a glowing pill for Neon",
+      "Director, Continue and Author notes and system notes are left out of the book",
+    ],
+    knownIssues: [],
+  },
   "4.12.0": {
     title: "Reading Mode Is a Book",
     releasedAt: "2026-12-13T00:00:00+00:00",

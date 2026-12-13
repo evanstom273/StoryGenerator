@@ -236,3 +236,65 @@ html[data-accent="theme"] .se-book[data-skin="retro"] .se-book-head:not(:empty) 
 .se-book .se-transcript[data-layout="neon"] .se-author { width: fit-content; }
 .se-book .se-transcript[data-layout="neon"] .se-player,
 .se-book .se-transcript[data-layout="neon"] .se-author { margin-left: auto; }
+
+/* ───────────── The book as typeset prose (BookProse) ───────────── */
+
+.se-book .bk-prose { font-size: 1em; }
+.se-book .bk-p {
+  margin: 0; text-indent: 1.5em; text-align: justify; hyphens: auto; -webkit-hyphens: auto;
+  orphans: 2; widows: 2;
+}
+.se-book .bk-first { text-indent: 0; }
+.se-book .bk-first::first-letter {
+  float: left; font-size: 3.4em; line-height: 0.82; padding: 0.07em 0.08em 0 0;
+  font-family: var(--book-head-font); color: rgb(var(--accent-rgb));
+}
+.se-book .bk-chapter {
+  display: flex; align-items: center; justify-content: center; gap: 0.8em; text-align: center;
+  margin: calc(var(--book-content-h) * 0.2) 0 1.8em; break-after: avoid;
+}
+.se-book .bk-chapter-label { font: 500 1.45em/1.2 var(--book-head-font); letter-spacing: 0.12em; color: rgb(var(--accent-rgb)); }
+
+/* Typewriter and terminal faces read better ragged-right. */
+.se-book[data-skin="caseFile"] .bk-p,
+.se-book[data-skin="retro"] .bk-p { text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+
+/* Each skin's chapter opening. */
+.se-book[data-skin="default"] .bk-chapter-label,
+.se-book[data-skin="manuscript"] .bk-chapter-label { font-variant: small-caps; letter-spacing: 0.18em; }
+.se-book[data-skin="manuscript"] .bk-chapter::before,
+.se-book[data-skin="manuscript"] .bk-chapter::after { content: "❦"; color: rgb(var(--accent-rgb)); }
+.se-book[data-skin="default"] .bk-chapter::before,
+.se-book[data-skin="default"] .bk-chapter::after { content: ""; width: 2.2em; height: 1px; background: rgb(var(--accent-rgb) / 0.6); }
+
+.se-book[data-skin="caseFile"] .bk-chapter-label { text-transform: uppercase; color: rgb(var(--ink-rgb)); }
+.se-book[data-skin="caseFile"] .bk-chapter-label::before { content: "— "; }
+.se-book[data-skin="caseFile"] .bk-chapter-label::after { content: " —"; }
+.se-book[data-skin="caseFile"] .bk-chapter { flex-direction: column; gap: 0.5em; }
+.se-book[data-skin="caseFile"] .bk-chapter::after {
+  content: "ON FILE"; font: 0.8em/1 var(--book-head-font); letter-spacing: 0.2em; color: rgb(var(--accent-rgb));
+  border: 2px solid rgb(var(--accent-rgb)); padding: 0.25em 0.6em; transform: rotate(-4deg);
+}
+
+.se-book[data-skin="starship"] .bk-chapter-label {
+  font-size: 1em; text-transform: uppercase; letter-spacing: 0.2em; color: #6fd3ff;
+  padding: 0.5em 1.2em; border: 1px solid rgb(var(--divider-rgb)); border-radius: 999px;
+}
+.se-book[data-skin="starship"] .bk-chapter { flex-direction: column; gap: 0.6em; }
+.se-book[data-skin="starship"] .bk-chapter::before { content: "SHIP’S LOG"; font: 600 0.7em/1 var(--book-head-font); letter-spacing: 0.3em; color: rgb(var(--accent-rgb)); }
+
+.se-book[data-skin="grimoire"] .bk-chapter::before,
+.se-book[data-skin="grimoire"] .bk-chapter::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgb(var(--accent-rgb) / 0.7)); }
+.se-book[data-skin="grimoire"] .bk-chapter::after { background: linear-gradient(270deg, transparent, rgb(var(--accent-rgb) / 0.7)); }
+.se-book[data-skin="grimoire"] .bk-first::first-letter { text-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.4); font-size: 3.8em; }
+
+.se-book[data-skin="retro"] .bk-chapter { background: #c3c3c3; border: 2px solid; border-color: #fff #404040 #404040 #fff; padding: 0.4em; }
+.se-book[data-skin="retro"] .bk-chapter-label { font-size: 1.1em; letter-spacing: 0.02em; color: #000; }
+.se-book[data-skin="retro"] .bk-first::first-letter { font-family: var(--font-display); }
+
+.se-book[data-skin="neon"] .bk-chapter-label {
+  font-size: 1em; text-transform: uppercase; letter-spacing: 0.18em; padding: 0.55em 1.3em;
+  border: 1px solid rgb(var(--accent-rgb)); border-radius: 999px; text-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.8);
+  box-shadow: 0 0 14px rgb(var(--accent-rgb) / 0.45), inset 0 0 8px rgb(var(--accent-rgb) / 0.25);
+}
+.se-book[data-skin="neon"] .bk-first::first-letter { text-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.9); }
