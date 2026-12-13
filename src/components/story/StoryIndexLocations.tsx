@@ -306,9 +306,28 @@ function PinnableSection<T extends PinnableEntry>(
                     {entry.developments.length > 0 && (
                       <div className="space-y-1 pt-1 border-t border-divider/[0.15]">
                         <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Changes:</div>
-                        <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-ink/80">
+                        <ul className="space-y-0.5 text-[11px] text-ink/80">
                           {entry.developments.map((dev, idx) => (
-                            <li key={idx}>{dev}</li>
+                            <li key={idx} className="group/change flex items-start gap-1.5">
+                              <span aria-hidden className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-ink/50" />
+                              <span className="min-w-0 flex-1">{dev}</span>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                aria-label={`Remove change: ${dev}`}
+                                title="Remove this change"
+                                onClick={() =>
+                                  void persist(
+                                    entries.map((e) =>
+                                      e.id === entry.id ? { ...e, developments: e.developments.filter((_, i) => i !== idx) } : e,
+                                    ),
+                                  )
+                                }
+                                className="-my-0.5 shrink-0 rounded px-1.5 text-[12px] leading-5 text-ink-muted/70 transition hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"
+                              >
+                                ×
+                              </button>
+                            </li>
                           ))}
                         </ul>
                       </div>

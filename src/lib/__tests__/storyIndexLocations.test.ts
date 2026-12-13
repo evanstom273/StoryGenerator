@@ -152,6 +152,8 @@ describe("story index locations", () => {
     expect(prompt).toContain("Never who happens to be there in the current scene");
     expect(prompt).toContain("Vehicles (the family car, a ship's shuttle) are belongings, not locations");
     expect(prompt).not.toContain("other short label");
+    expect(prompt).toContain("FIRST APPEARANCE IS NOT A CHANGE");
+    expect(prompt).toContain("kept at the Peralta brownstone");
     expect(prompt).toContain("They are NOT each time it was used or what it showed");
     expect(prompt).toContain("Don't tie it to the current scene's location");
   });
@@ -169,6 +171,17 @@ describe("story index locations", () => {
     expect(result.locations![0]).toMatchObject({ description: "Lyra's text", pinned: true, developments: ["found by indexer"] });
     expect(result.locations![1]!.name).toBe("Grandma's lake house");
     expect(carryPinnedLocations(staged, null)).toBe(staged);
+
+    // Full rebuilds re-derive a pinned entry's Changes instead of stacking old ones.
+    const old = index({ locations: [place({ pinned: true, description: "Lyra's text", developments: ["junk 1", "junk 2"] })] });
+    const seeded = carryPinnedLocations(index({ locations: [] }), old, "seed");
+    expect(seeded.locations![0]).toMatchObject({ description: "Lyra's text", developments: [], provenance: [] });
+    const rebuilt = carryPinnedLocations(
+      index({ locations: [{ ...seeded.locations![0]!, developments: ["Mac moved into the attic"], provenance: ["m9"] }] }),
+      old,
+      "rebuild",
+    );
+    expect(rebuilt.locations![0]).toMatchObject({ description: "Lyra's text", developments: ["Mac moved into the attic"], provenance: ["m9"] });
   });
 
   it("carries places into a sequel's inherited index", () => {

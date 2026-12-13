@@ -48,12 +48,31 @@ type PinnableEntry = {
   whereabouts?: string;
 };
 
-function carryPinned<T extends PinnableEntry>(staged: T[] | undefined, latest: T[] | undefined): T[] | undefined {
+/**
+ * - "update": an incremental index run. Pinned entries keep Lyra's text; their Changes
+ *   are the saved ones plus anything new the run found.
+ * - "seed": the start of a full rebuild. Pinned entries go in with Lyra's text but no
+ *   Changes, so the rebuild re-derives them instead of carrying old ones forward.
+ * - "rebuild": the end of a full rebuild. Changes come only from the rebuild.
+ */
+export type CarryPinnedMode = "update" | "seed" | "rebuild";
+
+function carryPinned<T extends PinnableEntry>(
+  staged: T[] | undefined,
+  latest: T[] | undefined,
+  mode: CarryPinnedMode = "update",
+): T[] | undefined {
   const pinned = (latest ?? []).filter((entry) => entry.pinned);
   if (!pinned.length) return staged;
   const merged: T[] = [...(staged ?? [])];
   for (const entry of pinned) {
     const at = merged.findIndex((candidate) => candidate.id === entry.id);
+    if (mode === "seed") {
+      const seeded = { ...entry, developments: [], provenance: [] };
+      if (at >= 0) merged[at] = seeded;
+      else merged.push(seeded);
+      continue;
+    }
     if (at >= 0) {
       const found = merged[at]!;
       // Keep Lyra's text, plus the indexer's newly found aliases, developments,
@@ -62,8 +81,9 @@ function carryPinned<T extends PinnableEntry>(staged: T[] | undefined, latest: T
         ...entry,
         ...(found.whereabouts ? { whereabouts: found.whereabouts } : {}),
         aliases: Array.from(new Set([...entry.aliases, ...found.aliases])),
-        developments: Array.from(new Set([...entry.developments, ...found.developments])),
-        provenance: Array.from(new Set([...entry.provenance, ...found.provenance])),
+        developments:
+          mode === "rebuild" ? [...found.developments] : Array.from(new Set([...entry.developments, ...found.developments])),
+        provenance: mode === "rebuild" ? [...found.provenance] : Array.from(new Set([...entry.provenance, ...found.provenance])),
       };
     } else {
       merged.push(entry);
@@ -77,9 +97,13 @@ function carryPinned<T extends PinnableEntry>(staged: T[] | undefined, latest: T
  * produced. Re-applies the latest saved pinned entries onto an index built from an
  * older snapshot, so a background index run (or full rebuild) never undoes a manual edit.
  */
-export function carryPinnedLocations(staged: StoryIndex, latest: StoryIndex | null): StoryIndex {
-  const locations = carryPinned(staged.locations, latest?.locations);
-  const items = carryPinned(staged.items, latest?.items);
+export function carryPinnedLocations(
+  staged: StoryIndex,
+  latest: StoryIndex | null,
+  mode: CarryPinnedMode = "update",
+): StoryIndex {
+  const locations = carryPinned(staged.locations, latest?.locations, mode);
+  const items = carryPinned(staged.items, latest?.items, mode);
   if (locations === staged.locations && items === staged.items) return staged;
   return {
     ...staged,
@@ -320,7 +344,7 @@ export async function rebuildFullStoryIndex(
   // Hand-pinned places are Lyra's, not derived memory: a rebuild starts with them so
   // the indexer matches against them instead of inventing duplicates.
   const freshIndex = (): StoryIndex =>
-    carryPinnedLocations(baseIndex(), previousIndex);
+    carryPinnedLocations(baseIndex(), previousIndex, "seed");
 
   const baseIndex = (): StoryIndex =>
     parentIndex && inheritanceParentId
@@ -377,7 +401,7 @@ export async function rebuildFullStoryIndex(
 
   // Atomically replace previous index with clean rebuilt index
   const latestIndex = await repository.getStoryIndex(storyId);
-  return repository.saveStoryIndex(carryPinnedLocations(stagingIndex, latestIndex));
+  return repository.saveStoryIndex(carryPinnedLocations(stagingIndex, latestIndex, "rebuild"));
 }
 
 /**
