@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.13.1";
+export const APP_VERSION = "4.13.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.13.2": {
+    title: "Smarter Audiobook Estimates",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "ElevenLabs estimates learn what each model really costs: after a download, StoryEngine compares your credits before and after, and uses that for the next estimate (\"based on what this model has cost you so far\")",
+      "Kokoro on phones now uses the smaller voice model (about 90 MB instead of 325 MB), which downloads far more reliably",
+      "If Kokoro can't download something, the error now says which file and which site, instead of just \"Failed to fetch\"",
+    ],
+    knownIssues: [],
+  },
   "4.13.1": {
     title: "ElevenLabs Model Shown Correctly",
     releasedAt: "2026-12-13T00:00:00+00:00",

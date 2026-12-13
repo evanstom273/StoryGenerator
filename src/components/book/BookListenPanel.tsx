@@ -22,7 +22,7 @@ type ListenPanelProps = {
   chapterStatus: ChapterAudioStatus;
   chapterManifest: ChapterAudioManifest | null;
   bookPending: number;
-  estimate: { chapter: number; book: number } | null;
+  estimate: { chapter: number; book: number; measured?: boolean } | null;
   job: AudiobookJobState;
   storyId: string;
   onDownloadChapter: () => void;
@@ -182,7 +182,8 @@ export function BookListenPanel(props: ListenPanelProps) {
           {props.estimate && settings.engine === "elevenlabs" ? (
             <p className="se-book-listen-note">
               About {props.estimate.chapter.toLocaleString()} credits for this chapter
-              {props.bookPending > 1 ? `, ${props.estimate.book.toLocaleString()} for the rest of the book` : ""}.
+              {props.bookPending > 1 ? `, ${props.estimate.book.toLocaleString()} for the rest of the book` : ""}
+              {props.estimate.measured ? " (based on what this model has cost you so far)." : " (at full price; it learns the real cost after your first download)."}
             </p>
           ) : null}
         </div>

@@ -1,7 +1,8 @@
 import { generateChapterAudio } from "./generate";
 import { saveChapterAudio, type ChapterAudioManifest } from "./audioStore";
 import { loadKokoro, onKokoroProgress, type ModelProgress } from "./kokoroEngine";
-import type { AudioLine } from "./script";
+import { scriptCharacters, type AudioLine } from "./script";
+import { elevenLabsCredits, recordUsage } from "./elevenLabs";
 import type { AudioEngine } from "./voices";
 
 /**
@@ -78,6 +79,8 @@ async function work() {
       controller = new AbortController();
       try {
         if (job.engine === "kokoro") await ensureKokoro();
+        // Measure what ElevenLabs really charges, for better estimates next time.
+        const before = job.eleven ? await elevenLabsCredits(job.eleven.key).catch(() => null) : null;
         const result = await generateChapterAudio({
           engine: job.engine,
           lines: job.lines,
@@ -102,6 +105,10 @@ async function work() {
           result.bytes,
           job.previous,
         );
+        if (job.eleven && before) {
+          const after = await elevenLabsCredits(job.eleven.key).catch(() => null);
+          if (after) recordUsage(job.eleven.model, scriptCharacters(job.lines), before.remaining - after.remaining);
+        }
         set({ finished: [...state.finished, manifest] });
       } catch (error) {
         if ((error as Error)?.name === "AbortError") continue;

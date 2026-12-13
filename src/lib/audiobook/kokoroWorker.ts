@@ -16,17 +16,42 @@ let device: "webgpu" | "wasm" = "wasm";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
+// "Failed to fetch" on its own doesn't say what failed; name the file and site.
+const originalFetch = scope.fetch.bind(scope);
+scope.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  try {
+    return await originalFetch(input, init);
+  } catch (error) {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    let where = url;
+    try {
+      const parsed = new URL(url, scope.location.href);
+      where = `${parsed.pathname.split("/").pop() || parsed.pathname} from ${parsed.host}`;
+    } catch {}
+    throw new Error(`Couldn't download ${where} (${error instanceof Error ? error.message : String(error)}). Check your connection, or whether something on the phone is blocking that site.`);
+  }
+};
+
+/** Phones get the smaller (~90 MB) model: far less to download, and steadier than the GPU build. */
+function isPhone() {
+  const agent = scope.navigator.userAgent ?? "";
+  const data = (scope.navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData;
+  return Boolean(data?.mobile) || /Android|iPhone|iPad|Mobile/i.test(agent);
+}
+
 function load(): Promise<KokoroTTS> {
   if (ttsPromise) return ttsPromise;
   const progress = (info: unknown) => scope.postMessage({ type: "progress", info });
   ttsPromise = (async () => {
     // Only use the GPU when the device actually offers one (some browsers expose WebGPU without an adapter).
     let hasGpu = false;
-    try {
-      const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-      hasGpu = Boolean(gpu && (await gpu.requestAdapter()));
-    } catch {
-      hasGpu = false;
+    if (!isPhone()) {
+      try {
+        const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+        hasGpu = Boolean(gpu && (await gpu.requestAdapter()));
+      } catch {
+        hasGpu = false;
+      }
     }
     if (hasGpu) {
       try {
