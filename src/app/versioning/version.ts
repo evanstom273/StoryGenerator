@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.1";
+export const APP_VERSION = "4.16.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.2": {
+    title: "Health Wording",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: ["How a condition is managed reads properly for the story AI and the AI connection (no more \"managed with Monitored via…\")"],
+    knownIssues: [],
+  },
   "4.16.1": {
     title: "Starting Cast",
     releasedAt: "2026-12-13T00:00:00+00:00",

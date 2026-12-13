@@ -679,7 +679,7 @@ export function formatSystemsForStoryAI(index: StoryIndex | null, experiments: S
           const last = h.readings[h.readings.length - 1];
           const bits = [h.name];
           if (h.kind !== "condition") bits.push(`(${h.kind})`);
-          if (h.management) bits.push(`managed with ${h.management}`);
+          if (h.management) bits.push(`management: ${h.management}`);
           if (h.item) bits.push(`item: ${h.item}`);
           if (h.due) bits.push(`when: ${h.due}`);
           if (last) bits.push(`last reading ${last.value}${last.note ? `, ${last.note}` : ""}`);
@@ -759,7 +759,7 @@ export function formatSystemsForConnector(index: Pick<StoryIndex, "bets" | "scor
       out.push(`### ${person}`);
       for (const h of health.filter((r) => r.person === person)) {
         out.push(
-          `- ${h.name} (${h.kind}${h.status === "resolved" ? ", resolved" : ""})${h.management ? `; managed with ${h.management}` : ""}${h.item ? `; item: ${h.item}` : ""}${h.due ? `; when: ${h.due}` : ""}${h.description ? `: ${h.description}` : ""}`,
+          `- ${h.name} (${h.kind}${h.status === "resolved" ? ", resolved" : ""})${h.management ? `; management: ${h.management}` : ""}${h.item ? `; item: ${h.item}` : ""}${h.due ? `; when: ${h.due}` : ""}${h.description ? `: ${h.description}` : ""}`,
         );
         if (h.readings.length) out.push(`  - Readings: ${h.readings.slice(-8).map((r) => `${r.value}${r.note ? ` (${r.note})` : ""}`).join("; ")}`);
         for (const d of h.developments) out.push(`  - ${d}`);
