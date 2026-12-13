@@ -189,6 +189,7 @@ function toMarkdown(bundle: StoryExportBundle) {
         const state = rel.state ? ` (${rel.state})` : "";
         lines.push(`#### ${nameA} & ${nameB}${state}`);
         lines.push(`- **Nature:** ${rel.nature}`);
+        if (rel.nicknames?.length) lines.push(`- **What they call each other:** ${rel.nicknames.join("; ")}`);
         if (rel.developments.length) {
           lines.push("- **Key Developments:**");
           for (const dev of rel.developments) {
@@ -219,6 +220,27 @@ function toMarkdown(bundle: StoryExportBundle) {
         }
         lines.push("");
       }
+    }
+
+    const facts = idx.knowledge ?? [];
+    if (facts.length) {
+      lines.push("### Who knows what");
+      lines.push("");
+      for (const fact of facts) {
+        lines.push(`- **${fact.name}**${fact.status === "out" ? " (common knowledge)" : ""}${fact.knownBy.length ? ` · knows: ${fact.knownBy.join(", ")}` : ""}${fact.unknownTo.length ? ` · doesn't know: ${fact.unknownTo.join(", ")}` : ""}`);
+      }
+      lines.push("");
+    }
+
+    const openThreads = idx.threads ?? [];
+    if (openThreads.length) {
+      lines.push("### Open threads");
+      lines.push("");
+      for (const thread of openThreads) {
+        lines.push(`- **${thread.name}**${thread.kind ? ` (${thread.kind})` : ""}${thread.due ? ` · due ${thread.due}` : ""}${thread.status === "resolved" ? " · resolved" : ""}${thread.involves.length ? ` · ${thread.involves.join(", ")}` : ""}${thread.description ? ` · ${thread.description}` : ""}`);
+        for (const dev of thread.developments) lines.push(`  - ${dev}`);
+      }
+      lines.push("");
     }
 
     const bits = idx.runningBits ?? [];

@@ -6,7 +6,9 @@ import type {
   StoryIndexChapterSummary,
   StoryIndexCharacter,
   StoryIndexItem,
+  StoryIndexKnowledge,
   StoryIndexLocation,
+  StoryIndexThread,
   StoryIndexRelationship,
   StoryIndexRunningBit,
   StoryMessage,
@@ -53,6 +55,28 @@ export interface IndexingExtractionRelationship {
   nature: string;
   state?: string;
   developments?: string[];
+  nicknames?: string[];
+}
+
+export interface IndexingExtractionKnowledge {
+  name: string;
+  matchedId?: string;
+  knownBy?: string[];
+  unknownTo?: string[];
+  description?: string;
+  status?: "secret" | "out";
+  developments?: string[];
+}
+
+export interface IndexingExtractionThread {
+  name: string;
+  matchedId?: string;
+  kind?: string;
+  due?: string;
+  involves?: string[];
+  description?: string;
+  status?: "open" | "resolved";
+  developments?: string[];
 }
 
 export interface IndexingExtractionLocation {
@@ -93,6 +117,8 @@ export interface IndexingExtractionResponse {
   locations?: IndexingExtractionLocation[];
   items?: IndexingExtractionItem[];
   runningBits?: IndexingExtractionRunningBit[];
+  knowledge?: IndexingExtractionKnowledge[];
+  threads?: IndexingExtractionThread[];
 }
 
 export interface ProcessIndexingBatchParams {
@@ -342,6 +368,7 @@ export function parseAndValidateIndexingExtraction(
         developments: Array.isArray(r.developments)
           ? r.developments.filter((d): d is string => typeof d === "string" && Boolean(d.trim()))
           : [],
+        nicknames: stringList(r.nicknames),
       }))
       .filter((r) => Boolean(r.characterA && r.characterB && r.nature));
   }
@@ -385,6 +412,37 @@ export function parseAndValidateIndexingExtraction(
       .filter((i) => Boolean(i.name));
   }
 
+  const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+  if (Array.isArray(obj.knowledge)) {
+    result.knowledge = obj.knowledge
+      .filter((k): k is Record<string, unknown> => Boolean(k && typeof k === "object"))
+      .map((k) => ({
+        name: text(k.name) ?? "",
+        matchedId: text(k.matchedId),
+        knownBy: stringList(k.knownBy),
+        unknownTo: stringList(k.unknownTo),
+        description: text(k.description) ?? "",
+        status: k.status === "out" ? "out" as const : k.status === "secret" ? "secret" as const : undefined,
+        developments: stringList(k.developments),
+      }))
+      .filter((k) => Boolean(k.name));
+  }
+  if (Array.isArray(obj.threads)) {
+    result.threads = obj.threads
+      .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === "object"))
+      .map((t) => ({
+        name: text(t.name) ?? "",
+        matchedId: text(t.matchedId),
+        kind: text(t.kind),
+        due: text(t.due),
+        involves: stringList(t.involves),
+        description: text(t.description) ?? "",
+        status: t.status === "resolved" ? "resolved" as const : t.status === "open" ? "open" as const : undefined,
+        developments: stringList(t.developments),
+      }))
+      .filter((t) => Boolean(t.name));
+  }
+
   if (Array.isArray(obj.runningBits)) {
     result.runningBits = obj.runningBits
       .filter((b): b is Record<string, unknown> => Boolean(b && typeof b === "object"))
@@ -412,6 +470,8 @@ export function buildIndexingPrompt(params: {
   existingLocations?: StoryIndexLocation[];
   existingItems?: StoryIndexItem[];
   existingRunningBits?: StoryIndexRunningBit[];
+  existingKnowledge?: StoryIndexKnowledge[];
+  existingThreads?: StoryIndexThread[];
   newMessages: StoryMessage[];
   setupContext?: string | null;
 }): string {
@@ -425,6 +485,8 @@ export function buildIndexingPrompt(params: {
     existingLocations = [],
     existingItems = [],
     existingRunningBits = [],
+    existingKnowledge = [],
+    existingThreads = [],
     newMessages,
     setupContext,
   } = params;
@@ -443,7 +505,7 @@ export function buildIndexingPrompt(params: {
         .map((r) => {
           const charA = existingCharacters.find((c) => c.id === r.characterIdA)?.canonicalName ?? r.characterIdA;
           const charB = existingCharacters.find((c) => c.id === r.characterIdB)?.canonicalName ?? r.characterIdB;
-          return `- ${charA} & ${charB}: ${r.nature} | State: ${r.state || "None"} | Existing developments: [${r.developments.map((d) => `"${d}"`).join(", ")}]`;
+          return `- ${charA} & ${charB}: ${r.nature} | State: ${r.state || "None"} | What they call each other: [${(r.nicknames ?? []).map((n) => `"${n}"`).join(", ")}] | Existing developments: [${r.developments.map((d) => `"${d}"`).join(", ")}]`;
         })
         .join("\n")
     : "None recorded yet.";
@@ -463,6 +525,18 @@ export function buildIndexingPrompt(params: {
           (i) =>
             `- ID: ${i.id} | Name: "${i.name}" | Aliases: [${i.aliases.map((a) => `"${a}"`).join(", ")}] | Owner: ${i.owner || "Unknown"} | Where: ${i.whereabouts || "Unknown"} | Status: ${i.status} | Info: ${i.description || "None"} | Existing developments: [${i.developments.map((d) => `"${d}"`).join(", ")}]`,
         )
+        .join("\n")
+    : "None recorded yet.";
+
+  const knowledgeList = existingKnowledge.length
+    ? existingKnowledge
+        .map((k) => `- ID: ${k.id} | Fact: "${k.name}" | Status: ${k.status} | Known by: [${k.knownBy.join(", ")}] | Doesn't know: [${k.unknownTo.join(", ")}]`)
+        .join("\n")
+    : "None recorded yet.";
+
+  const threadsList = existingThreads.length
+    ? existingThreads
+        .map((t) => `- ID: ${t.id} | Thread: "${t.name}" | Kind: ${t.kind || "?"} | Due: ${t.due || "—"} | Involves: [${t.involves.join(", ")}] | Status: ${t.status} | Info: ${t.description || "None"}`)
         .join("\n")
     : "None recorded yet.";
 
@@ -525,6 +599,12 @@ export function buildIndexingPrompt(params: {
     "### Existing Running Bits:",
     runningBitsList,
     "",
+    "### Existing Knowledge (who knows what):",
+    knowledgeList,
+    "",
+    "### Existing Open Threads:",
+    threadsList,
+    "",
     "### New Story Messages to Index:",
     transcriptText,
     "",
@@ -577,6 +657,17 @@ export function buildIndexingPrompt(params: {
     "- status is \"current\" while it exists and is in play. Use \"gone\" when the transcript establishes it was eaten, used up, lost, destroyed, sold or given away for good, and record what happened as a development. Gone entries stay in the index.",
     "- If matching an existing belonging listed above, put its ID in matchedId. Same delta-only rule: developments are only materially new facts about the object.",
     "",
+    "### Nicknames:",
+    "- For each relationship, nicknames lists what they actually call each other in the transcript, one line each in the form 'Jake calls Amy \"Ames\"', 'Jamie calls Ellie \"El\"'. Pet names, shortened names, titles used as address (\"Sarge\", \"buddy\", \"little brother\"). Only names actually used, never guessed. Return only new ones.",
+    "",
+    "### Who Knows What (keep it light):",
+    "- Record a fact under knowledge ONLY when who knows it matters to the story: a secret, a surprise being planned, a lie, a confession, something some characters saw and others didn't. Not general knowledge everyone in the scene shares.",
+    "- knownBy lists who knows it; unknownTo lists the characters the transcript shows (or clearly implies) don't. Update them as people find out. When it's common knowledge, set status \"out\" and record how it came out as a development.",
+    "",
+    "### Open Threads:",
+    "- A thread is unfinished business the story has set up: a promise (\"one bar after dinner\"), a plan, an upcoming event (\"Ellie's recorder recital next Tuesday\"), a debt, an unanswered question, an unresolved conflict, a deadline. Include ones characters set up in passing, not just big plot.",
+    "- due is when it's due if the story says. involves lists who it concerns. When the transcript resolves it, set status \"resolved\" and record what happened as a development. Never mark it resolved because it hasn't come up lately.",
+    "",
     "### Running Bits (Important):",
     "- A running bit is anything comic that recurs across replies or chapters. Two kinds:",
     "  - verbal: a catchphrase, joke, comic framing or jargon register (e.g. Jake's tactical/cop-ops banter: \"perimeter\", \"asset protection\", \"field expenses\"). Record it when it appears in two or more replies, or when one character's bit starts coming out of other characters' mouths.",
@@ -606,7 +697,31 @@ export function buildIndexingPrompt(params: {
     '      "characterB": "Name or ID of second character",',
     '      "nature": "Established nature of their relationship (e.g. partners, estranged siblings, romantic interest)",',
     '      "state": "Current relationship state (e.g. trusting, strained, playful)",',
-    '      "developments": ["Only materially new relationship developments from these new messages; when extending existing memory, emit only the novel delta and do not restate already-indexed facts"]',
+    '      "developments": ["Only materially new relationship developments from these new messages; when extending existing memory, emit only the novel delta and do not restate already-indexed facts"],',
+    '      "nicknames": ["What they call each other, e.g. Jake calls Amy \\"Ames\\""]',
+    "    }",
+    "  ],",
+    '  "knowledge": [',
+    "    {",
+    '      "matchedId": "Existing fact ID if this matches one listed above, or omit",',
+    '      "name": "The fact, in a few words",',
+    '      "knownBy": ["Who knows"],',
+    '      "unknownTo": ["Who doesn\'t know"],',
+    '      "description": "Context, briefly",',
+    '      "status": "secret or out",',
+    '      "developments": ["How people found out, when it happens"]',
+    "    }",
+    "  ],",
+    '  "threads": [',
+    "    {",
+    '      "matchedId": "Existing thread ID if this matches one listed above, or omit",',
+    '      "name": "The thread, in a few words",',
+    '      "kind": "promise | plan | event | debt | question | conflict | deadline",',
+    '      "due": "When, if the story said",',
+    '      "involves": ["Who it concerns"],',
+    '      "description": "What was set up",',
+    '      "status": "open or resolved",',
+    '      "developments": ["Progress or how it was resolved"]',
     "    }",
     "  ],",
     '  "locations": [',
@@ -866,6 +981,7 @@ export function applyExtractionToIndex(params: {
   // 3. Prepare Relationships (using canonical Character IDs)
   const relationships: StoryIndexRelationship[] = (existingIndex?.relationships ?? []).map((r) => ({
     ...r,
+    ...(r.nicknames ? { nicknames: [...r.nicknames] } : {}),
     developments: [...r.developments],
     provenance: [...r.provenance],
   }));
@@ -902,6 +1018,10 @@ export function applyExtractionToIndex(params: {
 
     if (existingRel) {
       existingRel.nature = extractedRel.nature || existingRel.nature;
+      for (const nickname of extractedRel.nicknames ?? []) {
+        const names = existingRel.nicknames ?? (existingRel.nicknames = []);
+        if (!names.some((n) => normalizeNameKey(n) === normalizeNameKey(nickname))) names.push(nickname);
+      }
       if (extractedRel.state) {
         existingRel.state = extractedRel.state;
       }
@@ -923,6 +1043,7 @@ export function applyExtractionToIndex(params: {
         characterIdB: charB.id,
         nature: extractedRel.nature,
         state: extractedRel.state ?? "",
+        ...(extractedRel.nicknames?.length ? { nicknames: [...extractedRel.nicknames] } : {}),
         developments: extractedRel.developments ?? [],
         provenance: [...messageIds],
         updatedAt: now,
@@ -941,6 +1062,8 @@ export function applyExtractionToIndex(params: {
 
   const items = mergeExtractedItems(existingIndex?.items ?? [], extraction.items ?? [], messageIds, now);
   const runningBits = mergeExtractedRunningBits(existingIndex?.runningBits ?? [], extraction.runningBits ?? [], messageIds, now);
+  const knowledge = mergeExtractedKnowledge(existingIndex?.knowledge ?? [], extraction.knowledge ?? [], messageIds, now);
+  const threads = mergeExtractedThreads(existingIndex?.threads ?? [], extraction.threads ?? [], messageIds, now);
 
   // 5. Calculate total unique indexed messages
   const allIndexedMessageIds = new Set<string>();
@@ -962,6 +1085,8 @@ export function applyExtractionToIndex(params: {
     locations,
     items,
     runningBits,
+    knowledge,
+    threads,
     lastIndexedMessageId: lastMessageId ?? existingIndex?.lastIndexedMessageId,
     lastIndexedAt: now,
     indexedMessageCount: allIndexedMessageIds.size,
@@ -1030,6 +1155,101 @@ export function mergeExtractedLocations(
   }
 
   return locations;
+}
+
+function sameKey(a: string, b: string) {
+  return locationKey(a) === locationKey(b);
+}
+
+function addUniqueNames(list: string[], values: string[] | undefined) {
+  for (const value of values ?? []) {
+    if (value.trim() && !list.some((entry) => normalizeNameKey(entry) === normalizeNameKey(value))) list.push(value.trim());
+  }
+}
+
+function findNamed<T extends { id: string; name: string; aliases: string[] }>(list: T[], name: string, matchedId?: string): T | undefined {
+  return (matchedId ? list.find((entry) => entry.id === matchedId) : undefined) ??
+    list.find((entry) => sameKey(entry.name, name) || entry.aliases.some((alias) => sameKey(alias, name)));
+}
+
+export function mergeExtractedKnowledge(
+  existing: StoryIndexKnowledge[],
+  extracted: IndexingExtractionKnowledge[],
+  messageIds: EntityId[],
+  now: string,
+): StoryIndexKnowledge[] {
+  const facts = existing.map((k) => ({ ...k, aliases: [...k.aliases], knownBy: [...k.knownBy], unknownTo: [...k.unknownTo], developments: [...k.developments], provenance: [...k.provenance] }));
+  for (const fact of extracted) {
+    const match = findNamed(facts, fact.name, fact.matchedId);
+    if (match) {
+      // Who knows is live state: it updates even on pinned entries.
+      addUniqueNames(match.knownBy, fact.knownBy);
+      addUniqueNames(match.unknownTo, fact.unknownTo);
+      match.unknownTo = match.unknownTo.filter((name) => !match.knownBy.some((k) => normalizeNameKey(k) === normalizeNameKey(name)));
+      if (fact.status === "out") match.status = "out";
+      if (!match.pinned && fact.description && fact.description.length > match.description.length) match.description = fact.description;
+      if (!sameKey(fact.name, match.name)) addUniqueNames(match.aliases, [fact.name]);
+      addUniqueNames(match.developments, fact.developments);
+      for (const mid of messageIds) if (!match.provenance.includes(mid)) match.provenance.push(mid);
+      match.updatedAt = now;
+    } else {
+      const knownBy = fact.knownBy ?? [];
+      facts.push({
+        id: createEntityId("know"),
+        name: fact.name,
+        aliases: [],
+        knownBy: [...knownBy],
+        unknownTo: (fact.unknownTo ?? []).filter((name) => !knownBy.some((k) => normalizeNameKey(k) === normalizeNameKey(name))),
+        description: fact.description ?? "",
+        status: fact.status ?? "secret",
+        developments: fact.developments ?? [],
+        provenance: [...messageIds],
+        updatedAt: now,
+      });
+    }
+  }
+  return facts;
+}
+
+export function mergeExtractedThreads(
+  existing: StoryIndexThread[],
+  extracted: IndexingExtractionThread[],
+  messageIds: EntityId[],
+  now: string,
+): StoryIndexThread[] {
+  const threads = existing.map((t) => ({ ...t, aliases: [...t.aliases], involves: [...t.involves], developments: [...t.developments], provenance: [...t.provenance] }));
+  for (const thread of extracted) {
+    const match = findNamed(threads, thread.name, thread.matchedId);
+    if (match) {
+      addUniqueNames(match.involves, thread.involves);
+      // Resolution is live state (it happened in the story), so it applies to pinned threads too.
+      if (thread.status === "resolved") match.status = "resolved";
+      if (!match.pinned) {
+        if (thread.due) match.due = thread.due;
+        if (thread.kind && !match.kind) match.kind = thread.kind;
+        if (thread.description && thread.description.length > match.description.length) match.description = thread.description;
+      }
+      if (!sameKey(thread.name, match.name)) addUniqueNames(match.aliases, [thread.name]);
+      addUniqueNames(match.developments, thread.developments);
+      for (const mid of messageIds) if (!match.provenance.includes(mid)) match.provenance.push(mid);
+      match.updatedAt = now;
+    } else {
+      threads.push({
+        id: createEntityId("thread"),
+        name: thread.name,
+        aliases: [],
+        kind: thread.kind,
+        due: thread.due,
+        involves: thread.involves ?? [],
+        description: thread.description ?? "",
+        status: thread.status ?? "open",
+        developments: thread.developments ?? [],
+        provenance: [...messageIds],
+        updatedAt: now,
+      });
+    }
+  }
+  return threads;
 }
 
 export function mergeExtractedRunningBits(
@@ -1210,6 +1430,8 @@ export async function processIndexingBatch(
     existingLocations: existingIndex?.locations ?? [],
     existingItems: existingIndex?.items ?? [],
     existingRunningBits: existingIndex?.runningBits ?? [],
+    existingKnowledge: existingIndex?.knowledge ?? [],
+    existingThreads: existingIndex?.threads ?? [],
     newMessages: messages,
     setupContext: params.setupContext,
   });

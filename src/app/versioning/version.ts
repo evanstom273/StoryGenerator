@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.8.1";
+export const APP_VERSION = "4.9.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.9.0": {
+    title: "Ames, El and Little Brother",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Relationships remember what people call each other (Jake calls Amy \"Ames\", Jamie calls Ellie \"El\"). The indexer picks them up and you can add or remove them on the relationship",
+      "Who knows: secrets, surprises and things only some people saw, with who knows and who doesn't. Characters stop \"just knowing\" things they never found out, and it updates as people find out",
+      "Open threads: promises, plans, upcoming events, debts and unanswered questions the story sets up, kept until the story resolves them. The AI sees the ones that involve whoever's in the scene and won't resolve them out of nowhere",
+      "Both are editable and pinnable in Story State like places and belongings, carry into sequels, and show up in exports and the AI connection",
+    ],
+    knownIssues: [],
+  },
   "4.8.1": {
     title: "Alex Eats a Sandwich",
     releasedAt: "2026-12-13T00:00:00+00:00",

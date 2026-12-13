@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyExtractionToIndex,
+  mergeExtractedKnowledge,
+  mergeExtractedThreads,
   mergeExtractedRunningBits,
   parseAndValidateIndexingExtraction as parseExtraction,
   mergeExtractedItems,
@@ -9,6 +12,7 @@ import {
   parseAndValidateIndexingExtraction,
 } from "../ai/storyIndexingPipeline";
 import { buildDirectorIndexedMemory, selectRelevantItems, selectRelevantLocations } from "../ai/storyIndexRetrieval";
+import { createInheritedStoryIndex as inherit } from "../storyInheritance";
 import { carryPinnedLocations } from "../storyIndexManager";
 import { createInheritedStoryIndex } from "../storyInheritance";
 import type { PlayerCharacter, StoryIndex, StoryIndexItem, StoryIndexLocation, StoryMessage } from "../../types/models";
@@ -291,6 +295,76 @@ describe("story index locations", () => {
       expect(prompt).toContain("### Running Bits (Important):");
       expect(prompt).toContain("situational: a recurring setup, cutaway, contrast or sight gag");
       expect(prompt).toContain('"runningBits": [');
+    });
+  });
+
+  describe("nicknames, who knows, open threads", () => {
+    it("records what people call each other on the relationship", () => {
+      const base = index({
+        characters: [
+          { id: "jamie", canonicalName: "Jamie Peralta", aliases: [], description: "", status: "", developments: [], provenance: [], updatedAt: now },
+          { id: "ellie", canonicalName: "Ellie Peralta", aliases: [], description: "", status: "", developments: [], provenance: [], updatedAt: now },
+        ],
+      });
+      let next = applyExtractionToIndex({
+        extraction: { relationships: [{ characterA: "Jamie Peralta", characterB: "Ellie Peralta", nature: "Siblings", nicknames: ['Jamie calls Ellie "El"'] }] },
+        existingIndex: base, storyId: "s1", chapterLabel: "Chapter IV", messageIds: ["m1"], playerCharacter: { ...player, id: "jamie", name: "Jamie Peralta" } as PlayerCharacter,
+      });
+      next = applyExtractionToIndex({
+        extraction: { relationships: [{ characterA: "Jamie Peralta", characterB: "Ellie Peralta", nature: "Siblings", nicknames: ['jamie calls ellie "el"', 'Ellie calls Jamie "the best brother"'] }] },
+        existingIndex: next, storyId: "s1", chapterLabel: "Chapter IV", messageIds: ["m2"], playerCharacter: { ...player, id: "jamie", name: "Jamie Peralta" } as PlayerCharacter,
+      });
+      expect(next.relationships[0]!.nicknames).toEqual(['Jamie calls Ellie "El"', 'Ellie calls Jamie "the best brother"']);
+      const block = buildDirectorIndexedMemory({ index: next, recentMessages: [], playerCharacter: { ...player, id: "jamie", name: "Jamie Peralta" } as PlayerCharacter })!;
+      expect(block).toContain('What they call each other: Jamie calls Ellie "El"');
+      expect(inherit({ parentIndex: next, parentStoryId: "s1", parentStoryTitle: "T", childStoryId: "s2" }).relationships[0]!.nicknames).toHaveLength(2);
+    });
+
+    it("tracks who knows a secret as people find out", () => {
+      let facts = mergeExtractedKnowledge([], [{ name: "Ellie faked being sick", knownBy: ["Jake", "Amy"], unknownTo: ["Mac"] }], ["m1"], now);
+      expect(facts[0]).toMatchObject({ status: "secret", knownBy: ["Jake", "Amy"], unknownTo: ["Mac"] });
+      facts = mergeExtractedKnowledge(facts, [{ name: "ellie faked being sick", knownBy: ["Mac"], developments: ["Ellie told Mac at dinner"] }], ["m2"], now);
+      expect(facts[0]).toMatchObject({ knownBy: ["Jake", "Amy", "Mac"], unknownTo: [], developments: ["Ellie told Mac at dinner"] });
+      facts = mergeExtractedKnowledge(facts, [{ name: "Ellie faked being sick", status: "out" }], ["m3"], now);
+      expect(facts[0]!.status).toBe("out");
+    });
+
+    it("keeps threads open until the story resolves them, even when pinned", () => {
+      let threads = mergeExtractedThreads([], [{ name: "Ellie's recorder recital", kind: "event", due: "next Tuesday", involves: ["Ellie", "Jake", "Amy"] }], ["m1"], now);
+      expect(threads[0]).toMatchObject({ status: "open", due: "next Tuesday", kind: "event" });
+      threads = [{ ...threads[0]!, pinned: true, description: "Lyra's wording" }];
+      threads = mergeExtractedThreads(threads, [{ name: "Ellie's recorder recital", status: "resolved", description: "longer indexer text that should not replace Lyra's", developments: ["Ellie played; Jake filmed it"] }], ["m2"], now);
+      expect(threads[0]).toMatchObject({ status: "resolved", description: "Lyra's wording", developments: ["Ellie played; Jake filmed it"] });
+    });
+
+    it("sends secrets and open threads relevant to the scene, skipping resolved and common knowledge", () => {
+      const block = buildDirectorIndexedMemory({
+        index: index({
+          knowledge: [
+            { id: "k1", name: "Ellie faked being sick", aliases: [], knownBy: ["Jake", "Amy"], unknownTo: ["Mac"], description: "", status: "secret", developments: [], provenance: [], updatedAt: now },
+            { id: "k2", name: "Old news", aliases: [], knownBy: ["Mac"], unknownTo: [], description: "", status: "out", developments: [], provenance: [], updatedAt: now },
+          ],
+          threads: [
+            { id: "t1", name: "Ellie's recorder recital", aliases: [], kind: "event", due: "next Tuesday", involves: ["Mac"], description: "", status: "open", developments: [], provenance: [], updatedAt: now },
+            { id: "t2", name: "Done thing", aliases: [], involves: ["Mac"], description: "", status: "resolved", developments: [], provenance: [], updatedAt: now },
+          ],
+        }),
+        recentMessages: [msg("m1", "Mac grabs a soda.")],
+        playerCharacter: { ...player, name: "Mac Peralta" } as PlayerCharacter,
+      })!;
+      expect(block).toContain("Ellie faked being sick: known by Jake, Amy; NOT known by Mac");
+      expect(block).toContain("Ellie's recorder recital [event, due next Tuesday] (Mac)");
+      expect(block).not.toContain("Old news");
+      expect(block).not.toContain("Done thing");
+    });
+
+    it("asks the indexer for nicknames, who knows and open threads", () => {
+      const prompt = buildIndexingPrompt({ storyTitle: "T", playerCharacter: player, chapterLabel: "I", existingCharacters: [], existingRelationships: [], newMessages: [msg("m1", "Hi")] });
+      expect(prompt).toContain("### Nicknames:");
+      expect(prompt).toContain("### Who Knows What (keep it light):");
+      expect(prompt).toContain("### Open Threads:");
+      expect(prompt).toContain('"threads": [');
+      expect(prompt).toContain('"knowledge": [');
     });
   });
 });

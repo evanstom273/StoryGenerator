@@ -297,6 +297,8 @@ import type {
   UniversePackSnapshotV1,
 } from "../../types/models";
 
+export type StoryIndexEntriesPatch = Partial<Pick<StoryIndex, "locations" | "items" | "runningBits" | "knowledge" | "threads" | "relationships">>;
+
 interface StoryEngineContextValue {
   loading: boolean;
   refreshLibrary: () => Promise<void>;
@@ -483,6 +485,8 @@ interface StoryEngineContextValue {
   saveStoryIndexItems: (storyId: string, items: StoryIndexItem[]) => Promise<StoryIndex>;
   /** Replaces a story's Running bits list (hand edits). */
   saveStoryIndexRunningBits: (storyId: string, runningBits: StoryIndexRunningBit[]) => Promise<StoryIndex>;
+  /** Replaces part of a story's index from hand edits (who-knows, threads, relationship nicknames). */
+  saveStoryIndexEntries: (storyId: string, patch: StoryIndexEntriesPatch) => Promise<StoryIndex>;
   /** Experimental money: change a story's money state (null switches it off and clears it). */
   updateStoryMoney: (storyId: string, update: (current: StoryMoneyState | undefined) => StoryMoneyState | null) => Promise<Story | null>;
   /** Pays a regular payment now and writes a "Money:" note into the transcript. */
@@ -2739,7 +2743,7 @@ export function StoryEngineProvider({
   );
 
   const saveStoryIndexEntries = useCallback(
-    async (storyId: string, patch: Pick<StoryIndex, "locations" | "items" | "runningBits">) => {
+    async (storyId: string, patch: StoryIndexEntriesPatch) => {
       const now = new Date().toISOString();
       const existing = await repository.getStoryIndex(storyId);
       const next: StoryIndex = existing
@@ -5806,6 +5810,7 @@ export function StoryEngineProvider({
       saveStoryIndexLocations,
       saveStoryIndexItems,
       saveStoryIndexRunningBits,
+      saveStoryIndexEntries,
       updateStoryMoney,
       payStoryRecurring,
       syncStoryMoney,
@@ -7401,6 +7406,7 @@ export function StoryEngineProvider({
     saveStoryIndexLocations,
     saveStoryIndexItems,
     saveStoryIndexRunningBits,
+    saveStoryIndexEntries,
     updateStoryMoney,
     payStoryRecurring,
     syncStoryMoney,
