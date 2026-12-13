@@ -15,6 +15,8 @@ type ListenPanelProps = {
   speakers: string[];
   hasElevenKey: boolean;
   elevenModels: Array<{ id: string; name: string }>;
+  /** The model that will actually be used (the saved choice, or the cheapest available). */
+  elevenModel?: string;
   elevenCredits: { remaining: number; limit: number } | null;
   chapterLabel: string | null;
   chapterStatus: ChapterAudioStatus;
@@ -106,7 +108,7 @@ export function BookListenPanel(props: ListenPanelProps) {
         {settings.engine === "elevenlabs" && props.elevenModels.length ? (
           <div className="se-book-listen-row">
             <span className="se-book-listen-label">Model</span>
-            <select value={settings.elevenModel ?? ""} onChange={(event) => onChange({ ...settings, elevenModel: event.target.value })}>
+            <select aria-label="ElevenLabs model" value={props.elevenModel ?? ""} onChange={(event) => onChange({ ...settings, elevenModel: event.target.value })}>
               {props.elevenModels.map((model) => (
                 <option key={model.id} value={model.id}>
                   {model.name}

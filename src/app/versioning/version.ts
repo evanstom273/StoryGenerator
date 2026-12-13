@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.13.0";
+export const APP_VERSION = "4.13.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.13.1": {
+    title: "ElevenLabs Model Shown Correctly",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: ["The Listen menu's ElevenLabs Model box now always shows the model that will be used, instead of the first in the list when you hadn't picked one"],
+    knownIssues: [],
+  },
   "4.13.0": {
     title: "Audiobooks",
     releasedAt: "2026-12-13T00:00:00+00:00",
