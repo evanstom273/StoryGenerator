@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.11.5";
+export const APP_VERSION = "4.11.6";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.11.6": {
+    title: "Your Character Looks Like You (Default Skin)",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: ["The StoryEngine skin now gives your character's AI-written lines the same highlighted row as your own turns, like the other skins"],
+    knownIssues: [],
+  },
   "4.11.5": {
     title: "Your Character Looks Like You",
     releasedAt: "2026-12-13T00:00:00+00:00",

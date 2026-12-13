@@ -12,7 +12,7 @@ import { isStoryHistoryDividerMessage } from "../../lib/guidedChapterGeneration/
 import { ChapterPlanButton } from "./GuidedChapterSetupModal";
 import type { ResolvedSceneParticipant } from "../../lib/sceneParticipation";
 import { useEffectiveSkinKey } from "../../app/theming/ThemeContext";
-import { StorySkinTranscript } from "./StorySkinTranscript";
+import { StorySkinTranscript, isPlayerSpeaker } from "./StorySkinTranscript";
 
 type StoryTranscriptViewProps = {
   messages: StoryMessage[];
@@ -200,6 +200,7 @@ export function StoryTranscriptView({
       />
     );
   }
+  const playerNames = [effectiveSceneName, playerCharacterName, ...(playerAliases ?? [])].filter((name) => name?.trim());
   const chapterEndByMessageId = new Map<string, string>();
   const sortedChapters = [...(chapters ?? [])].sort((left, right) => left.endsAtIndex - right.endsAtIndex);
   for (const chapter of sortedChapters) {
@@ -348,12 +349,16 @@ export function StoryTranscriptView({
               {isAssistantTranscript ? blocks.map((block, blockIndex) => {
                 const isNarration = !block.speakerLabel || block.speakerLabel === "Narrator";
                 const lines = block.text.split("\n");
+                const speakerLabel = normalizeSceneSpeakerLabel(block.speakerLabel) || "Unknown";
+                // Your character's lines look like yours even when the AI wrote them.
                 const speakerKind: SpeakerKind = isNarration
                   ? "narrator"
-                  : "npc";
+                  : isPlayerSpeaker(speakerLabel, playerNames)
+                    ? "player"
+                    : "npc";
                 const tag = isNarration
                   ? getSpeakerTag("Narrator", "narrator")
-                  : getSpeakerTag(normalizeSceneSpeakerLabel(block.speakerLabel) || "Unknown", speakerKind);
+                  : getSpeakerTag(speakerLabel, speakerKind);
                 if (isNarration) {
                   const displayLines = block.text.split("\n");
                   return (
