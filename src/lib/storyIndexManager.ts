@@ -104,11 +104,13 @@ export function carryPinnedLocations(
 ): StoryIndex {
   const locations = carryPinned(staged.locations, latest?.locations, mode);
   const items = carryPinned(staged.items, latest?.items, mode);
-  if (locations === staged.locations && items === staged.items) return staged;
+  const runningBits = carryPinned(staged.runningBits, latest?.runningBits, mode);
+  if (locations === staged.locations && items === staged.items && runningBits === staged.runningBits) return staged;
   return {
     ...staged,
     ...(locations ? { locations } : {}),
     ...(items ? { items } : {}),
+    ...(runningBits ? { runningBits } : {}),
   };
 }
 

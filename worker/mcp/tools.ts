@@ -24,6 +24,7 @@ const CHARACTER_TEXT_FIELDS = [
 	"characterConcept",
 	"appearance",
 	"personality",
+	"speechStyle",
 	"background",
 	"goals",
 	"notes",
@@ -230,6 +231,7 @@ export function createStoryEngineTools(options: {
 			line("Character concept", character.characterConcept),
 			line("Appearance", character.appearance),
 			line("Personality", character.personality),
+			line("How they talk", character.speechStyle),
 			line("Background", character.background),
 			line("Goals", character.goals),
 			line("Notes", character.notes),
@@ -450,6 +452,16 @@ export function createStoryEngineTools(options: {
 											line("Details", place.description),
 											...(place.developments ?? []).map((item) => `- ${item}`),
 										]),
+									),
+								]
+							: []),
+						...((index.runningBits ?? []).length
+							? [
+									"",
+									"## Running bits (recurring jokes and whose they are)",
+									...(index.runningBits ?? []).map(
+										(bit) =>
+											`- ${bit.name}${bit.owner ? ` (${bit.owner}'s)` : ""}${bit.status === "retired" ? " (retired)" : ""}${bit.spreadTo?.length ? `; picked up by ${bit.spreadTo.join(", ")}` : ""}${bit.description ? `: ${bit.description}` : ""}`,
 									),
 								]
 							: []),
@@ -701,6 +713,7 @@ export function createStoryEngineTools(options: {
 					characterConcept: { type: "string", description: "Short summary of who they are." },
 					appearance: { type: "string" },
 					personality: { type: "string" },
+					speechStyle: { type: "string", description: "How they talk: rhythm, vocabulary, humour, verbal habits." },
 					background: { type: "string" },
 					goals: { type: "string" },
 					notes: { type: "string" },
@@ -756,6 +769,7 @@ export function createStoryEngineTools(options: {
 					characterConcept: { type: "string" },
 					appearance: { type: "string" },
 					personality: { type: "string" },
+					speechStyle: { type: "string", description: "How they talk: rhythm, vocabulary, humour, verbal habits." },
 					background: { type: "string" },
 					goals: { type: "string" },
 					notes: { type: "string" },

@@ -378,6 +378,7 @@ export function StoryCreatePage() {
     const candidateFields: Array<keyof PlayerCharacterDraft> = [
       "appearance",
       "personality",
+      "speechStyle",
       "background",
       "notes",
     ];

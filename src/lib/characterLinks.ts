@@ -78,6 +78,7 @@ export function formatLinkedCharacterSheetsForPrompt(
 			identity.length ? `Identity: ${identity.join(", ")}` : "",
 			clip(character.characterConcept, max) ? `Concept: ${clip(character.characterConcept, max)}` : "",
 			clip(character.personality, max) ? `Personality: ${clip(character.personality, max)}` : "",
+			clip(character.speechStyle, max) ? `How they talk: ${clip(character.speechStyle, max)}` : "",
 			clip(character.background, max) ? `Background: ${clip(character.background, max)}` : "",
 			clip(character.appearance, max) ? `Appearance: ${clip(character.appearance, max)}` : "",
 		]

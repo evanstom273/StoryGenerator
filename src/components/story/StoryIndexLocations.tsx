@@ -3,7 +3,7 @@ import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { cn } from "../../utils/cn";
 import { createEntityId } from "../../lib/ids";
-import type { StoryIndexItem, StoryIndexLocation } from "../../types/models";
+import type { StoryIndexItem, StoryIndexLocation, StoryIndexRunningBit } from "../../types/models";
 
 /**
  * Shared list for the hand-editable Story Index sections (Locations, Belongings).
@@ -38,6 +38,7 @@ interface FieldSpec<T> {
 
 interface SectionConfig<T extends PinnableEntry> {
   title: string;
+  idPrefix: string;
   icon: ReactNode;
   emptyText: string;
   addLabel: string;
@@ -127,7 +128,7 @@ function PinnableSection<T extends PinnableEntry>(
     const name = draft.name.trim();
     const entry: Record<string, unknown> = {
       ...(existing ?? {}),
-      id: existing?.id ?? createEntityId(config.title === "Locations" ? "loc" : "item"),
+      id: existing?.id ?? createEntityId(config.idPrefix),
       name,
       aliases: splitList(draft.aliases, /,/).filter((alias) => alias.toLowerCase() !== name.toLowerCase()),
       description: draft.description.trim(),
@@ -416,6 +417,7 @@ const PinnableSectionRef = forwardRef(PinnableSection) as <T extends PinnableEnt
 
 const LOCATION_CONFIG: SectionConfig<StoryIndexLocation> = {
   title: "Locations",
+  idPrefix: "loc",
   icon: (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent-soft">
       <path d="M3 10.5 12 3l9 7.5" />
@@ -442,6 +444,7 @@ const LOCATION_CONFIG: SectionConfig<StoryIndexLocation> = {
 
 const ITEM_CONFIG: SectionConfig<StoryIndexItem> = {
   title: "Belongings",
+  idPrefix: "item",
   icon: (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent-soft">
       <path d="M6 7h12l-1 13H7z" />
@@ -469,6 +472,35 @@ export const StoryIndexLocations = forwardRef<HTMLDivElement, SectionProps<Story
     return <PinnableSectionRef<StoryIndexLocation> {...props} config={LOCATION_CONFIG} ref={ref} />;
   },
 );
+
+const RUNNING_BIT_CONFIG: SectionConfig<StoryIndexRunningBit> = {
+  title: "Running bits",
+  idPrefix: "bit",
+  icon: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent-soft">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      <path d="M8 10h.01M12 10h.01M16 10h.01" />
+    </svg>
+  ),
+  emptyText: "No running bits yet. When a joke or catchphrase keeps coming back, it shows up here with whose it is, so it doesn't spread to the whole cast.",
+  addLabel: "+ Add a running bit",
+  saveLabel: "Save bit",
+  namePlaceholder: "Tactical/cop-ops banter",
+  aliasPlaceholder: "cop jokes, mission talk",
+  descriptionPlaceholder: "\"perimeter\", \"asset protection\", \"field expenses\"",
+  statuses: ["active", "retired"],
+  inactiveStatus: "retired",
+  inactiveBadge: "retired",
+  pinnedNote: "Active bits are kept to their owner and used lightly. Retire a bit to stop tracking it, or delete it if it's fine for anyone to use.",
+  fields: [
+    { key: "owner", label: "Whose bit", kind: "text", summary: true, placeholder: "Jake" },
+    { key: "spreadTo", label: "Also picked up by (one per line)", kind: "list", multiline: true, summary: true, placeholder: "Mac" },
+  ],
+};
+
+export const StoryIndexRunningBits = forwardRef<HTMLDivElement, SectionProps<StoryIndexRunningBit>>(function StoryIndexRunningBits(props, ref) {
+  return <PinnableSectionRef<StoryIndexRunningBit> {...props} config={RUNNING_BIT_CONFIG} ref={ref} />;
+});
 
 export const StoryIndexBelongings = forwardRef<HTMLDivElement, SectionProps<StoryIndexItem>>(function StoryIndexBelongings(props, ref) {
   return <PinnableSectionRef<StoryIndexItem> {...props} config={ITEM_CONFIG} ref={ref} />;

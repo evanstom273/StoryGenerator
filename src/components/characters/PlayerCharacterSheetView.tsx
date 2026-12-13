@@ -71,6 +71,7 @@ export function PlayerCharacterSheetView({
           { label: "Character concept", value: character.characterConcept },
           { label: "Appearance", value: character.appearance },
           { label: "Personality", value: character.personality },
+          { label: "How they talk", value: character.speechStyle ?? "" },
           { label: "Background", value: character.background },
           { label: "Goals", value: character.goals },
           { label: "Notes", value: character.notes },

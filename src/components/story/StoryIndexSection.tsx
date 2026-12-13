@@ -7,7 +7,7 @@ import { OVERLAY_BACKDROP_CLASS } from "../../app/ui/motion";
 import { cn } from "../../utils/cn";
 import { formatDateTime } from "../../lib/dates";
 import { calculatePendingMessages } from "../../lib/storyIndexManager";
-import { StoryIndexBelongings, StoryIndexLocations } from "./StoryIndexLocations";
+import { StoryIndexBelongings, StoryIndexLocations, StoryIndexRunningBits } from "./StoryIndexLocations";
 import type {
   IndexingCadence,
   StoryIndex,
@@ -35,6 +35,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
     getPlayerCharacterById,
     saveStoryIndexLocations,
     saveStoryIndexItems,
+    saveStoryIndexRunningBits,
   } = useStoryEngine();
 
   const story = useMemo(
@@ -55,12 +56,13 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   const [localIndex, setLocalIndex] = useState<StoryIndex | null>(null);
   const index = providerIndex ?? localIndex;
 
-  type SectionKey = "characters" | "relationships" | "locations" | "items" | "chapters";
+  type SectionKey = "characters" | "relationships" | "locations" | "items" | "bits" | "chapters";
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     characters: false,
     relationships: false,
     locations: false,
     items: false,
+    bits: false,
     chapters: false,
   });
 
@@ -68,6 +70,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   const relationshipsSectionRef = useRef<HTMLDivElement>(null);
   const locationsSectionRef = useRef<HTMLDivElement>(null);
   const itemsSectionRef = useRef<HTMLDivElement>(null);
+  const bitsSectionRef = useRef<HTMLDivElement>(null);
   const chaptersSectionRef = useRef<HTMLDivElement>(null);
 
   const sectionRefs = {
@@ -75,6 +78,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
     relationships: relationshipsSectionRef,
     locations: locationsSectionRef,
     items: itemsSectionRef,
+    bits: bitsSectionRef,
     chapters: chaptersSectionRef,
   };
 
@@ -126,6 +130,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
       relationships: next,
       locations: next,
       items: next,
+      bits: next,
       chapters: next,
     });
   };
@@ -280,6 +285,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   const chapterSummaries = index?.chapterSummaries ?? [];
   const locations = index?.locations ?? [];
   const items = index?.items ?? [];
+  const runningBits = index?.runningBits ?? [];
 
   return (
     <div className="space-y-4">
@@ -662,6 +668,19 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
           onRecordOpen={(record) => onSectionOpen?.(record)}
           onSave={async (next) => {
             const saved = await saveStoryIndexItems(storyId, next);
+            setLocalIndex(saved);
+          }}
+        />
+
+        {/* Running Bits Section */}
+        <StoryIndexRunningBits
+          ref={bitsSectionRef}
+          entries={runningBits}
+          open={openSections.bits}
+          onToggle={() => toggleSection("bits")}
+          onRecordOpen={(record) => onSectionOpen?.(record)}
+          onSave={async (next) => {
+            const saved = await saveStoryIndexRunningBits(storyId, next);
             setLocalIndex(saved);
           }}
         />

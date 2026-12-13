@@ -33,6 +33,7 @@ export type PlayerCharacterField =
   | "pronouns"
   | "appearance"
   | "personality"
+  | "speechStyle"
   | "background"
   | "notes";
 
@@ -103,7 +104,8 @@ export function buildCharacterGeneratorSystemPrompt({
     "Return STRICT JSON only. No markdown. No code fences. No commentary.",
     `Generate: ${requested}.`,
     "JSON schema (exact keys):",
-    '{ "name": string, "age": string, "gender": string, "species": string, "pronouns": string, "appearance": string, "personality": string, "background": string, "notes": string }',
+    '{ "name": string, "age": string, "gender": string, "species": string, "pronouns": string, "appearance": string, "personality": string, "speechStyle": string, "background": string, "notes": string }',
+    "speechStyle is how they talk, in one or two sentences: rhythm, vocabulary, humour, verbal habits, what they never say. Make it specific to this person and distinct from the people around them (canon characters included), not a restatement of personality.",
     "All values must be plain text strings (no nested objects, no arrays).",
     "If pronouns are provided or implied by the existing request, keep them consistent and do not invent conflicting pronouns.",
     "Asterisks are reserved for actions in story text; do not use asterisks for emphasis in any field values.",

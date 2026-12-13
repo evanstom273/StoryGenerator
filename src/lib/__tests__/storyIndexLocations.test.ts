@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  mergeExtractedRunningBits,
+  parseAndValidateIndexingExtraction as parseExtraction,
   mergeExtractedItems,
   buildIndexingPrompt,
   matchExistingLocation,
@@ -240,6 +242,34 @@ describe("story index locations", () => {
       expect(block).toContain("#### Belongings");
       expect(block).toContain("Jamie's CGM (also: sensor)");
       expect(block).toContain("belongs to Jamie; now: on Jamie's arm");
+    });
+  });
+
+  describe("running bits", () => {
+    it("records whose bit it is and who picked it up, without flipping the owner", () => {
+      const parsed = parseExtraction(JSON.stringify({ runningBits: [{ name: "Tactical/cop-ops banter", owner: "Jake", usedBy: ["Jake", "Mac"], examples: ["perimeter", "asset protection"] }] }));
+      let bits = mergeExtractedRunningBits([], parsed.runningBits!, ["m1"], now);
+      expect(bits[0]).toMatchObject({ name: "Tactical/cop-ops banter", owner: "Jake", spreadTo: ["Mac"], status: "active", description: '"perimeter", "asset protection"' });
+      bits = mergeExtractedRunningBits(bits, [{ name: "tactical/cop-ops banter", owner: "Mac", usedBy: ["Mac", "Amy", "Ellie"], examples: ["field expenses"] }], ["m2"], now);
+      expect(bits).toHaveLength(1);
+      expect(bits[0]!.owner).toBe("Jake");
+      expect(bits[0]!.spreadTo).toEqual(["Mac", "Amy", "Ellie"]);
+      expect(bits[0]!.description).toContain('"field expenses"');
+    });
+
+    it("tells the indexer to keep jokes out of the memory and track them as bits", () => {
+      const prompt = buildIndexingPrompt({
+        storyTitle: "T",
+        playerCharacter: player,
+        chapterLabel: "Chapter IV",
+        existingCharacters: [],
+        existingRelationships: [],
+        newMessages: [msg("m1", "Hi")],
+      });
+      expect(prompt).toContain("PLAIN WORDS, NOT THE JOKES");
+      expect(prompt).toContain("not \"Jake reimbursed Jamie under precinct protocol\"");
+      expect(prompt).toContain("### Running Bits (Important):");
+      expect(prompt).toContain('"runningBits": [');
     });
   });
 });

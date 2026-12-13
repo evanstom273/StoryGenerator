@@ -134,6 +134,8 @@ export interface PlayerCharacter {
   characterConcept?: string;
   appearance: string;
   personality: string;
+  /** How they talk: rhythm, vocabulary, humour, verbal habits. Keeps voices distinct in scenes. */
+  speechStyle?: string;
   background: string;
   goals: string;
   notes: string;
@@ -595,6 +597,29 @@ export interface StoryIndexItem {
   updatedAt: Timestamp;
 }
 
+/**
+ * A recurring joke, catchphrase or comic register (e.g. Jake's tactical/cop-ops banter),
+ * with whose bit it is. Used to stop one character's joke spreading to the whole cast.
+ */
+export interface StoryIndexRunningBit {
+  id: EntityId;
+  /** Short label: "Tactical/cop-ops banter". */
+  name: string;
+  aliases: string[];
+  /** Whose bit it is (who started it / whose character it fits). */
+  owner?: string;
+  /** Other characters who have started using it. */
+  spreadTo: string[];
+  /** A few example phrases. */
+  description: string;
+  /** "retired" bits are kept for reference but no longer sent to the story model. */
+  status: "active" | "retired";
+  developments: string[];
+  provenance: EntityId[];
+  pinned?: boolean;
+  updatedAt: Timestamp;
+}
+
 export interface StoryIndex {
   id?: EntityId;
   storyId: EntityId;
@@ -605,6 +630,8 @@ export interface StoryIndex {
   locations?: StoryIndexLocation[];
   /** Belongings and significant objects. Optional for older indexes. */
   items?: StoryIndexItem[];
+  /** Recurring jokes/catchphrases and whose they are. Optional for older indexes. */
+  runningBits?: StoryIndexRunningBit[];
   lastIndexedMessageId?: EntityId;
   lastIndexedAt?: Timestamp;
   indexedMessageCount: number;
@@ -670,6 +697,7 @@ export interface PlayerCharacterDraft {
   characterConcept?: string;
   appearance: string;
   personality: string;
+  speechStyle?: string;
   background: string;
   goals?: string;
   notes: string;

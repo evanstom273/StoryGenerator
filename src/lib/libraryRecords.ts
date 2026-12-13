@@ -123,6 +123,7 @@ export function createCharacterRecord(
     characterConcept: draft.characterConcept?.trim() || undefined,
     appearance: draft.appearance.trim(),
     personality: draft.personality.trim(),
+    ...(draft.speechStyle?.trim() ? { speechStyle: draft.speechStyle.trim() } : {}),
     background: draft.background.trim(),
     goals: "",
     notes: draft.notes.trim(),
@@ -160,6 +161,8 @@ export function updateCharacterRecord(
     characterConcept: draft.characterConcept?.trim() || undefined,
     appearance: draft.appearance.trim(),
     personality: draft.personality.trim(),
+    // Partial updates (e.g. MetaChat) omit the field and keep the existing one.
+    speechStyle: draft.speechStyle === undefined ? currentCharacter.speechStyle : draft.speechStyle.trim() || undefined,
     background: draft.background.trim(),
     goals: currentCharacter.goals,
     notes: draft.notes.trim(),

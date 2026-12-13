@@ -51,6 +51,13 @@ export function createInheritedStoryIndex(params: {
       developments: [...item.developments],
       provenance: [...item.provenance],
     })),
+    runningBits: (parentIndex.runningBits ?? []).map((bit) => ({
+      ...bit,
+      aliases: [...bit.aliases],
+      spreadTo: [...bit.spreadTo],
+      developments: [...bit.developments],
+      provenance: [...bit.provenance],
+    })),
     indexedMessageCount: 0,
     inheritedFromStoryId: parentStoryId,
     inheritedAt,

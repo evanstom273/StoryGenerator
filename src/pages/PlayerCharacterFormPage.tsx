@@ -29,6 +29,7 @@ const initialFormState: PlayerCharacterDraft = {
   characterConcept: "",
   appearance: "",
   personality: "",
+  speechStyle: "",
   background: "",
   notes: "",
   universeId: "",
@@ -95,6 +96,7 @@ export function PlayerCharacterFormPage() {
       characterConcept: existingCharacter.characterConcept ?? "",
       appearance: existingCharacter.appearance,
       personality: existingCharacter.personality,
+      speechStyle: existingCharacter.speechStyle ?? "",
       background: existingCharacter.background,
       notes: existingCharacter.notes,
       universeId: existingCharacter.universeId,
@@ -134,6 +136,7 @@ export function PlayerCharacterFormPage() {
       formState.characterConcept,
       formState.appearance,
       formState.personality,
+      formState.speechStyle,
       formState.background,
       formState.notes,
       formState.variantTag,
@@ -272,6 +275,7 @@ export function PlayerCharacterFormPage() {
     const candidateFields: Array<keyof PlayerCharacterDraft> = [
       "appearance",
       "personality",
+      "speechStyle",
       "background",
       "notes",
     ];
@@ -629,6 +633,23 @@ export function PlayerCharacterFormPage() {
                 setFormState((currentState) => ({
                   ...currentState,
                   personality: event.target.value,
+                }))
+              }
+            />
+          </Field>
+
+          <Field
+            label="How they talk"
+            hint={resolveFieldHint(formState.speechStyle ?? "")}
+            help="Their voice: rhythm, vocabulary, humour, verbal habits. Keeps them sounding like themselves instead of picking up whoever's funniest in the scene. E.g. dramatic, borrows grown-up words and gets them slightly wrong."
+            action={renderFieldRandomizeAction(["speechStyle"])}
+          >
+            <TextAreaInput
+              value={formState.speechStyle ?? ""}
+              onChange={(event) =>
+                setFormState((currentState) => ({
+                  ...currentState,
+                  speechStyle: event.target.value,
                 }))
               }
             />
