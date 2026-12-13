@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.0";
+export const APP_VERSION = "4.16.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.1": {
+    title: "Starting Cast",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Characters with a sheet in the story (imported characters and sheets linked from them) start in the index straight away, like your player character, marked \"Not yet appeared\" until they turn up in a scene",
+      "Canon characters your sheets name with a role (Jamie's parents Jake and Amy) start in the index too, with the relationships the sheets give them (\"father and son\"), before any scene has them together. Other canon characters are still added when the story brings them in",
+    ],
+    knownIssues: ["Rebuild the index in Story State to apply this to a story you've already indexed"],
+  },
   "4.16.0": {
     title: "Bets, Scoreboards, Health and the Phone",
     releasedAt: "2026-12-13T00:00:00+00:00",

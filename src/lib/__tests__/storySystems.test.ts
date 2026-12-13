@@ -199,3 +199,37 @@ describe("prompt and memory", () => {
     expect(saved.scoreboards![0]!.scores[0]!.points).toBe(2);
   });
 });
+
+describe("starting cast", () => {
+  it("seeds imported and linked sheets as not yet appeared, without duplicating", async () => {
+    const { seedSetupCharacters, NOT_YET_APPEARED, processIndexingBatch } = await import("../ai/storyIndexingPipeline");
+    const sheet = (id: string, name: string, extra: Partial<PlayerCharacter> = {}) => ({ id, name, aliases: [], ...extra }) as unknown as PlayerCharacter;
+    const empty = { storyId: "s", chapterSummaries: [], characters: [], relationships: [], indexedMessageCount: 0, updatedAt: now } as StoryIndex;
+    const seeded = seedSetupCharacters(empty, [sheet("pc-mac", "Mac Peralta", { aliases: ["Mac"], background: "Jamie's older brother." })]);
+    expect(seeded.characters[0]).toMatchObject({ id: "pc-mac", canonicalName: "Mac Peralta", status: NOT_YET_APPEARED, description: "Jamie's older brother." });
+    expect(seedSetupCharacters(seeded, [sheet("other-id", "Mac")]).characters).toHaveLength(1);
+
+    let sentPrompt = "";
+    const provider = {
+      generateResponse: async (req: { messages: Array<{ content: string }> }) => {
+        sentPrompt = req.messages[1]!.content;
+        return { content: JSON.stringify({ chapterSummary: "Lunch.", characters: [{ matchedId: "pc-mac", name: "Mac Peralta", status: "At lunch with Jamie" }] }) };
+      },
+    };
+    const index = await processIndexingBatch({
+      story: { id: "s", title: "T" } as never,
+      playerCharacter: sheet("pc-jamie", "Jamie Peralta"),
+      chapterLabel: "Chapter I",
+      messages: [{ id: "m1", storyId: "s", role: "assistant", content: "Mac sat down.", timestamp: now } as never],
+      existingIndex: null,
+      provider: provider as never,
+      model: "x",
+      setupSheets: [sheet("pc-mac", "Mac Peralta")],
+      setupContext: "Player character sheet:\nName: Jamie Peralta\nBackground: Son of Jake Peralta and Amy Santiago.",
+    });
+    expect(sentPrompt).toContain("ID: pc-mac");
+    expect(sentPrompt).toContain("STARTING CAST");
+    expect(index.characters.find((c) => c.id === "pc-mac")!.status).toBe("At lunch with Jamie");
+    expect(index.characters.filter((c) => c.canonicalName === "Mac Peralta")).toHaveLength(1);
+  });
+});
