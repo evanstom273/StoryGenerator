@@ -4,7 +4,15 @@ import { Badge } from "../ui/Badge";
 import { cn } from "../../utils/cn";
 import { createEntityId } from "../../lib/ids";
 import { PlaceRooms } from "./PlaceRooms";
-import type { StoryIndexItem, StoryIndexKnowledge, StoryIndexLocation, StoryIndexRunningBit, StoryIndexThread } from "../../types/models";
+import type {
+  StoryIndexBet,
+  StoryIndexHealth,
+  StoryIndexItem,
+  StoryIndexKnowledge,
+  StoryIndexLocation,
+  StoryIndexRunningBit,
+  StoryIndexThread,
+} from "../../types/models";
 
 /**
  * Shared list for the hand-editable Story Index sections (Locations, Belongings).
@@ -61,6 +69,8 @@ interface SectionConfig<T extends PinnableEntry> {
   tag?: (entry: T) => string | undefined;
   /** Extra content in an open entry (a place's rooms). */
   renderExtra?: (entry: T, save: (next: T) => Promise<boolean>, saving: boolean) => ReactNode;
+  /** Last touch on a hand-saved entry (e.g. a bet's money amount from its stakes). */
+  finalize?: (entry: Record<string, unknown>) => void;
 }
 
 interface SectionProps<T extends PinnableEntry> {
@@ -151,6 +161,7 @@ function PinnableSection<T extends PinnableEntry>(
       if (field.kind === "list") entry[field.key] = splitList(raw, /\n/);
       else entry[field.key] = raw.trim() || undefined;
     }
+    config.finalize?.(entry);
     const next = existing
       ? entries.map((candidate) => (candidate.id === existing.id ? (entry as unknown as T) : candidate))
       : [...entries, entry as unknown as T];
@@ -571,6 +582,148 @@ const THREAD_CONFIG: SectionConfig<StoryIndexThread> = {
 
 export const StoryIndexThreadsSection = forwardRef<HTMLDivElement, SectionProps<StoryIndexThread>>(function StoryIndexThreadsSection(props, ref) {
   return <PinnableSectionRef<StoryIndexThread> {...props} config={THREAD_CONFIG} ref={ref} />;
+});
+
+/** "$5", "£20", "5 dollars" → 5. Anything else (washing up, a forfeit) isn't money. */
+export function moneyFromStakes(stakes: string): number | undefined {
+  const match = stakes.trim().match(/^(?:[£$€¥]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars?|bucks?|quid|pounds?|euros?|p|pence|cents?)?)$/i);
+  const value = Number(match?.[1] ?? match?.[2]);
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+const BET_CONFIG: SectionConfig<StoryIndexBet> = {
+  title: "Bets",
+  idPrefix: "bet",
+  icon: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent-soft">
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" />
+      <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+    </svg>
+  ),
+  emptyText: "No bets yet. Real wagers with agreed stakes show up here, and money bets pay out in the wallets when they're settled.",
+  addLabel: "+ Add a bet",
+  saveLabel: "Save bet",
+  namePlaceholder: "Whether Mac can eat five hot dogs",
+  aliasPlaceholder: "the hot dog bet",
+  descriptionPlaceholder: "The terms",
+  statuses: ["open", "settled", "off"],
+  inactiveStatus: "off",
+  inactiveBadge: "called off",
+  pinnedNote: "Saved bets are pinned: your wording stays, but the indexer still settles it when the story does. A money stake (\"$5\") pays out between wallets if Money is on.",
+  tag: (entry) => (entry.status === "settled" ? `${entry.winner ?? "?"} won` : undefined),
+  fields: [
+    { key: "stakes", label: "Stakes", kind: "text", placeholder: "$5, or a week of washing up", summary: true },
+    { key: "parties", label: "Between (one per line)", kind: "list", multiline: true, placeholder: "Jamie\nMac" },
+    { key: "winner", label: "Winner", kind: "text", narrow: true, placeholder: "Mac" },
+    { key: "loser", label: "Loser", kind: "text", narrow: true, placeholder: "Jamie" },
+  ],
+  finalize: (entry) => {
+    const amount = moneyFromStakes(String(entry.stakes ?? ""));
+    if (amount) entry.amount = amount;
+    else delete entry.amount;
+    if (!entry.stakes) entry.stakes = "";
+    if (!Array.isArray(entry.parties)) entry.parties = [];
+    const parties = entry.parties as string[];
+    for (const who of [entry.winner, entry.loser]) {
+      if (typeof who === "string" && who && !parties.some((p) => p.toLowerCase() === who.toLowerCase())) parties.push(who);
+    }
+  },
+};
+
+export const StoryIndexBetsSection = forwardRef<HTMLDivElement, SectionProps<StoryIndexBet>>(function StoryIndexBetsSection(props, ref) {
+  return <PinnableSectionRef<StoryIndexBet> {...props} config={BET_CONFIG} ref={ref} />;
+});
+
+function HealthReadings({ entry, save, saving }: { entry: StoryIndexHealth; save: (next: StoryIndexHealth) => Promise<boolean>; saving: boolean }) {
+  const [value, setValue] = useState("");
+  const [note, setNote] = useState("");
+  const readings = entry.readings ?? [];
+  const add = async () => {
+    if (!value.trim()) return;
+    if (await save({ ...entry, readings: [...readings, { value: value.trim(), ...(note.trim() ? { note: note.trim() } : {}) }], pinned: true })) {
+      setValue("");
+      setNote("");
+    }
+  };
+  if (entry.kind !== "condition" && !readings.length) return null;
+  return (
+    <div className="space-y-1.5 border-t border-divider/30 pt-2">
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Readings</div>
+      {readings.length ? (
+        <ol className="space-y-0.5">
+          {readings.slice().reverse().map((reading, at) => {
+            const index = readings.length - 1 - at;
+            return (
+              <li key={`${index}-${reading.value}`} className="group flex items-baseline gap-2 text-[11px]">
+                <span className="font-semibold tabular-nums text-ink">{reading.value}</span>
+                <span className="min-w-0 flex-1 truncate text-ink-muted">{[reading.note, reading.chapter].filter(Boolean).join(" · ")}</span>
+                <button
+                  type="button"
+                  aria-label="Remove reading"
+                  disabled={saving}
+                  onClick={() => void save({ ...entry, readings: readings.filter((_, i) => i !== index), pinned: true })}
+                  className="text-ink-muted/60 hover:text-danger"
+                >
+                  ×
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <div className="text-[11px] text-ink-muted">None yet. Numbers the story gives (blood sugar, oxygen, temperature) land here.</div>
+      )}
+      <div className="flex gap-1.5">
+        <input className={cn(inputClass, "w-28")} value={value} placeholder="112 mg/dL" onChange={(e) => setValue(e.target.value)} />
+        <input className={inputClass} value={note} placeholder="before lunch" onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void add()} />
+        <Button size="sm" variant="secondary" disabled={saving || !value.trim()} onClick={() => void add()}>
+          Add
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const HEALTH_CONFIG: SectionConfig<StoryIndexHealth> = {
+  title: "Health",
+  idPrefix: "health",
+  icon: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent-soft">
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+    </svg>
+  ),
+  emptyText: "Nothing yet. Conditions, readings, meds and supplies, injuries, illnesses and appointments show up here for anyone with something going on.",
+  addLabel: "+ Add a health record",
+  saveLabel: "Save record",
+  namePlaceholder: "Type 1 diabetes",
+  aliasPlaceholder: "T1D",
+  descriptionPlaceholder: "What's going on",
+  statuses: ["active", "resolved"],
+  inactiveStatus: "resolved",
+  inactiveBadge: "resolved",
+  pinnedNote: "Saved records are pinned and survive rebuilds: your wording stays, but new readings, appointment times and recoveries still come in from the story.",
+  tag: (entry) => [entry.person, entry.kind !== "condition" ? entry.kind : undefined].filter(Boolean).join(" · ") || undefined,
+  fields: [
+    { key: "person", label: "Whose", kind: "text", narrow: true, placeholder: "Jamie", inTag: true },
+    { key: "kind", label: "Kind", kind: "text", narrow: true, placeholder: "condition", defaultValue: "condition", datalist: ["condition", "injury", "illness", "medication", "appointment"], inTag: true },
+    { key: "management", label: "Managed with", kind: "text", placeholder: "CGM and pump, carb counts at meals", summary: true },
+    { key: "item", label: "Linked belonging", kind: "text", placeholder: "Jamie's CGM" },
+    { key: "due", label: "When (appointments)", kind: "text", placeholder: "Thursday at 4" },
+  ],
+  renderExtra: (entry, save, saving) => <HealthReadings entry={entry} save={save} saving={saving} />,
+  finalize: (entry) => {
+    const kinds = ["condition", "injury", "illness", "medication", "appointment"];
+    const kind = String(entry.kind ?? "").toLowerCase();
+    entry.kind = kinds.includes(kind) ? kind : "condition";
+    if (!entry.person) entry.person = "Someone";
+    if (!Array.isArray(entry.readings)) entry.readings = [];
+  },
+};
+
+export const StoryIndexHealthSection = forwardRef<HTMLDivElement, SectionProps<StoryIndexHealth>>(function StoryIndexHealthSection(props, ref) {
+  return <PinnableSectionRef<StoryIndexHealth> {...props} config={HEALTH_CONFIG} ref={ref} />;
 });
 
 export const StoryIndexBelongings = forwardRef<HTMLDivElement, SectionProps<StoryIndexItem>>(function StoryIndexBelongings(props, ref) {

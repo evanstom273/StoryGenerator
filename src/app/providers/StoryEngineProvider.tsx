@@ -244,6 +244,7 @@ import {
   uploadVaultBundle,
 } from "../../lib/vault";
 import {
+  applyEntry,
   applyMoneyExtraction,
   buildMoneyExtractionPrompt,
   carryMoneyIntoSequel,
@@ -257,6 +258,7 @@ import {
   payRecurring,
   reconcileMoneyWithMessages,
 } from "../../lib/storyMoney";
+import { payOutBets } from "../../lib/storySystems";
 import {
 	buildStoryImportedCharacterAllowlist,
 	normalizeStoryImportedCharacterIds,
@@ -309,7 +311,7 @@ import type {
   UniversePackSnapshotV1,
 } from "../../types/models";
 
-export type StoryIndexEntriesPatch = Partial<Pick<StoryIndex, "locations" | "items" | "runningBits" | "knowledge" | "threads" | "relationships">>;
+export type StoryIndexEntriesPatch = Partial<Pick<StoryIndex, "locations" | "items" | "runningBits" | "knowledge" | "threads" | "relationships" | "bets" | "scoreboards" | "health" | "phone">>;
 
 interface StoryEngineContextValue {
   loading: boolean;
@@ -2919,6 +2921,21 @@ export function StoryEngineProvider({
             }),
           );
         }
+
+        // 5. Settled money bets pay out between wallets (once each, undoable).
+        const storyNow = await repository.getStory(storyId);
+        if (storyNow?.experiments?.bets) {
+          const bets = (await repository.getStoryIndex(storyId))?.bets ?? [];
+          if (bets.some((bet) => bet.status === "settled" && bet.amount)) {
+            await withMoneyLock(storyId, () =>
+              writeStoryMoney(storyId, (current) => {
+                if (!current?.enabled) return undefined;
+                const next = payOutBets(current, bets, (state, entry) => applyEntry(state, { ...entry, source: "manual" }));
+                return next === current ? undefined : next;
+              }),
+            );
+          }
+        }
       } catch (error) {
         console.warn("Money check failed", error);
       } finally {
@@ -3126,6 +3143,7 @@ export function StoryEngineProvider({
           totalMessages: result.indexedMessageCount,
           message: "Story index updated.",
         });
+        void syncStoryMoney(storyId);
         setStoryIndexes((current) => {
           const others = current.filter((item) => item.storyId !== storyId);
           return [...others, result];
@@ -3143,7 +3161,7 @@ export function StoryEngineProvider({
         throw err;
       }
     },
-    [getNormalizedAISettings, hydrate, repository, resolveAIProfile],
+    [getNormalizedAISettings, hydrate, repository, resolveAIProfile, syncStoryMoney],
   );
 
   const fullReindexStory = useCallback(
@@ -4832,6 +4850,12 @@ export function StoryEngineProvider({
         if ("audiobook" in patch) {
           if (patch.audiobook) nextStory.audiobook = patch.audiobook;
           else delete nextStory.audiobook;
+        }
+
+        if ("experiments" in patch) {
+          const on = Object.entries(patch.experiments ?? {}).filter(([, value]) => value);
+          if (on.length) nextStory.experiments = Object.fromEntries(on);
+          else delete nextStory.experiments;
         }
 
         if ("skinKey" in patch) {

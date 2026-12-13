@@ -2,6 +2,7 @@ import type {
   EntityId,
   PlayerCharacter,
   Story,
+  StoryExperiments,
   StoryIndex,
   StoryIndexChapterSummary,
   StoryIndexCharacter,
@@ -16,6 +17,16 @@ import type {
 } from "../../types/models";
 import type { AIProvider } from "./types";
 import { createEntityId } from "../ids";
+import {
+  buildSystemsPromptSections,
+  deriveSystemThreads,
+  mergeBets,
+  mergeHealth,
+  mergePhone,
+  mergeScoreboards,
+  parseSystemsExtraction,
+  type SystemsExtraction,
+} from "../storySystems";
 import { classifyAIGenerationError } from "./errors";
 import { getIndexingRequestConfig } from "./models";
 
@@ -125,7 +136,7 @@ export interface IndexingExtractionRunningBit {
   examples?: string[];
 }
 
-export interface IndexingExtractionResponse {
+export interface IndexingExtractionResponse extends SystemsExtraction {
   chapterSummary?: string;
   characters?: IndexingExtractionCharacter[];
   relationships?: IndexingExtractionRelationship[];
@@ -335,8 +346,8 @@ export function parseAndValidateIndexingExtraction(
     throw new Error("Invalid extraction response: expected JSON object.");
   }
 
-  const result: IndexingExtractionResponse = {};
   const obj = parsed as Record<string, unknown>;
+  const result: IndexingExtractionResponse = parseSystemsExtraction(obj);
 
   if (typeof obj.chapterSummary === "string" && obj.chapterSummary.trim()) {
     result.chapterSummary = obj.chapterSummary.trim();
@@ -505,6 +516,9 @@ export function buildIndexingPrompt(params: {
   existingThreads?: StoryIndexThread[];
   newMessages: StoryMessage[];
   setupContext?: string | null;
+  /** Experimental systems switched on for this story, with their existing entries. */
+  experiments?: StoryExperiments;
+  existingSystems?: Pick<StoryIndex, "bets" | "scoreboards" | "health" | "phone"> | null;
 }): string {
   const {
     storyTitle,
@@ -521,6 +535,7 @@ export function buildIndexingPrompt(params: {
     newMessages,
     setupContext,
   } = params;
+  const systems = buildSystemsPromptSections(params.experiments, params.existingSystems ?? null);
 
   const charactersList = existingCharacters.length
     ? existingCharacters
@@ -643,6 +658,7 @@ export function buildIndexingPrompt(params: {
     "### Existing Open Threads:",
     threadsList,
     "",
+    ...systems.existing,
     "### New Story Messages to Index:",
     transcriptText,
     "",
@@ -726,6 +742,7 @@ export function buildIndexingPrompt(params: {
     "- owner is whose bit it is: who started it or whose character it genuinely fits; for a situational gag, the character it's built around, or \"the story\". usedBy (verbal only) lists everyone who used it in these messages. examples are 2-4 short phrases or one-line descriptions of instances.",
     "- Not a running bit: personality traits, facts, a story topic that is only discussed (not joked about), or a one-off joke. If matching an existing bit listed above, put its ID in matchedId.",
     "",
+    ...systems.guidance,
     "### Required Output JSON Format:",
     "Return a single JSON object with EXACTLY this structure (no markdown fences, no explanatory preamble):",
     "{",
@@ -763,6 +780,7 @@ export function buildIndexingPrompt(params: {
     '      "developments": ["How people found out, when it happens"]',
     "    }",
     "  ],",
+    ...systems.schema,
     '  "threads": [',
     "    {",
     '      "matchedId": "Existing thread ID if this matches one listed above, or omit",',
@@ -1150,10 +1168,45 @@ export function applyExtractionToIndex(params: {
       unknownTo: resolvePeople(fact.unknownTo, nameFor).filter((name) => !knownBy.some((k) => normalizeNameKey(k) === normalizeNameKey(name))),
     };
   });
-  const threads = mergeExtractedThreads(existingIndex?.threads ?? [], extraction.threads ?? [], messageIds, now).map((thread) => ({
+  const mergedThreads = mergeExtractedThreads(existingIndex?.threads ?? [], extraction.threads ?? [], messageIds, now).map((thread) => ({
     ...thread,
     involves: resolvePeople(thread.involves, nameFor),
   }));
+
+  // Experimental systems (only present when their toggles asked the indexer for them).
+  const person = (value: string) => resolvePersonText(value, nameFor) ?? value;
+  const bets = extraction.bets?.length || existingIndex?.bets
+    ? mergeBets(existingIndex?.bets ?? [], extraction.bets ?? [], messageIds, now).map((bet) => ({
+        ...bet,
+        parties: resolvePeople(bet.parties, nameFor),
+        ...(bet.winner ? { winner: person(bet.winner) } : {}),
+        ...(bet.loser ? { loser: person(bet.loser) } : {}),
+      }))
+    : undefined;
+  const scoreboards = extraction.scoreboards?.length || existingIndex?.scoreboards
+    ? mergeScoreboards(existingIndex?.scoreboards ?? [], (extraction.scoreboards ?? []).map((board) => ({
+        ...board,
+        players: board.players ? resolvePeople(board.players, nameFor) : undefined,
+        results: board.results?.map((result) => ({ ...result, winner: person(result.winner) })),
+      })), messageIds, now)
+    : undefined;
+  const health = extraction.health?.length || existingIndex?.health
+    ? mergeHealth(existingIndex?.health ?? [], (extraction.health ?? []).map((record) => ({ ...record, person: person(record.person) })), messageIds, now, chapterLabel)
+    : undefined;
+  const phone = extraction.phone?.length || existingIndex?.phone
+    ? mergePhone(existingIndex?.phone ?? [], (extraction.phone ?? []).map((chat) => ({
+        ...chat,
+        members: resolvePeople(chat.members, nameFor),
+        messages: chat.messages.map((message) => ({ ...message, from: person(message.from) })),
+      })), messageIds, now, chapterLabel)
+    : undefined;
+  const threads = deriveSystemThreads({
+    before: { bets: existingIndex?.bets, health: existingIndex?.health },
+    after: { bets, health },
+    threads: mergedThreads,
+    messageIds,
+    now,
+  });
 
   // 5. Calculate total unique indexed messages
   const allIndexedMessageIds = new Set<string>();
@@ -1177,6 +1230,10 @@ export function applyExtractionToIndex(params: {
     runningBits,
     knowledge,
     threads,
+    ...(bets ? { bets } : {}),
+    ...(scoreboards ? { scoreboards } : {}),
+    ...(health ? { health } : {}),
+    ...(phone ? { phone } : {}),
     lastIndexedMessageId: lastMessageId ?? existingIndex?.lastIndexedMessageId,
     lastIndexedAt: now,
     indexedMessageCount: allIndexedMessageIds.size,
@@ -1669,6 +1726,8 @@ export async function processIndexingBatch(
     existingThreads: existingIndex?.threads ?? [],
     newMessages: messages,
     setupContext: params.setupContext,
+    experiments: story.experiments,
+    existingSystems: existingIndex,
   });
 
   // Extraction is the heaviest request in the app: use the model's indexing time and

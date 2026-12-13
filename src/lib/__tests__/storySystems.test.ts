@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import {
+  betTally,
+  buildSystemsPromptSections,
+  deriveSystemThreads,
+  formatSystemsForStoryAI,
+  mergeBets,
+  mergeHealth,
+  mergePhone,
+  mergeScoreboards,
+  parseSystemsExtraction,
+  payOutBets,
+  phoneTurnText,
+} from "../storySystems";
+import { applyEntry, createMoneyState } from "../storyMoney";
+import { carryPinnedLocations } from "../storyIndexManager";
+import { applyExtractionToIndex, buildIndexingPrompt } from "../ai/storyIndexingPipeline";
+import { moneyFromStakes } from "../../components/story/StoryIndexLocations";
+import type { PlayerCharacter, StoryIndex, StoryIndexBet, StoryMoneyState } from "../../types/models";
+
+const now = "2026-12-13T12:00:00.000Z";
+
+describe("parseSystemsExtraction", () => {
+  it("reads bets, boards, health and texts, dropping junk", () => {
+    const parsed = parseSystemsExtraction({
+      bets: [{ name: "Hot dogs", parties: ["Jamie", "Mac"], stakes: "$5", amount: "5", status: "won", winner: "Mac", loser: "Jamie" }, { nope: 1 }],
+      scoreboards: [{ name: "Halloween Heist", results: [{ winner: "Amy", note: "Amy won" }, { note: "no winner" }] }],
+      health: [{ person: "Jamie", name: "Type 1 diabetes", kind: "Condition", readings: [{ value: "112 mg/dL", note: "before lunch" }] }, { name: "no person" }],
+      phone: [{ members: ["Jamie", "Mac"], messages: [{ from: "Mac", text: "where r u" }, { from: "", text: "x" }] }, { members: ["Jamie"], messages: [] }],
+    });
+    expect(parsed.bets).toHaveLength(1);
+    expect(parsed.bets![0]).toMatchObject({ status: "settled", amount: 5, winner: "Mac" });
+    expect(parsed.scoreboards![0]!.results).toHaveLength(1);
+    expect(parsed.health).toHaveLength(1);
+    expect(parsed.health![0]!.kind).toBe("condition");
+    expect(parsed.phone).toHaveLength(1);
+    expect(parsed.phone![0]!.messages).toHaveLength(1);
+  });
+});
+
+describe("bets", () => {
+  it("settles a bet once and makes a thread for a non-money stake", () => {
+    const open = mergeBets([], [{ name: "Who blinks first", parties: ["Jamie", "Ellie"], stakes: "a week of washing up", status: "open" }], ["m1"], now);
+    expect(open[0]!.status).toBe("open");
+    const settled = mergeBets(open, [{ name: "Who blinks first", status: "settled", winner: "Ellie", loser: "Jamie" }], ["m2"], now);
+    expect(settled[0]).toMatchObject({ status: "settled", winner: "Ellie", loser: "Jamie" });
+
+    const threads = deriveSystemThreads({ before: { bets: open }, after: { bets: settled }, threads: [], messageIds: ["m2"], now });
+    expect(threads).toHaveLength(1);
+    expect(threads[0]).toMatchObject({ name: "Jamie owes Ellie: a week of washing up", kind: "debt", status: "open" });
+
+    // Already settled before: no second thread.
+    expect(deriveSystemThreads({ before: { bets: settled }, after: { bets: settled }, threads: [], messageIds: ["m3"], now })).toHaveLength(0);
+  });
+
+  it("doesn't make a thread for a money bet (the wallets handle it)", () => {
+    const settled = mergeBets([], [{ name: "Hot dogs", parties: ["Jamie", "Mac"], stakes: "$5", amount: 5, status: "settled", winner: "Mac", loser: "Jamie" }], ["m1"], now);
+    expect(deriveSystemThreads({ before: {}, after: { bets: settled }, threads: [], messageIds: ["m1"], now })).toHaveLength(0);
+  });
+
+  it("tallies wins and losses", () => {
+    const bets = [
+      { status: "settled", winner: "Mac", loser: "Jamie" },
+      { status: "settled", winner: "Mac Peralta", loser: "Ellie" },
+      { status: "open" },
+    ] as StoryIndexBet[];
+    expect(betTally(bets)[0]).toMatchObject({ name: "Mac", won: 2, lost: 0 });
+  });
+
+  it("reads money stakes typed by hand", () => {
+    expect(moneyFromStakes("$5")).toBe(5);
+    expect(moneyFromStakes("£2.50")).toBe(2.5);
+    expect(moneyFromStakes("20 bucks")).toBe(20);
+    expect(moneyFromStakes("a week of washing up")).toBeUndefined();
+  });
+});
+
+describe("payOutBets", () => {
+  const apply = (state: StoryMoneyState, entry: { walletId: string; amount: number; reason: string }) => applyEntry(state, { ...entry, source: "manual" });
+  const base = () => {
+    const money = createMoneyState("Jamie", "$");
+    return { ...money, wallets: [...money.wallets, { id: "w-mac", name: "Mac", balance: 0 }] };
+  };
+  const bet = { id: "b1", name: "Hot dogs", aliases: [], parties: ["Jamie", "Mac"], stakes: "$5", amount: 5, status: "settled", winner: "Mac", loser: "Jamie", description: "", developments: [], provenance: [], updatedAt: now } as StoryIndexBet;
+
+  it("moves the money once", () => {
+    const once = payOutBets(base(), [bet], apply);
+    expect(once.wallets.find((w) => w.name === "Mac")!.balance).toBe(5);
+    expect(once.wallets.find((w) => w.isPlayer)!.balance).toBe(-5);
+    const twice = payOutBets(once, [bet], apply);
+    expect(twice).toBe(once);
+  });
+
+  it("doesn't pay twice when the money system already saw the cash change hands", () => {
+    let money = base();
+    money = applyEntry(money, { walletId: "w-mac", amount: 5, reason: "Jamie paid up", source: "story", messageId: "m9" });
+    const after = payOutBets(money, [bet], apply);
+    expect(after.wallets.find((w) => w.name === "Mac")!.balance).toBe(5);
+    expect(after.betsPaid?.[Object.keys(after.betsPaid!)[0]!]).toEqual([]);
+  });
+});
+
+describe("scoreboards, health and phone", () => {
+  it("adds points once per result", () => {
+    const first = mergeScoreboards([], [{ name: "Halloween Heist", players: ["Jake", "Amy"], results: [{ winner: "Amy", note: "Heist 2027: Amy won" }] }], ["m1"], now);
+    const again = mergeScoreboards(first, [{ name: "Halloween Heist", results: [{ winner: "Amy", note: "Heist 2027: Amy won" }] }], ["m2"], now);
+    expect(again[0]!.scores.find((s) => s.name === "Amy")!.points).toBe(1);
+    expect(again[0]!.scores.find((s) => s.name === "Jake")!.points).toBe(0);
+  });
+
+  it("keeps readings in order without repeats and makes appointment threads", () => {
+    const first = mergeHealth([], [{ person: "Jamie", name: "Type 1 diabetes", kind: "condition", readings: [{ value: "112 mg/dL", note: "before lunch" }] }], ["m1"], now, "Chapter I");
+    const second = mergeHealth(first, [{ person: "Jamie", name: "type 1 diabetes", readings: [{ value: "112 mg/dL", note: "before lunch" }, { value: "68 mg/dL", note: "after PE" }] }], ["m2"], now, "Chapter I");
+    expect(second).toHaveLength(1);
+    expect(second[0]!.readings.map((r) => r.value)).toEqual(["112 mg/dL", "68 mg/dL"]);
+
+    const withAppt = mergeHealth(second, [{ person: "Jamie", name: "Endo check-up", kind: "appointment", due: "Thursday at 4" }], ["m3"], now);
+    const threads = deriveSystemThreads({ before: { health: second }, after: { health: withAppt }, threads: [], messageIds: ["m3"], now });
+    expect(threads[0]).toMatchObject({ name: "Jamie: Endo check-up", kind: "appointment", due: "Thursday at 4" });
+  });
+
+  it("files texts into one chat per set of members and confirms ones sent from the phone", () => {
+    const chats = mergePhone([], [{ members: ["Jamie", "Mac"], messages: [{ from: "Mac", text: "where r u" }] }], ["m1"], now);
+    chats[0]!.messages.push({ id: "t-sent", from: "Jamie", text: "library", sentByPlayer: true });
+    const next = mergePhone(chats, [{ members: ["Mac", "Jamie Peralta"], messages: [{ from: "Jamie", text: "Library" }, { from: "Mac", text: "ok omw" }] }], ["m2"], now);
+    expect(next).toHaveLength(1);
+    expect(next[0]!.messages.map((m) => m.text)).toEqual(["where r u", "library", "ok omw"]);
+    expect(next[0]!.messages[1]!.sentByPlayer).toBeUndefined();
+  });
+
+  it("writes a phone turn the story can reply to", () => {
+    expect(phoneTurnText("Jamie", { name: "", members: ["Jamie", "Mac"], isGroup: false }, "where are you")).toBe('Jamie texts Mac: "where are you"');
+    expect(phoneTurnText("Jamie", { name: "Peralta Squad", members: ["Jamie", "Mac", "Ellie"], isGroup: true }, "dinner?")).toBe('Jamie texts the Peralta Squad group chat: "dinner?"');
+  });
+});
+
+describe("prompt and memory", () => {
+  it("only asks the indexer for systems that are switched on", () => {
+    const off = buildSystemsPromptSections(undefined, null);
+    expect(off.guidance).toHaveLength(0);
+    const on = buildSystemsPromptSections({ phone: true }, null);
+    expect(on.guidance.join("\n")).toContain("### Phone:");
+    expect(on.schema.join("\n")).toContain('"phone"');
+    expect(on.guidance.join("\n")).not.toContain("### Bets:");
+
+    const player = { id: "p", name: "Jamie", aliases: [] } as unknown as PlayerCharacter;
+    const prompt = buildIndexingPrompt({
+      storyTitle: "T",
+      playerCharacter: player,
+      chapterLabel: "Chapter I",
+      existingCharacters: [],
+      existingRelationships: [],
+      newMessages: [],
+      experiments: { bets: true },
+    });
+    expect(prompt).toContain("### Bets:");
+    expect(prompt).toContain('"bets": [');
+  });
+
+  it("marks texts as private in the story AI's memory", () => {
+    const index = {
+      storyId: "s",
+      chapterSummaries: [],
+      characters: [],
+      relationships: [],
+      indexedMessageCount: 0,
+      updatedAt: now,
+      phone: mergePhone([], [{ members: ["Amy", "Rosa"], messages: [{ from: "Amy", text: "don't tell Jake" }] }], ["m1"], now),
+    } as StoryIndex;
+    const block = formatSystemsForStoryAI(index, { phone: true });
+    expect(block).toContain("PRIVATE");
+    expect(block).toContain("Amy: don't tell Jake");
+    expect(formatSystemsForStoryAI(index, {})).toBe("");
+  });
+
+  it("applies systems through the indexer and keeps pinned boards' wording with live scores", () => {
+    const player = { id: "p", name: "Jamie", aliases: [] } as unknown as PlayerCharacter;
+    const base = applyExtractionToIndex({
+      extraction: { scoreboards: [{ name: "Noice counter", players: ["Jake"], results: [{ winner: "Jake", note: "Jake said noice at breakfast" }] }] },
+      existingIndex: null,
+      storyId: "s",
+      chapterLabel: "Chapter I",
+      messageIds: ["m1"],
+      playerCharacter: player,
+    });
+    expect(base.scoreboards![0]!.scores[0]).toMatchObject({ name: "Jake", points: 1 });
+
+    const pinned: StoryIndex = { ...base, scoreboards: [{ ...base.scoreboards![0]!, name: "Noice-o-meter", rule: "Jake says noice", pinned: true }] };
+    const staged = applyExtractionToIndex({
+      extraction: { scoreboards: [{ name: "Noice-o-meter", results: [{ winner: "Jake", note: "Noice at dinner" }] }] },
+      existingIndex: pinned,
+      storyId: "s",
+      chapterLabel: "Chapter I",
+      messageIds: ["m2"],
+      playerCharacter: player,
+    });
+    const saved = carryPinnedLocations(staged, pinned);
+    expect(saved.scoreboards![0]).toMatchObject({ name: "Noice-o-meter", rule: "Jake says noice" });
+    expect(saved.scoreboards![0]!.scores[0]!.points).toBe(2);
+  });
+});

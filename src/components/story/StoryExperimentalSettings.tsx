@@ -1,12 +1,85 @@
 import { useState } from "react";
 import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
 import { CURRENCY_PRESETS, activeDenominations, createMoneyState, describeExchange, formatMoney } from "../../lib/storyMoney";
-import type { Story, StoryCurrencyDenomination, StoryMoneyState } from "../../types/models";
+import type { Story, StoryCurrencyDenomination, StoryExperiments, StoryMoneyState } from "../../types/models";
 import { cn } from "../../utils/cn";
 
 const SYMBOLS = ["£", "$", "€", "¥"];
 
 /** Story Settings → Experimental. Money is per story and off by default. */
+const SYSTEMS: Array<{ key: keyof StoryExperiments; title: string; blurb: string }> = [
+  {
+    key: "bets",
+    title: "Bets",
+    blurb: "Real wagers with agreed stakes, in Story State. Money bets pay out between wallets when settled (if Money is on); other stakes become an open thread until they're paid.",
+  },
+  {
+    key: "scoreboards",
+    title: "Scoreboards",
+    blurb: "Running tallies in Story State: the bets record, recurring contests (heists, game nights, prank wars) and boards you make, with StoryEngine adding points.",
+  },
+  {
+    key: "health",
+    title: "Health",
+    blurb: "Conditions, readings over time, meds and supplies, injuries, illnesses and appointments, for anyone with something going on. Appointments also become open threads.",
+  },
+  {
+    key: "phone",
+    title: "Phone",
+    blurb: "A phone button on the bottom bar with everyone's texts and group chats. Texts you send from your phone go into the story as a turn.",
+  },
+];
+
+function Switch({ on, label, disabled, onToggle }: { on: boolean; label: string; disabled?: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onToggle}
+      className={cn(
+        "relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition disabled:opacity-50",
+        on ? "border-accent/60 bg-accent/70" : "border-divider bg-panel-muted",
+      )}
+    >
+      <span className={cn("absolute top-0.5 h-[18px] w-[18px] rounded-full bg-[#fff] shadow transition-all", on ? "left-[22px]" : "left-0.5")} />
+    </button>
+  );
+}
+
+function StorySystemsToggles({ story }: { story: Story }) {
+  const { updateStory } = useStoryEngine();
+  const [busy, setBusy] = useState<keyof StoryExperiments | null>(null);
+  const toggle = async (key: keyof StoryExperiments) => {
+    setBusy(key);
+    try {
+      await updateStory(story.id, { experiments: { ...(story.experiments ?? {}), [key]: !story.experiments?.[key] } });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      {SYSTEMS.map((system) => (
+        <div key={system.key} className="rounded-[10px] border border-divider/40 bg-panel-muted/30 p-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-ink">{system.title}</div>
+              <div className="mt-0.5 text-[11px] leading-snug text-ink-muted">{system.blurb}</div>
+            </div>
+            <Switch on={Boolean(story.experiments?.[system.key])} label={system.title} disabled={busy !== null} onToggle={() => void toggle(system.key)} />
+          </div>
+        </div>
+      ))}
+      <p className="text-[10px] leading-snug text-ink-muted">
+        These four are filled in by the story index as it updates, so they don't cost extra AI calls. Run Update or Rebuild in Story State to catch up on earlier chapters.
+      </p>
+    </>
+  );
+}
+
 export function StoryExperimentalSettings({ story, playerName }: { story: Story; playerName: string }) {
   const { updateStoryMoney } = useStoryEngine();
   const [busy, setBusy] = useState(false);
@@ -59,6 +132,7 @@ export function StoryExperimentalSettings({ story, playerName }: { story: Story;
           <div className="text-[10px] text-ink-muted">Switched off. Wallets and history are kept if you turn it back on.</div>
         ) : null}
       </div>
+      <StorySystemsToggles story={story} />
     </div>
   );
 }

@@ -209,6 +209,8 @@ export interface Story {
   skinKey?: string;
   /** Audiobook voices for this story (engine, cast or narrator, chosen voices). No keys. */
   audiobook?: import("../lib/audiobook/script").StoryAudiobookSettings;
+  /** Experimental systems switched on for this story (bets, scoreboards, health, phone). */
+  experiments?: StoryExperiments;
   importedCharacterIds?: EntityId[];
   /** Story lineage. Sequels inherit indexed continuity from their parent story. */
   parentStoryId?: EntityId;
@@ -306,6 +308,8 @@ export interface StoryMoneyState {
   pending: StoryPendingCharge[];
   /** messageId -> content hash of replies already checked for money. */
   processed: Record<EntityId, string>;
+  /** Settled bets already paid out (by bet key), with the ledger entries made. Stops double payouts. */
+  betsPaid?: Record<string, EntityId[]>;
 }
 
 /** A deleted transcript message kept so it can be restored; expires after 30 days. */
@@ -704,6 +708,111 @@ export interface StoryIndexRunningBit {
   updatedAt: Timestamp;
 }
 
+/** Experimental per-story systems, each off unless switched on. */
+export interface StoryExperiments {
+  bets?: boolean;
+  scoreboards?: boolean;
+  health?: boolean;
+  phone?: boolean;
+}
+
+/** A real wager with agreed stakes. */
+export interface StoryIndexBet {
+  id: EntityId;
+  /** What was bet on: "Whether Mac can eat five hot dogs". */
+  name: string;
+  aliases: string[];
+  /** Everyone in on it. */
+  parties: string[];
+  /** The agreed stakes in plain words: "$5", "a week of washing up". */
+  stakes: string;
+  /** Money stake per loser, when the stake is money. */
+  amount?: number;
+  status: "open" | "settled" | "off";
+  winner?: string;
+  loser?: string;
+  description: string;
+  developments: string[];
+  provenance: EntityId[];
+  pinned?: boolean;
+  updatedAt: Timestamp;
+}
+
+/** A running tally: a recurring contest (Halloween Heist, game night) or a board Lyra made. */
+export interface StoryIndexScoreboard {
+  id: EntityId;
+  name: string;
+  aliases: string[];
+  /** "contest" = found by StoryEngine; "custom" = made by hand. */
+  kind: "contest" | "custom";
+  /** What earns a point, for custom boards ("Every time Jake says 'noice'"). */
+  rule?: string;
+  scores: Array<{ name: string; points: number }>;
+  /** Results, newest last: "Halloween Heist 2027: Amy won". */
+  history: string[];
+  developments: string[];
+  provenance: EntityId[];
+  pinned?: boolean;
+  updatedAt: Timestamp;
+}
+
+export type StoryHealthKind = "condition" | "injury" | "illness" | "medication" | "appointment";
+
+export interface StoryHealthReading {
+  /** "112 mg/dL, steady", "SpO2 94%", "38.2°C". */
+  value: string;
+  /** When/what: "before lunch", "after the run". */
+  note?: string;
+  chapter?: string;
+}
+
+/** Someone's health: a condition, injury, illness, medication/supply or appointment. */
+export interface StoryIndexHealth {
+  id: EntityId;
+  /** Whose it is. */
+  person: string;
+  name: string;
+  aliases: string[];
+  kind: StoryHealthKind;
+  description: string;
+  /** How it's managed (conditions, meds): "CGM and pump, carb counts at meals". */
+  management?: string;
+  /** Linked belonging, by name (meds and supplies). */
+  item?: string;
+  /** Appointments: when. */
+  due?: string;
+  status: "active" | "resolved";
+  readings: StoryHealthReading[];
+  developments: string[];
+  provenance: EntityId[];
+  pinned?: boolean;
+  updatedAt: Timestamp;
+}
+
+export interface StoryPhoneText {
+  id: EntityId;
+  from: string;
+  text: string;
+  chapter?: string;
+  /** Sent from the phone drawer and not yet seen by the indexer. */
+  sentByPlayer?: boolean;
+}
+
+/** A text conversation (one-to-one or group) and its messages. */
+export interface StoryIndexPhoneChat {
+  id: EntityId;
+  /** Group name, or blank for a one-to-one chat. */
+  name: string;
+  aliases: string[];
+  members: string[];
+  isGroup: boolean;
+  messages: StoryPhoneText[];
+  developments: string[];
+  provenance: EntityId[];
+  pinned?: boolean;
+  updatedAt: Timestamp;
+}
+
 export interface StoryIndex {
   id?: EntityId;
   storyId: EntityId;
@@ -720,6 +829,11 @@ export interface StoryIndex {
   knowledge?: StoryIndexKnowledge[];
   /** Open threads: promises, plans, upcoming events. Optional for older indexes. */
   threads?: StoryIndexThread[];
+  /** Experimental systems (see StoryExperiments). */
+  bets?: StoryIndexBet[];
+  scoreboards?: StoryIndexScoreboard[];
+  health?: StoryIndexHealth[];
+  phone?: StoryIndexPhoneChat[];
   lastIndexedMessageId?: EntityId;
   lastIndexedAt?: Timestamp;
   indexedMessageCount: number;
@@ -813,6 +927,8 @@ export interface StoryDraft {
   skinKey?: string;
   /** Audiobook voices for this story (engine, cast or narrator, chosen voices). No keys. */
   audiobook?: import("../lib/audiobook/script").StoryAudiobookSettings;
+  /** Experimental systems switched on for this story (bets, scoreboards, health, phone). */
+  experiments?: StoryExperiments;
   openingPrompt?: string;
   currentSummary: string;
   autoIndexMode?: "disabled" | "messages" | "chapter";

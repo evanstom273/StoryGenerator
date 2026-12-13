@@ -13,6 +13,7 @@ import { GenerationFailureModal } from "../components/story/GenerationFailureMod
 import { StoryIndexDrawer } from "../components/story/StoryIndexDrawer";
 import { StoryMoneyBar } from "../components/story/StoryMoneyBar";
 import { StoryMoneyDrawer } from "../components/story/StoryMoneyDrawer";
+import { StoryPhoneDrawer } from "../components/story/StoryPhoneDrawer";
 import { Button, buttonClasses } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
 import { useStoryEngine } from "../app/providers/StoryEngineProvider";
@@ -363,6 +364,7 @@ export function StoryWorkspacePage() {
   const [isAssistantEditSaving, setIsAssistantEditSaving] = useState(false);
   const [storyIndexOpen, setStoryIndexOpen] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const workspaceMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -657,16 +659,18 @@ export function StoryWorkspacePage() {
     }, 1500);
   }
 
-  async function handleSendChat() {
+  /** `sentText` is a turn from outside the composer (a text sent from the phone drawer). */
+  async function handleSendChat(sentText?: string) {
+    const input = sentText ?? chatInput;
 
-    if (!chatInput.trim()) {
+    if (!input.trim()) {
       setChatError("Message content is required.");
       return;
     }
 
     // Parse explicit Director participation commands and strip them from the message
-    const slashParticipate = parseSlashParticipateCommand(chatInput);
-    const content = slashParticipate ? slashParticipate.strippedText || "." : chatInput;
+    const slashParticipate = sentText ? null : parseSlashParticipateCommand(input);
+    const content = slashParticipate ? slashParticipate.strippedText || "." : input;
     const directorIntentOverride = slashParticipate?.intent;
     const isStoryEndingMarker = isStoryEndingText(content);
 
@@ -676,7 +680,7 @@ export function StoryWorkspacePage() {
     setStreamingDraft("");
     setChatError(null);
     setLastChatContent(content);
-    setChatInput("");
+    if (!sentText) setChatInput("");
 
     const abortController = new AbortController();
     streamingAbortRef.current = abortController;
@@ -720,7 +724,7 @@ export function StoryWorkspacePage() {
           error instanceof Error ? error.message : "Unable to generate a response.",
         );
       }
-      setChatInput(content);
+      if (!sentText) setChatInput(content);
     } finally {
       setIsGenerating(false);
       setGenerationAttempt(null);
@@ -1335,6 +1339,23 @@ export function StoryWorkspacePage() {
                 setMoneyOpen(true);
               }}
             />
+            {activeStory.experiments?.phone ? (
+              <button
+                type="button"
+                title="Phone"
+                aria-label="Phone"
+                onClick={() => {
+                  setWorkspaceMenuOpen(false);
+                  setPhoneOpen(true);
+                }}
+                className="flex shrink-0 items-center rounded-[6px] p-[7px] text-white/45 transition hover:bg-white/[0.05] hover:text-white/75"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                  <path d="M11 18h2" />
+                </svg>
+              </button>
+            ) : null}
           </div>
           <div className="flex items-center gap-0.5">
             <WorkspaceIconBtn
@@ -1634,7 +1655,7 @@ export function StoryWorkspacePage() {
             ) : null}
 
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Button onClick={handleSendChat} disabled={isGenerating || guidedGenerationActive}>
+              <Button onClick={() => void handleSendChat()} disabled={isGenerating || guidedGenerationActive}>
                 {isGenerating ? "Generating Scene..." : guidedGenerationActive ? "Generating chapters…" : "Send"}
               </Button>
               {isGenerating ? (
@@ -1848,6 +1869,16 @@ export function StoryWorkspacePage() {
               everything inside it beneath body-level fixed elements). */}
           <StoryWorkspaceViewportPortal>
             <StoryMoneyDrawer open={moneyOpen} onClose={() => setMoneyOpen(false)} storyId={storyId} />
+            {activeStory?.experiments?.phone ? (
+              <StoryPhoneDrawer
+                open={phoneOpen}
+                onClose={() => setPhoneOpen(false)}
+                storyId={storyId}
+                playerName={playerSceneName || playerCharacter?.name || "You"}
+                sendDisabled={isGenerating || guidedGenerationActive}
+                onSendText={(turnText) => void handleSendChat(turnText)}
+              />
+            ) : null}
             <StoryIndexDrawer
               open={storyIndexOpen}
               storyId={storyId}

@@ -4,6 +4,7 @@
 
 import { APP_VERSION, CHANGELOG } from "../../src/app/versioning/version";
 import { filterCharactersBySearch } from "../../src/lib/characterSearch";
+import { formatSystemsForConnector } from "../../src/lib/storySystems";
 import { scoreFieldGroups } from "../../src/lib/librarySearch";
 import { resolveMessageChapterBoundary } from "../../src/lib/storyText/chapterNavigation";
 import type { PlayerCharacter, Story, StoryIndex, StoryMessage, Universe } from "../../src/types/models";
@@ -485,6 +486,7 @@ export function createStoryEngineTools(options: {
 									),
 								]
 							: []),
+						...formatSystemsForConnector(index),
 						...((index.runningBits ?? []).length
 							? [
 									"",
