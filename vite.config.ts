@@ -64,6 +64,18 @@ export default defineConfig({
 				// The main bundle passed workbox's 2 MiB default; without this it isn't
 				// precached for offline use and the PWA plugin fails the build.
 				maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+				// Skin fonts come from Google Fonts; keep them for offline use.
+				runtimeCaching: [
+					{
+						urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
+						handler: "CacheFirst",
+						options: {
+							cacheName: "skin-fonts",
+							expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 365 },
+							cacheableResponse: { statuses: [0, 200] },
+						},
+					},
+				],
 			},
 			devOptions: {
 				enabled: true,

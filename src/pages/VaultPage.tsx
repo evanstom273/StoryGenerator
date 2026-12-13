@@ -344,7 +344,7 @@ export function VaultPage() {
                 <div className="flex shrink-0 gap-2">
                   {confirmDelete === entry.key ? (
                     <>
-                      <Button size="sm" className="bg-rose-600 text-white hover:bg-rose-500" disabled={busyKey === entry.key} onClick={() => void remove(entry)}>
+                      <Button size="sm" className="bg-rose-600 text-[#fff] hover:bg-rose-500" disabled={busyKey === entry.key} onClick={() => void remove(entry)}>
                         Delete for good
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>

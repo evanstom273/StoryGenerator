@@ -879,7 +879,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
               </Button>
               <Button
                 size="sm"
-                className="bg-rose-600 hover:bg-rose-500 text-white"
+                className="bg-rose-600 hover:bg-rose-500 text-[#fff]"
                 onClick={handleClearIndex}
               >
                 Clear Index

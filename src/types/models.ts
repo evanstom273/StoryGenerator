@@ -205,6 +205,8 @@ export interface Story {
   matureFictionMode?: boolean;
   accentThemeKey?: string;
   accentThemeCustom?: string;
+  /** This story's own skin (see app/theming/skins.ts); absent = follow the app skin. */
+  skinKey?: string;
   importedCharacterIds?: EntityId[];
   /** Story lineage. Sequels inherit indexed continuity from their parent story. */
   parentStoryId?: EntityId;
@@ -774,6 +776,8 @@ export interface StoryDraft {
   matureFictionMode?: boolean;
   accentThemeKey?: string;
   accentThemeCustom?: string;
+  /** This story's own skin (see app/theming/skins.ts); absent = follow the app skin. */
+  skinKey?: string;
   openingPrompt?: string;
   currentSummary: string;
   autoIndexMode?: "disabled" | "messages" | "chapter";

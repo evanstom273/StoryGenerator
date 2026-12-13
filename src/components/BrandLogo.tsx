@@ -8,7 +8,7 @@ export function BrandLogo({ className }: { className?: string }) {
 				className,
 			)}
 		>
-			<svg aria-hidden="true" viewBox="0 0 48 48" className="h-[62%] w-[62%] text-white" fill="none">
+			<svg aria-hidden="true" viewBox="0 0 48 48" className="h-[62%] w-[62%] text-[#fff]" fill="none">
 				<circle cx="24" cy="24" r="4.5" fill="currentColor" />
 				<path
 					d="M8 24c4.2-5.4 9.9-8 16-8s11.8 2.6 16 8c-4.2 5.4-9.9 8-16 8S12.2 29.4 8 24Z"

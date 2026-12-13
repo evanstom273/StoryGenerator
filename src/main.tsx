@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { App } from "./app/App";
 import { registerPwaServiceWorker } from "./lib/pwaRegistration";
 import "./index.css";
+import "./app/theming/skins.css";
 
 void registerPwaServiceWorker();
 

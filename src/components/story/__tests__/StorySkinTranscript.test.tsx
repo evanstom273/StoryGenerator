@@ -1,0 +1,89 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { StoryMessage } from "../../../types/models";
+import { StorySkinTranscript, chapterNumberFromLabel, narrationTagFor } from "../StorySkinTranscript";
+import { isSkinKey, resolveEffectiveSkin, skins, SKIN_KEYS, googleFontsHref } from "../../../app/theming/skins";
+import { buildThemeCssVariables } from "../../../app/theming/ThemeContext";
+
+const messages: StoryMessage[] = [
+  { id: "c4", storyId: "s", role: "system", content: "Chapter IV", chapterBoundary: { kind: "start", label: "Chapter IV" }, timestamp: "2026-12-01T18:40:00.000Z" },
+  {
+    id: "a1",
+    storyId: "s",
+    role: "assistant",
+    speakerType: "narrator",
+    content: 'Narrator: The front door clicks shut.\n\nJake: *He steps out.* "The survivors return."',
+    timestamp: "2026-12-01T18:41:00.000Z",
+  },
+  { id: "u1", storyId: "s", role: "user", speakerType: "player", content: '"Hey, El."', timestamp: "2026-12-01T18:42:00.000Z" },
+  { id: "d1", storyId: "s", role: "user", speakerType: "director", speakerName: "Director", content: "Make it rain", timestamp: "2026-12-01T18:43:00.000Z" },
+];
+
+describe("skins", () => {
+  it("every non-default skin has a full palette and fonts", () => {
+    for (const key of SKIN_KEYS) {
+      const skin = skins[key];
+      expect(skin.key).toBe(key);
+      if (key === "default") {
+        expect(skin.palette).toBeUndefined();
+        expect(googleFontsHref(skin)).toBeNull();
+        continue;
+      }
+      expect(skin.palette && Object.values(skin.palette).every((value) => /^#[0-9A-F]{6}$/i.test(value))).toBe(true);
+      expect(skin.fonts?.story).toBeTruthy();
+      expect(googleFontsHref(skin)).toMatch(/^https:\/\/fonts\.googleapis\.com\/css2\?family=/);
+    }
+  });
+
+  it("a story's skin wins over the app skin, unknown values fall back", () => {
+    expect(resolveEffectiveSkin("neon", "manuscript")).toBe("manuscript");
+    expect(resolveEffectiveSkin("neon", undefined)).toBe("neon");
+    expect(resolveEffectiveSkin("neon", "lcars")).toBe("neon");
+    expect(isSkinKey("caseFile")).toBe(true);
+    expect(isSkinKey("constructor")).toBe(false);
+  });
+
+  it("skins use their own palette instead of the accent theme", () => {
+    const vars = buildThemeCssVariables({ themeKey: "emerald", customAccent: "#000000", skinKey: "manuscript" });
+    expect(vars["--app-rgb"]).toBe("244 236 216");
+    expect(vars["--accent-rgb"]).toBe("122 46 46");
+    const plain = buildThemeCssVariables({ themeKey: "emerald", customAccent: "#000000", skinKey: "default" });
+    expect(plain["--accent-rgb"]).toBe("16 185 129");
+  });
+
+  it("softer accents go darker on light skins so labels stay readable", () => {
+    const light = buildThemeCssVariables({ themeKey: "amethyst", customAccent: "#000000", skinKey: "caseFile" });
+    const [r] = light["--accent-soft-rgb"].split(" ").map(Number);
+    expect(r).toBeLessThan(163);
+  });
+});
+
+describe("StorySkinTranscript", () => {
+  it("reads chapter numbers from labels", () => {
+    expect(chapterNumberFromLabel("Chapter IV")).toBe(4);
+    expect(chapterNumberFromLabel("Chapter XIV: The Pier")).toBe(14);
+    expect(chapterNumberFromLabel("Chapter 12")).toBe(12);
+    expect(chapterNumberFromLabel("Prologue")).toBeNull();
+  });
+
+  it("labels narration as a log entry or a report time", () => {
+    expect(narrationTagFor("starship", 4, 1, "2026-12-01T18:41:00.000Z")).toBe("Log 4.01");
+    expect(narrationTagFor("caseFile", 4, 1, "not a date")).toBe("Scene");
+    expect(narrationTagFor("manuscript", 4, 1, "2026-12-01T18:41:00.000Z")).toBe("");
+  });
+
+  it("keeps the wording, names speakers and hides director beats", () => {
+    const html = renderToStaticMarkup(<StorySkinTranscript skin="starship" messages={messages} playerName="Jamie" />);
+    expect(html).toContain('data-layout="starship"');
+    expect(html).toContain("Log 4.01");
+    expect(html).toContain("The front door clicks shut.");
+    expect(html).toContain("The survivors return.");
+    expect(html).toContain('<span class="se-tag">Jake</span>');
+    expect(html).toContain("se-player");
+    expect(html).toContain('<span class="se-tag">Jamie</span>');
+    expect(html).not.toContain("Make it rain");
+    expect(html).not.toContain("Narrator:");
+    expect(html).toContain('id="story-message-a1"');
+    expect(html).toContain('id="story-chapter-start-c4"');
+  });
+});

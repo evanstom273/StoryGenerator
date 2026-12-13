@@ -28,6 +28,9 @@ import { useStoryEngine } from "../providers/StoryEngineProvider";
 import { themes, type AccentThemeKey, isAccentThemeKey } from "../theming/themes";
 import { FieldLabel } from "../../components/forms/Fields";
 import { ThemePicker } from "../../components/settings/ThemePicker";
+import { SkinPicker } from "../../components/settings/SkinPicker";
+import { isSkinKey } from "../theming/skins";
+import { useTheme } from "../theming/ThemeContext";
 import { useUiPrefs } from "../ui/UiPrefsContext";
 import { adultContentModeToLegacyMatureFictionMode, isAdultContentMode, resolveAdultContentMode } from "../../lib/ai/adultContentMode";
 import { getAdultContentProviderProfile } from "../../lib/ai/providerCapabilities";
@@ -157,6 +160,7 @@ function Section({
 export function StorySettingsDrawer({ storyId }: { storyId?: string }) {
   const navigate = useNavigate();
   const { storySettingsOpen, setStorySettingsOpen } = useUiPrefs();
+  const { skinKey: appSkinKey } = useTheme();
   const { aiSettings, getStoryById, getUniverseById, getPlayerCharacterById, getPlayerCharactersForUniverse, exportStory, promoteStoryPlayerCharacter, cleanupDuplicatePlayerCharacters, createSequel, updateStory, deleteStory, getStoryAIConfig, saveStoryAIConfig, dismissJobNotice, jobNotice } = useStoryEngine();
   const story = storyId ? getStoryById(storyId) : undefined;
   const playerCharacter = story ? getPlayerCharacterById(story.playerCharacterId) : undefined;
@@ -364,6 +368,19 @@ export function StorySettingsDrawer({ storyId }: { storyId?: string }) {
           </Section>
           <Section title="Recently deleted" description="Restore deleted messages" icon="bin" onOpen={scrollSectionIntoView}>
             <StoryDeletedMessagesBin storyId={story.id} onNotice={setNotice} onError={setError} />
+          </Section>
+          <Section title="Story skin" description="The look and layout for this story" icon="accent" onOpen={scrollSectionIntoView}>
+            <p className="mb-3 text-sm text-ink-muted">Changes straight away, and only for this story.</p>
+            <SkinPicker
+              allowAppDefault
+              appSkinKey={appSkinKey}
+              selectedKey={isSkinKey(story.skinKey) ? story.skinKey : null}
+              onSelect={(key) => {
+                void updateStory(story.id, { skinKey: key ?? undefined }).catch((err: unknown) =>
+                  setError(err instanceof Error ? err.message : "Couldn't change the skin."),
+                );
+              }}
+            />
           </Section>
           <Section title="Story accent" description="Colour styling for this story" icon="accent" onOpen={scrollSectionIntoView}>
             <ThemePicker accentOnly allowAppDefault appDefaultSelected={!fields.accentThemeKey} selectedKey={fields.accentThemeKey ?? "ruby"} customAccent={fields.accentThemeCustom} onSelectAppDefault={() => setFields((current) => ({ ...current, accentThemeKey: null }))} onSelectKey={(key) => isAccentThemeKey(key) && setFields((current) => ({ ...current, accentThemeKey: key }))} onCustomAccentChange={(value) => setFields((current) => ({ ...current, accentThemeCustom: value, accentThemeKey: "custom" }))} />

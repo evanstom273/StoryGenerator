@@ -363,7 +363,7 @@ function PinnableSection<T extends PinnableEntry>(
                             <Button
                               type="button"
                               size="sm"
-                              className="bg-rose-600 hover:bg-rose-500 text-white"
+                              className="bg-rose-600 hover:bg-rose-500 text-[#fff]"
                               disabled={saving}
                               onClick={() => {
                                 setConfirmDeleteId(null);

@@ -11,6 +11,8 @@ import { resolveMessageChapterBoundary } from "../../lib/storyText/chapterNaviga
 import { isStoryHistoryDividerMessage } from "../../lib/guidedChapterGeneration/storyHistoryDivider";
 import { ChapterPlanButton } from "./GuidedChapterSetupModal";
 import type { ResolvedSceneParticipant } from "../../lib/sceneParticipation";
+import { useEffectiveSkinKey } from "../../app/theming/ThemeContext";
+import { StorySkinTranscript } from "./StorySkinTranscript";
 
 type StoryTranscriptViewProps = {
   messages: StoryMessage[];
@@ -182,6 +184,20 @@ export function StoryTranscriptView({
   onBranchFromChapter,
 }: StoryTranscriptViewProps) {
   const effectiveSceneName = playerSceneName?.trim() || playerCharacterName;
+  const skin = useEffectiveSkinKey();
+  if (skin !== "default") {
+    return (
+      <StorySkinTranscript
+        skin={skin}
+        messages={messages}
+        playerName={effectiveSceneName}
+        chapters={chapters}
+        className={className}
+        highlightedMessageId={highlightedMessageId}
+        onBranchFromChapter={onBranchFromChapter}
+      />
+    );
+  }
   const chapterEndByMessageId = new Map<string, string>();
   const sortedChapters = [...(chapters ?? [])].sort((left, right) => left.endsAtIndex - right.endsAtIndex);
   for (const chapter of sortedChapters) {
