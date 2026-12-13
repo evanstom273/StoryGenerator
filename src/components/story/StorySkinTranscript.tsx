@@ -25,6 +25,8 @@ type StorySkinTranscriptProps = {
   skin: SkinKey;
   messages: StoryMessage[];
   playerName: string;
+  /** Other names the player character goes by (full name, aliases), so AI-written lines by them get player styling too. */
+  playerNames?: string[];
   chapters?: StoryChapter[];
   className?: string;
   highlightedMessageId?: string | null;
@@ -80,6 +82,24 @@ export function chapterNumberFromLabel(label: string): number | null {
   return total > 0 ? total : null;
 }
 
+function nameKey(value: string) {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/**
+ * True when a scene speaker label is the player character: their scene name,
+ * full name, an alias, or their first name on its own ("Jamie" for Jamie Peralta).
+ */
+export function isPlayerSpeaker(speaker: string, names: string[]): boolean {
+  const key = nameKey(speaker);
+  if (!key) return false;
+  return names.some((name) => {
+    const full = nameKey(name);
+    if (!full) return false;
+    return full === key || full.split(" ")[0] === key;
+  });
+}
+
 function formatClock(timestamp: string) {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return "";
@@ -100,15 +120,18 @@ function Entry({
   kind,
   tag,
   hue,
+  voicedByAi,
   children,
 }: {
   kind: EntryKind;
   tag?: string;
   hue?: number;
+  /** The player character's line, written by the AI rather than typed. */
+  voicedByAi?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={cn("se-entry", `se-${kind}`)} data-hue={hue}>
+    <div className={cn("se-entry", `se-${kind}`)} data-hue={hue} data-voiced={voicedByAi ? "ai" : undefined}>
       {tag ? <span className="se-tag">{tag}</span> : null}
       <div className="se-body">{children}</div>
     </div>
@@ -119,6 +142,7 @@ export function StorySkinTranscript({
   skin,
   messages,
   playerName,
+  playerNames,
   chapters,
   className,
   highlightedMessageId,
@@ -129,6 +153,7 @@ export function StorySkinTranscript({
     if (chapter.endsAtMessageId) chapterEndByMessageId.set(chapter.endsAtMessageId, chapter.label);
   }
 
+  const allPlayerNames = [playerName, ...(playerNames ?? [])].filter((name) => name?.trim());
   let chapterNumber = 0;
   let logNumber = 0;
   const nodes: ReactNode[] = [];
@@ -246,8 +271,16 @@ export function StorySkinTranscript({
             );
           }
           const speaker = normalizeSceneSpeakerLabel(block.speakerLabel) || "Unknown";
+          // The player character looks the same whoever wrote the line.
+          const byPlayer = isPlayerSpeaker(speaker, allPlayerNames);
           return (
-            <Entry key={blockIndex} kind="speech" tag={speaker} hue={hashHue(speaker)}>
+            <Entry
+              key={blockIndex}
+              kind={byPlayer ? "player" : "speech"}
+              tag={speaker}
+              hue={byPlayer ? undefined : hashHue(speaker)}
+              voicedByAi={byPlayer}
+            >
               <p className="se-line">{renderSegments(block.text.split("\n").join(" ").replace(/\s+/g, " ").trim())}</p>
             </Entry>
           );

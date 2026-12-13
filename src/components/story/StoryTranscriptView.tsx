@@ -178,6 +178,7 @@ export function StoryTranscriptView({
   messages,
   playerCharacterName,
   playerSceneName,
+  playerAliases,
   chapters,
   className,
   highlightedMessageId,
@@ -191,6 +192,7 @@ export function StoryTranscriptView({
         skin={skin}
         messages={messages}
         playerName={effectiveSceneName}
+        playerNames={[playerCharacterName, ...(playerAliases ?? [])]}
         chapters={chapters}
         className={className}
         highlightedMessageId={highlightedMessageId}

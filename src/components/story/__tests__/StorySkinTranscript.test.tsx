@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StoryMessage } from "../../../types/models";
-import { StorySkinTranscript, chapterNumberFromLabel, narrationTagFor } from "../StorySkinTranscript";
+import { StorySkinTranscript, chapterNumberFromLabel, isPlayerSpeaker, narrationTagFor } from "../StorySkinTranscript";
 import { isSkinKey, resolveEffectiveSkin, skins, SKIN_KEYS, googleFontsHref } from "../../../app/theming/skins";
 import { buildThemeCssVariables, readableAccentOn, resolveAccentHex } from "../../../app/theming/ThemeContext";
 
@@ -101,5 +101,29 @@ describe("skins with your accent theme", () => {
     expect(resolveAccentHex({ themeKey: "topaz", customAccent: "#000000", skinKey: "manuscript", useThemeAccent: true })).not.toBe("#F59E0B");
     expect(readableAccentOn("#6E2424", "#D9C59C", "light")).toBe("#6E2424");
     expect(resolveAccentHex({ themeKey: "custom", customAccent: "#123456", skinKey: "default", useThemeAccent: true })).toBe("#123456");
+  });
+});
+
+describe("player lines written by the AI", () => {
+  it("recognises the player by scene name, full name, alias or first name", () => {
+    const names = ["Jamie Peralta", "J-Dog"];
+    expect(isPlayerSpeaker("Jamie", names)).toBe(true);
+    expect(isPlayerSpeaker("jamie peralta", names)).toBe(true);
+    expect(isPlayerSpeaker("J-Dog", names)).toBe(true);
+    expect(isPlayerSpeaker("Mac", names)).toBe(false);
+    expect(isPlayerSpeaker("Peralta", names)).toBe(false);
+  });
+
+  it("styles them as the player, marked as AI-voiced", () => {
+    const html = renderToStaticMarkup(
+      <StorySkinTranscript
+        skin="neon"
+        playerName="Jamie"
+        playerNames={["Jamie Peralta"]}
+        messages={[{ id: "a", storyId: "s", role: "assistant", content: 'Mac: "Science."\n\nJamie: "Physics."', timestamp: "2026-12-13T15:28:00.000Z" }]}
+      />,
+    );
+    expect(html).toMatch(/se-entry se-speech" data-hue="\d"><span class="se-tag">Mac/);
+    expect(html).toContain('se-entry se-player" data-voiced="ai"><span class="se-tag">Jamie</span>');
   });
 });
