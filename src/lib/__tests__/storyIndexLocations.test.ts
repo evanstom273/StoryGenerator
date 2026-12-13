@@ -151,6 +151,7 @@ describe("story index locations", () => {
     expect(prompt).toContain("UNNAMED PLACES");
     expect(prompt).toContain("Jamie and Mac's high school");
     expect(prompt).toContain("ROOMS: rooms and areas inside a place go in that place's rooms list");
+    expect(prompt).toContain("CHECK EVERY PLACE ABOVE FOR ROOMS");
     expect(prompt).toContain("SUPPLIES AND KITS COUNT");
     expect(prompt).toContain("GIFTS AND TREATS, ALWAYS, ONE PER ITEM");
     expect(prompt).toContain("EVERYDAY THINGS FROM THE SECOND MENTION");

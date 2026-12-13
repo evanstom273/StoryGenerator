@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.15.0";
+export const APP_VERSION = "4.15.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.15.1": {
+    title: "Rooms From Your Descriptions",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "Rooms named in a place's description (your brownstone's bedrooms) are now picked up even when no scene has been set there yet; the indexer checks every place, not just the ones in the chapter it's reading",
+    ],
+    knownIssues: [],
+  },
   "4.15.0": {
     title: "Rooms",
     releasedAt: "2026-12-13T00:00:00+00:00",
