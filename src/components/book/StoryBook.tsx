@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import type { StoryChapter, StoryMessage } from "../../types/models";
 import type { SkinKey } from "../../app/theming/skins";
-import { StorySkinTranscript } from "../story/StorySkinTranscript";
+import { BookProse } from "./BookProse";
 import {
   BOOK_FONT_MAX,
   BOOK_FONT_MIN,
@@ -157,7 +157,7 @@ function animateTurn(overlay: HTMLElement, turn: Turn, newLayer: HTMLElement, ge
   else finish();
 }
 
-export function StoryBook({ storyId, title, universeName, playerName, playerFullName, playerNames, messages, chapters, skin, onClose }: StoryBookProps) {
+export function StoryBook({ storyId, title, universeName, playerName, playerFullName, messages, chapters, skin, onClose }: StoryBookProps) {
   useBookSerif(skin === "default");
   const sections = useMemo(() => buildBookSections(messages, chapters), [chapters, messages]);
   const chapterSections = sections.filter((section) => section.kind === "chapter");
@@ -344,7 +344,6 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
     });
   };
 
-  const layoutSkin: SkinKey = skin === "default" ? "manuscript" : skin;
   const chapterNumber = section.kind === "chapter" ? chapterSections.indexOf(section) + 1 : 0;
   const progress = sections.length > 1 ? (sectionIndex + viewToFraction(view, views)) / (sections.length - 1) : 0;
 
@@ -438,13 +437,7 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
                       {!chapterSections.length ? <p className="se-book-empty">Nothing written yet.</p> : null}
                     </div>
                   ) : (
-                    <StorySkinTranscript
-                      skin={layoutSkin}
-                      messages={section.messages}
-                      playerName={playerName}
-                      playerNames={playerNames}
-                      chapters={chapters}
-                    />
+                    <BookProse messages={section.messages} playerName={playerName} />
                   )}
                 </div>
               </div>
