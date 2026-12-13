@@ -11,7 +11,7 @@ import type {
 import type { StoryEngineRepository } from "./repository";
 import type { AIProvider } from "./ai/types";
 import { processIndexingBatch } from "./ai/storyIndexingPipeline";
-import { buildIndexingSetupContext } from "./ai/indexingSetupContext";
+import { buildIndexingSetupContext, resolveSetupSheets } from "./ai/indexingSetupContext";
 import { resolveIndexInheritanceParentId } from "./storyBranching";
 import { sortByTimestampAsc } from "./dates";
 import { createInheritedStoryIndex } from "./storyInheritance";
@@ -399,7 +399,10 @@ async function loadIndexingSetupContext(
     repository.listPlayerCharacters(),
     repository.getUniverse(story.universeId),
   ]);
-  return buildIndexingSetupContext({ story, playerCharacter, allCharacters, universe });
+  return {
+    context: buildIndexingSetupContext({ story, playerCharacter, allCharacters, universe }),
+    sheets: resolveSetupSheets({ story, playerCharacter, allCharacters }),
+  };
 }
 
 /**
@@ -443,7 +446,7 @@ export async function updateStoryIndexToCurrent(
   }
 
   const groups = groupMessagesByChapter(pendingMessages, existingChapters, allMessages);
-  const setupContext = await loadIndexingSetupContext(repository, story, playerCharacter);
+  const { context: setupContext, sheets: setupSheets } = await loadIndexingSetupContext(repository, story, playerCharacter);
   let currentIndex: StoryIndex = existingIndex ?? {
     id: `story-index:${storyId}`,
     storyId,
@@ -472,6 +475,7 @@ export async function updateStoryIndexToCurrent(
       model,
       signal,
       setupContext,
+      setupSheets,
     });
 
     processedCount += 1;
@@ -541,7 +545,7 @@ export async function rebuildFullStoryIndex(
   }
 
   const groups = groupMessagesByChapter(allMessages, existingChapters);
-  const setupContext = await loadIndexingSetupContext(repository, story, playerCharacter);
+  const { context: setupContext, sheets: setupSheets } = await loadIndexingSetupContext(repository, story, playerCharacter);
 
   // A sequel rebuild starts from its parent's index, then reconstructs only
   // this story's contribution. Standalone stories still start completely clean.
@@ -565,6 +569,7 @@ export async function rebuildFullStoryIndex(
       model,
       signal,
       setupContext,
+      setupSheets,
     });
 
     processedCount += 1;

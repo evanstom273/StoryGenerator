@@ -5,6 +5,19 @@ import { resolveStoryImportedCharacters } from "../storyImportedCharacters";
 
 const MAX_LINKED_FIELD_CHARS = 700;
 
+/** Every sheet in the story's setup besides the player's: imported characters and sheets linked from them. */
+export function resolveSetupSheets(params: {
+	story: Pick<Story, "importedCharacterIds" | "playerCharacterId">;
+	playerCharacter: PlayerCharacter;
+	allCharacters: PlayerCharacter[];
+}): PlayerCharacter[] {
+	const { story, playerCharacter, allCharacters } = params;
+	const imported = resolveStoryImportedCharacters(story, allCharacters).filter((c) => c.id !== playerCharacter.id);
+	const linked = resolveLinkedCharacterSheets([playerCharacter, ...imported], allCharacters).map((entry) => entry.character);
+	const seen = new Set<string>();
+	return [...imported, ...linked].filter((c) => c.id !== playerCharacter.id && !seen.has(c.id) && Boolean(seen.add(c.id)) && Boolean(c.name?.trim()));
+}
+
 function sheetLines(character: PlayerCharacter) {
 	const aliases = normalizePlayerCharacterAliases(character.aliases);
 	return [

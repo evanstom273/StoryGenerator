@@ -160,6 +160,38 @@ export interface ProcessIndexingBatchParams {
   signal?: AbortSignal;
   /** Pre-story canon (player sheet, linked sheets, universe); see buildIndexingSetupContext. */
   setupContext?: string | null;
+  /** Imported and linked sheets: they start in the index like the player does. */
+  setupSheets?: PlayerCharacter[];
+}
+
+/** Status for a character who's in the index from the setup but hasn't been in a scene yet. */
+export const NOT_YET_APPEARED = "Not yet appeared";
+
+/**
+ * Puts the story's other sheets (imported and linked characters) into the index
+ * before the indexer runs, so it sees them with IDs and matches rather than duplicates.
+ */
+export function seedSetupCharacters(index: StoryIndex, sheets: PlayerCharacter[], now = new Date().toISOString()): StoryIndex {
+  const characters = [...index.characters];
+  let changed = false;
+  for (const sheet of sheets) {
+    const names = [sheet.name, ...(sheet.aliases ?? [])].filter((n): n is string => Boolean(n?.trim()));
+    if (characters.some((c) => c.id === sheet.id) || names.some((n) => matchExistingCharacter(n, characters))) continue;
+    const about = [sheet.characterConcept, sheet.background].map((v) => v?.trim()).filter(Boolean).join(" ");
+    characters.push({
+      id: sheet.id,
+      canonicalName: sheet.name.trim(),
+      aliases: Array.from(new Set((sheet.aliases ?? []).map((a) => a.trim()).filter(Boolean))),
+      ...(sheet.pronouns?.trim() ? { pronouns: sheet.pronouns.trim() } : {}),
+      description: about.length > 600 ? `${about.slice(0, 597)}…` : about,
+      status: NOT_YET_APPEARED,
+      developments: [],
+      provenance: [],
+      updatedAt: now,
+    });
+    changed = true;
+  }
+  return changed ? { ...index, characters } : index;
 }
 
 export function normalizeNameKey(name: string): string {
@@ -626,9 +658,11 @@ export function buildIndexingPrompt(params: {
           "### Using the Story Setup (Strict):",
           "- Facts stated in the Story Setup (family ties, marriages, roles, occupations, history) are established canon from before the transcript began, as authoritative as the transcript. The transcript overrides them only where it explicitly changes something.",
           "- 'Canonize conservatively' applies to inferences drawn from the transcript, not to facts the Story Setup states. Do not downgrade a stated relationship into a vaguer one because a scene has not restated it.",
-          "- For characters who have appeared in the transcript, record relationships established by the Story Setup with their specific nature (for example 'father and son', 'mother and son', 'married partners', 'family chef and household'), never vague labels such as 'guardian dynamic', 'household member', or 'household authority figure'. Use Story Setup roles in character descriptions.",
+          "- STARTING CAST: characters with a sheet in the Story Setup are already in the character list above (some marked \"Not yet appeared\"). Also create a character record for anyone the Story Setup sheets NAME with a stated role or tie (parent, sibling, partner, child, best friend, boss, roommate), using their full name, with status \"Not yet appeared\" if they haven't been in the transcript yet. Don't add any other canon characters until the transcript brings them in.",
+          "- When a character with status \"Not yet appeared\" appears in the transcript, set their status to what's true now.",
+          "- For the player, the sheeted characters and everyone the sheets name, record relationships established by the Story Setup with their specific nature (for example 'father and son', 'mother and son', 'married partners', 'family chef and household'), never vague labels such as 'guardian dynamic', 'household member', or 'household authority figure'. Use Story Setup roles in character descriptions.",
           "- When a transcript character matches a Story Setup sheet or a well-known canon character, use their full name (for example from the sheet) as the canonical name and keep the short name as an alias.",
-          "- Do not create character or relationship records for Story Setup characters who have not yet appeared in the transcript.",
+          "- Record those Story Setup relationships even before a scene has them together; until one does, set state to \"Not yet seen together\" and leave developments empty.",
           "",
         ]
       : []),
@@ -1684,12 +1718,27 @@ export async function processIndexingBatch(
     chapterLabel,
     chapterId,
     messages,
-    existingIndex,
     provider,
     apiKey,
     model,
     signal,
   } = params;
+
+  const existingIndex =
+    params.setupSheets?.length
+      ? seedSetupCharacters(
+          params.existingIndex ?? {
+            id: `story-index:${story.id}`,
+            storyId: story.id,
+            chapterSummaries: [],
+            characters: [],
+            relationships: [],
+            indexedMessageCount: 0,
+            updatedAt: new Date().toISOString(),
+          },
+          params.setupSheets,
+        )
+      : params.existingIndex;
 
   if (!messages.length) {
     return existingIndex ?? {
