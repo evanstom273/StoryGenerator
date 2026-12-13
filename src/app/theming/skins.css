@@ -200,7 +200,7 @@ html[data-skin="starship"] body {
   border: 1px solid rgb(var(--accent-rgb) / 0.45); box-shadow: 0 0 16px rgb(var(--accent-rgb) / 0.15);
 }
 .se-transcript[data-layout="starship"] .se-player .se-tag,
-.se-transcript[data-layout="starship"] .se-author .se-tag { background: rgb(var(--accent-rgb)); color: #0a1230; }
+.se-transcript[data-layout="starship"] .se-author .se-tag { background: rgb(var(--accent-rgb)); color: rgb(var(--accent-foreground-rgb)); }
 .se-transcript[data-layout="starship"] .se-system .se-tag { background: rgb(var(--divider-rgb)); color: rgb(var(--ink-rgb)); }
 .se-transcript[data-layout="starship"] .se-chapter-label {
   font: 700 0.8em/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.18em; color: #6fd3ff;
@@ -231,7 +231,7 @@ html[data-skin="grimoire"] .se-topbar { border-bottom: 3px double rgb(var(--divi
 .se-transcript[data-layout="grimoire"] .se-author {
   padding: 0.5em 0.8em; border: 1px solid rgb(var(--accent-rgb) / 0.45); background: rgb(var(--accent-rgb) / 0.07); font-style: italic;
 }
-.se-transcript[data-layout="grimoire"] .se-player .se-tag { font-style: normal; color: #e8c46e; }
+.se-transcript[data-layout="grimoire"] .se-player .se-tag { font-style: normal; color: rgb(var(--accent-secondary-rgb)); }
 .se-transcript[data-layout="grimoire"] .se-chapter { margin: 1.6em 0 0.6em; flex-wrap: nowrap; }
 .se-transcript[data-layout="grimoire"] .se-chapter::before,
 .se-transcript[data-layout="grimoire"] .se-chapter::after {
@@ -304,21 +304,27 @@ html[data-skin="retro"] .se-sidebar { border-color: #fff #404040 #404040 #fff; }
 .se-transcript[data-layout="retro"] .se-chapter-button { border-radius: 0; color: #000; border: 2px solid; border-color: #fff #404040 #404040 #fff; background: #c3c3c3; }
 .se-transcript[data-layout="retro"] .se-chapter-end { color: #4a4a4a; font-family: var(--font-display); text-transform: none; letter-spacing: 0; }
 
+/* With your own accent, the title bar and your name take its colour. */
+html[data-skin="retro"][data-accent="theme"] .se-topbar {
+  background: linear-gradient(90deg, color-mix(in srgb, rgb(var(--accent-rgb)) 72%, #000), color-mix(in srgb, rgb(var(--accent-rgb)) 85%, #fff));
+}
+html[data-accent="theme"] .se-transcript[data-layout="retro"] .se-player .se-tag { color: rgb(var(--accent-rgb)); }
+
 /* ═════════════ NEON: synthwave chat ═════════════ */
 
 html[data-skin="neon"] body {
   background:
-    linear-gradient(transparent 70%, rgb(255 62 165 / 0.08)),
+    linear-gradient(transparent 70%, rgb(var(--accent-rgb) / 0.08)),
     linear-gradient(180deg, #0b0716 0%, #130a24 60%, #1d0b2e 100%);
   background-attachment: fixed;
 }
 html[data-skin="neon"] h1 { letter-spacing: 0.04em; }
 html[data-skin="neon"] .se-btn-primary {
-  background: linear-gradient(135deg, #ff3ea5, #7b3bff); color: #fff; box-shadow: 0 0 16px rgb(255 62 165 / 0.5);
+  background: linear-gradient(135deg, rgb(var(--accent-rgb)), color-mix(in srgb, rgb(var(--accent-rgb)) 50%, #7b3bff)); color: rgb(var(--accent-foreground-rgb)); box-shadow: 0 0 16px rgb(var(--accent-rgb) / 0.5);
 }
 html[data-skin="neon"] .se-btn-secondary { border-color: rgb(45 226 230 / 0.6); box-shadow: 0 0 8px rgb(45 226 230 / 0.25); }
-html[data-skin="neon"] .se-panel { box-shadow: 0 0 0 1px rgb(255 62 165 / 0.25), 0 0 28px rgb(255 62 165 / 0.12); }
-html[data-skin="neon"] .se-topbar { border-bottom: 1px solid rgb(255 62 165 / 0.45); box-shadow: 0 1px 14px rgb(255 62 165 / 0.2); }
+html[data-skin="neon"] .se-panel { box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / 0.25), 0 0 28px rgb(var(--accent-rgb) / 0.12); }
+html[data-skin="neon"] .se-topbar { border-bottom: 1px solid rgb(var(--accent-rgb) / 0.45); box-shadow: 0 1px 14px rgb(var(--accent-rgb) / 0.2); }
 
 .se-transcript[data-layout="neon"] { gap: 0.7rem; line-height: 1.55; }
 .se-transcript[data-layout="neon"] .se-message { gap: 0.7rem; }
@@ -337,15 +343,15 @@ html[data-skin="neon"] .se-topbar { border-bottom: 1px solid rgb(255 62 165 / 0.
 .se-transcript[data-layout="neon"] .se-speech[data-hue="3"] .se-tag { color: #4ff0f3; text-shadow: 0 0 8px rgb(45 226 230 / 0.6); }
 .se-transcript[data-layout="neon"] .se-player,
 .se-transcript[data-layout="neon"] .se-author {
-  align-self: flex-end; border-radius: 16px 16px 4px 16px; background: rgb(255 62 165 / 0.14);
-  border-color: #ff3ea5; box-shadow: 0 0 14px rgb(255 62 165 / 0.4);
+  align-self: flex-end; border-radius: 16px 16px 4px 16px; background: rgb(var(--accent-rgb) / 0.14);
+  border-color: rgb(var(--accent-rgb)); box-shadow: 0 0 14px rgb(var(--accent-rgb) / 0.4);
 }
 .se-transcript[data-layout="neon"] .se-player .se-tag,
-.se-transcript[data-layout="neon"] .se-author .se-tag { text-align: right; color: #ff5cb8; text-shadow: 0 0 8px rgb(255 62 165 / 0.8); }
+.se-transcript[data-layout="neon"] .se-author .se-tag { text-align: right; color: rgb(var(--accent-secondary-rgb)); text-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.8); }
 .se-transcript[data-layout="neon"] .se-narration { color: #cbbff0; font-style: italic; padding: 0 0.25rem; }
 .se-transcript[data-layout="neon"] .se-chapter-label {
-  font: 700 0.75em/1 var(--font-display); letter-spacing: 0.16em; text-transform: uppercase; color: #ff5cb8;
-  padding: 0.5em 1.2em; border: 1px solid #ff3ea5; border-radius: 999px;
-  text-shadow: 0 0 8px rgb(255 62 165 / 0.8); box-shadow: 0 0 12px rgb(255 62 165 / 0.45), inset 0 0 8px rgb(255 62 165 / 0.25);
+  font: 700 0.75em/1 var(--font-display); letter-spacing: 0.16em; text-transform: uppercase; color: rgb(var(--accent-secondary-rgb));
+  padding: 0.5em 1.2em; border: 1px solid rgb(var(--accent-rgb)); border-radius: 999px;
+  text-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.8); box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.45), inset 0 0 8px rgb(var(--accent-rgb) / 0.25);
 }
 .se-transcript[data-layout="neon"] .se-chapter-end { color: #4ff0f3; text-shadow: 0 0 8px rgb(45 226 230 / 0.6); }

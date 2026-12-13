@@ -13,6 +13,10 @@ import { googleFontsHref, isSkinKey, resolveEffectiveSkin, skins, type SkinDefin
 const STORAGE_KEY = "story-engine:theme";
 const CUSTOM_ACCENT_KEY = "story-engine:theme:customAccent";
 const SKIN_KEY = "story-engine:skin";
+const SKIN_ACCENT_KEY = "story-engine:skin:accent";
+
+/** "skin": skins use their own accent. "theme": they take your accent theme. */
+export type SkinAccentMode = "skin" | "theme";
 
 export type StoryThemeOverride = {
   themeKey: AccentThemeKey;
@@ -46,6 +50,10 @@ type ThemeContextValue = {
   setStorySkinOverride: (next: SkinKey | null) => void;
   effectiveSkinKey: SkinKey;
   skin: SkinDefinition;
+  skinAccentMode: SkinAccentMode;
+  setSkinAccentMode: (next: SkinAccentMode) => void;
+  /** True when the accent theme (app or story) is what's colouring the current skin. */
+  usingThemeAccentOnSkin: boolean;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -222,10 +230,42 @@ function readStoredCustomAccent() {
   }
 }
 
-export function buildThemeCssVariables(params: { themeKey: ThemeKey; customAccent: string; skinKey?: SkinKey }) {
+/**
+ * Nudges an accent towards the skin's text colour until it reads against the
+ * skin's background, so Topaz on Manuscript paper or Crimson on Starship navy
+ * stay legible. Accents that already read are returned unchanged.
+ */
+export function readableAccentOn(accentHex: string, bgHex: string, tone: "dark" | "light", minRatio = 3.6) {
+  const accent = hexToRgbTriplet(accentHex);
+  const bg = hexToRgbTriplet(bgHex);
+  if (!accent || !bg) return accentHex;
+  const towards = tone === "light" ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 };
+  const bgLum = relativeLuminance(bg);
+  let current = accent;
+  for (let step = 0; step < 12 && contrastRatio(relativeLuminance(current), bgLum) < minRatio; step += 1) {
+    current = mixRgb(current, towards, 0.12);
+  }
+  const hex = (value: number) => value.toString(16).padStart(2, "0");
+  return `#${hex(current.r)}${hex(current.g)}${hex(current.b)}`.toUpperCase();
+}
+
+/**
+ * The accent in effect. A skin uses its own accent unless the person chose to
+ * bring their accent theme along (or the story picked an accent), in which
+ * case the theme's accent is used, made readable on the skin.
+ */
+export function resolveAccentHex(params: { themeKey: ThemeKey; customAccent: string; skinKey?: SkinKey; useThemeAccent?: boolean }) {
+  const skin = params.skinKey ? skins[params.skinKey] : undefined;
+  const themeAccent = params.themeKey === "custom" ? params.customAccent : themes[params.themeKey].accent;
+  if (!skin?.palette) return themeAccent;
+  if (!params.useThemeAccent) return skin.palette.accent;
+  return readableAccentOn(themeAccent, skin.palette.bg, skin.tone);
+}
+
+export function buildThemeCssVariables(params: { themeKey: ThemeKey; customAccent: string; skinKey?: SkinKey; useThemeAccent?: boolean }) {
   const skinPalette = params.skinKey ? skins[params.skinKey]?.palette : undefined;
   const base = skinPalette ?? themes[params.themeKey];
-  const accent = skinPalette ? skinPalette.accent : params.themeKey === "custom" ? params.customAccent : base.accent;
+  const accent = resolveAccentHex(params);
 
   const accentRgb = hexToRgbTriplet(accent) ?? { r: 124, g: 58, b: 237 };
   const accentForegroundRgb = getContrastingTextRgb(accentRgb);
@@ -328,6 +368,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return "default";
   });
   const [storySkinOverride, setStorySkinOverrideState] = useState<SkinKey | null>(null);
+  const [skinAccentMode, setSkinAccentModeState] = useState<SkinAccentMode>(() => {
+    try {
+      return localStorage.getItem(SKIN_ACCENT_KEY) === "theme" ? "theme" : "skin";
+    } catch {}
+    return "skin";
+  });
+  // A story that picked its own accent always gets it, whatever the skin.
+  const useThemeAccent = skinAccentMode === "theme" || storyThemeOverride !== null;
   const effectiveSkinKey = resolveEffectiveSkin(skinKey, storySkinOverride);
   const skin = skins[effectiveSkinKey];
 
@@ -339,9 +387,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const theme = useMemo(() => {
     const themeBase = themes[effectiveTheme.themeKey];
     const base = skin.palette ? { ...themeBase, ...skin.palette, name: skin.name, description: skin.description } : themeBase;
-    const accent = skin.palette
-      ? skin.palette.accent
-      : effectiveTheme.themeKey === "custom" ? effectiveTheme.customAccent : base.accent;
+    const accent = resolveAccentHex({
+      themeKey: effectiveTheme.themeKey,
+      customAccent: effectiveTheme.customAccent,
+      skinKey: effectiveSkinKey,
+      useThemeAccent,
+    });
     const accentRgb = hexToRgbTriplet(accent) ?? { r: 124, g: 58, b: 237 };
     const derived = deriveAccentVariants(accentRgb, skin.tone);
 
@@ -358,7 +409,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       accentGradientStart: derived.accentGradientStart,
       accentGradientEnd: derived.accentGradientEnd,
     };
-  }, [effectiveTheme.customAccent, effectiveTheme.themeKey, skin]);
+  }, [effectiveSkinKey, effectiveTheme.customAccent, effectiveTheme.themeKey, skin, useThemeAccent]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -366,16 +417,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       themeKey: effectiveTheme.themeKey,
       customAccent: effectiveTheme.customAccent,
       skinKey: effectiveSkinKey,
+      useThemeAccent,
     });
     Object.entries(cssVars).forEach(([key, value]) => {
       root.style.setProperty(key, value);
     });
     applySkinToDocument(skins[effectiveSkinKey]);
+    root.dataset.accent = skins[effectiveSkinKey].palette && useThemeAccent ? "theme" : "skin";
 
     try {
       localStorage.setItem(STORAGE_KEY, themeKey);
     } catch {}
-  }, [customAccent, effectiveSkinKey, effectiveTheme.customAccent, effectiveTheme.themeKey, themeKey]);
+  }, [customAccent, effectiveSkinKey, effectiveTheme.customAccent, effectiveTheme.themeKey, themeKey, useThemeAccent]);
+
+  const setSkinAccentMode = useCallback((next: SkinAccentMode) => {
+    setSkinAccentModeState(next);
+    try {
+      localStorage.setItem(SKIN_ACCENT_KEY, next);
+    } catch {}
+  }, []);
 
   useEffect(() => {
     try {
@@ -428,8 +488,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setStorySkinOverride,
       effectiveSkinKey,
       skin,
+      skinAccentMode,
+      setSkinAccentMode,
+      usingThemeAccentOnSkin: Boolean(skin.palette) && useThemeAccent,
     }),
     [
+      skinAccentMode,
+      setSkinAccentMode,
+      useThemeAccent,
       effectiveSkinKey,
       setSkinKey,
       setStorySkinOverride,

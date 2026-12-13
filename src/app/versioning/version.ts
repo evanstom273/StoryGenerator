@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.11.0";
+export const APP_VERSION = "4.11.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.11.1": {
+    title: "Skins with Your Accent",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Skins can now use your accent theme: Copper Neon, Emerald Starship, Ruby Manuscript and so on. In Settings → Theme, pick \"My accent\" under App accent (choosing an accent while a skin is on does it too)",
+      "A story's own accent from Story Settings now applies on top of any skin",
+      "Retro Desktop's title bar and your name in the chat take your accent when you use one",
+    ],
+    fixed: ["Very light or dark accents are adjusted slightly on a skin so names and labels stay readable (Topaz on Manuscript paper, for example)"],
+    knownIssues: [],
+  },
   "4.11.0": {
     title: "Skins",
     releasedAt: "2026-12-13T00:00:00+00:00",

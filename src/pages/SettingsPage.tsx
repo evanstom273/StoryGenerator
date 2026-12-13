@@ -174,7 +174,7 @@ export function SettingsPage() {
   } = useStoryEngine();
 
   const { openChangelog, openChangelogHistory } = useChangelog();
-  const { themeKey, setThemeKey, theme, customAccent, setCustomAccent, skinKey, setSkinKey } = useTheme();
+  const { themeKey, setThemeKey, theme, customAccent, setCustomAccent, skinKey, setSkinKey, skinAccentMode, setSkinAccentMode } = useTheme();
   const [customAccentError, setCustomAccentError] = useState<string | null>(null);
   const [activeProviderType, setActiveProviderType] = useState<AIProviderType>(
     resolveVisibleProvider(aiSettings?.activeProviderType),
@@ -777,23 +777,45 @@ export function SettingsPage() {
           <Panel variant="flat">
             <div className="flex items-center justify-between gap-3">
               <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">App accent</div>
-              <Badge variant="accent">{skinKey === "default" ? theme.name : "Set by skin"}</Badge>
+              <Badge variant="accent">{skinKey !== "default" && skinAccentMode === "skin" ? `${skins[skinKey].name}'s own` : theme.name}</Badge>
             </div>
             {skinKey !== "default" ? (
-              <p className="mt-2 text-sm text-ink-muted">
-                {skins[skinKey].name} brings its own colours. Accents and the accessibility themes apply to the StoryEngine skin.
-              </p>
+              <div className="mt-3 space-y-2">
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Accent with this skin">
+                  {([
+                    ["skin", `${skins[skinKey].name}'s own`, "The colours the skin was designed with"],
+                    ["theme", "My accent", "Your accent below, on this skin's paper and fonts"],
+                  ] as const).map(([mode, label, help]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={skinAccentMode === mode}
+                      onClick={() => setSkinAccentMode(mode)}
+                      className={`rounded-[10px] border px-3 py-2.5 text-left transition ${skinAccentMode === mode ? "border-accent bg-accent/10" : "border-divider hover:border-accent/40"}`}
+                    >
+                      <div className="text-sm font-semibold text-ink">{label}</div>
+                      <div className="mt-0.5 text-xs leading-5 text-ink-muted">{help}</div>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs leading-5 text-ink-muted">
+                  Very light or dark accents are adjusted a little so they stay readable on the skin. Stories with their own accent always use it.
+                </p>
+              </div>
             ) : null}
-            <div className={skinKey === "default" ? "mt-4" : "mt-4 opacity-60"}>
+            <div className={skinKey === "default" || skinAccentMode === "theme" ? "mt-4" : "mt-4 opacity-60"}>
               <ThemePicker
                 selectedKey={themeKey}
                 customAccent={customAccent}
                 onSelectKey={(key) => {
                   setThemeKey(key);
+                  if (skinKey !== "default") setSkinAccentMode("theme");
                   setCustomAccentError(null);
                 }}
                 onCustomAccentChange={(value) => {
                   const applied = setCustomAccent(value);
+                  if (applied && skinKey !== "default") setSkinAccentMode("theme");
                   setCustomAccentError(applied ? null : "Enter a valid hex colour (#RRGGBB).");
                 }}
               />
