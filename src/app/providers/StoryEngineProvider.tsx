@@ -501,9 +501,13 @@ interface StoryEngineContextValue {
    * Moves stories (and, optionally, characters only they use) into the Vault. Every
    * vault copy is uploaded and verified before anything is removed from the device.
    */
-  vaultStories: (storyIds: string[], characterIds?: string[]) => Promise<{ stories: number; characters: number }>;
+  vaultStories: (
+    storyIds: string[],
+    characterIds?: string[],
+    onProgress?: (done: number, total: number) => void,
+  ) => Promise<{ stories: number; characters: number }>;
   /** Moves character sheets no library story uses into the Vault. */
-  vaultCharacters: (characterIds: string[]) => Promise<number>;
+  vaultCharacters: (characterIds: string[], onProgress?: (done: number, total: number) => void) => Promise<number>;
   /** Puts a vaulted story (with any of its vaulted characters) or character back in the library. */
   restoreFromVault: (key: string) => Promise<{ title: string; restoredCharacters: string[]; warnings: string[] }>;
   /** Deletes a vault copy for good. */
@@ -2956,7 +2960,7 @@ export function StoryEngineProvider({
   }, []);
 
   const vaultStories = useCallback(
-    async (storyIds: string[], characterIds: string[] = []) => {
+    async (storyIds: string[], characterIds: string[] = [], onProgress?: (done: number, total: number) => void) => {
       assertVaultReady();
       const allStories = await repository.listStoryCatalog();
       const leaving = allStories.filter((story) => storyIds.includes(story.id));
@@ -2968,9 +2972,13 @@ export function StoryEngineProvider({
         }
       }
       // 1. Upload and verify every vault copy. Nothing is removed if any upload fails.
+      const total = leaving.length + characterIds.length;
+      let done = 0;
+      onProgress?.(done, total);
       for (const story of leaving) {
         const records = await repository.getStoryVaultRecords(story.id);
         await uploadVaultBundle(buildStoryVaultBundle(story, records));
+        onProgress?.(++done, total);
       }
       const characters: PlayerCharacter[] = [];
       for (const characterId of characterIds) {
@@ -2978,6 +2986,7 @@ export function StoryEngineProvider({
         if (!character) continue;
         await uploadVaultBundle(buildCharacterVaultBundle(character));
         characters.push(character);
+        onProgress?.(++done, total);
       }
       // 2. Only now remove them from the device (sync carries the removal to other devices).
       for (const story of leaving) await repository.deleteStory(story.id);
@@ -2990,7 +2999,7 @@ export function StoryEngineProvider({
   );
 
   const vaultCharacters = useCallback(
-    async (characterIds: string[]) => {
+    async (characterIds: string[], onProgress?: (done: number, total: number) => void) => {
       assertVaultReady();
       const allStories = await repository.listStoryCatalog();
       const characters: PlayerCharacter[] = [];
@@ -3001,7 +3010,12 @@ export function StoryEngineProvider({
         if (blocker) throw new Error(`${character.name} can't go in the Vault: ${blocker}`);
         characters.push(character);
       }
-      for (const character of characters) await uploadVaultBundle(buildCharacterVaultBundle(character));
+      let done = 0;
+      onProgress?.(done, characters.length);
+      for (const character of characters) {
+        await uploadVaultBundle(buildCharacterVaultBundle(character));
+        onProgress?.(++done, characters.length);
+      }
       for (const character of characters) await repository.deletePlayerCharacter(character.id);
       await hydrate(false);
       return characters.length;
