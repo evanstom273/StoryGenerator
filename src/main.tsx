@@ -4,6 +4,7 @@ import { App } from "./app/App";
 import { registerPwaServiceWorker } from "./lib/pwaRegistration";
 import "./index.css";
 import "./app/theming/skins.css";
+import "./app/theming/book.css";
 
 void registerPwaServiceWorker();
 
