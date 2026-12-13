@@ -6,6 +6,9 @@ import { StoryListRow } from "../components/story/StoryListRow";
 import { useStoryEngine } from "../app/providers/StoryEngineProvider";
 import { getUniverseIds } from "../lib/universeIds";
 import { useUiPrefs } from "../app/ui/UiPrefsContext";
+import { Button } from "../components/ui/Button";
+import { VaultStoriesDialog } from "../components/vault/VaultDialogs";
+import { cn } from "../utils/cn";
 
 export function StoriesPage() {
   const {
@@ -16,9 +19,20 @@ export function StoriesPage() {
   } = useStoryEngine();
   const { showArchivedStories } = useUiPrefs();
 
-  const [statusFilter, setStatusFilter] = useState<"active" | "archived" | "favorites" | "all">(
+  const [statusFilter, setStatusFilter] = useState<"active" | "favorites" | "all">(
     showArchivedStories ? "all" : "active",
   );
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [vaultIds, setVaultIds] = useState<string[] | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const toggle = (id: string) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const [sortMode, setSortMode] = useState<"updated" | "created" | "alpha">("updated");
   const [universeFilter, setUniverseFilter] = useState<string>("all");
 
@@ -28,8 +42,8 @@ export function StoriesPage() {
     if (statusFilter === "favorites") {
       result = result.filter((story) => Boolean(story.isFavorite));
     } else if (statusFilter !== "all") {
-      const wantArchived = statusFilter === "archived";
-      result = result.filter((story) => Boolean(story.isArchived) === wantArchived);
+      // Archived stories wait on the Vault page to be moved out (Archive became the Vault).
+      result = result.filter((story) => !story.isArchived);
     }
 
     if (universeFilter !== "all") {
@@ -67,10 +81,48 @@ export function StoriesPage() {
                 Stories are your active channels. Pick one and keep writing.
               </p>
             </div>
-            <Link to="/stories/new" className={buttonClasses()}>
-              New Story
-            </Link>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSelecting((current) => !current);
+                  setSelected(new Set());
+                }}
+              >
+                {selecting ? "Done" : "Select"}
+              </Button>
+              <Link to="/stories/new" className={buttonClasses()}>
+                New Story
+              </Link>
+            </div>
           </div>
+
+          {notice ? (
+            <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">
+              {notice}{" "}
+              <Link to="/vault" className="underline">
+                Open the Vault
+              </Link>
+            </div>
+          ) : null}
+
+          {selecting ? (
+            <div className="sticky top-14 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-accent/30 bg-app-elevated/95 px-4 py-2.5 backdrop-blur">
+              <span className="text-sm text-ink">{selected.size} selected</span>
+              <button
+                type="button"
+                className="text-[12px] font-medium text-accent-soft hover:text-accent"
+                onClick={() =>
+                  setSelected(selected.size === filteredStories.length ? new Set() : new Set(filteredStories.map((story) => story.id)))
+                }
+              >
+                {selected.size === filteredStories.length ? "Select none" : "Select all shown"}
+              </button>
+              <Button size="sm" className="ml-auto" disabled={!selected.size} onClick={() => setVaultIds([...selected])}>
+                Move {selected.size || ""} to Vault
+              </Button>
+            </div>
+          ) : null}
 
           <div className="grid gap-3 rounded-xl border border-divider/[0.6] bg-app px-[18px] py-[15px] md:grid-cols-3">
             <label className="space-y-2">
@@ -83,7 +135,6 @@ export function StoriesPage() {
                 onChange={(event) => setStatusFilter(event.target.value as any)}
               >
                 <option value="active">Active</option>
-                <option value="archived">Archived</option>
                 <option value="favorites">Favorites</option>
                 <option value="all">All</option>
               </select>
@@ -125,9 +176,28 @@ export function StoriesPage() {
 
           <div className="space-y-2">
             {filteredStories.map((story) => (
-              <StoryListRow
+              <div
                 key={story.id}
+                className={cn(selecting && "cursor-pointer")}
+                onClickCapture={
+                  selecting
+                    ? (event) => {
+                        // In Select mode a tap selects instead of opening the story.
+                        event.preventDefault();
+                        event.stopPropagation();
+                        toggle(story.id);
+                      }
+                    : undefined
+                }
+              >
+              <StoryListRow
                 story={story}
+                active={selecting && selected.has(story.id)}
+                actions={
+                  selecting ? (
+                    <input type="checkbox" readOnly checked={selected.has(story.id)} aria-label={`Select ${story.title}`} className="mt-1" />
+                  ) : undefined
+                }
                 universeName={getUniverseIds(story)
                   .map((universeId) => getUniverseById(universeId)?.name ?? "Unknown universe")
                   .join(", ")}
@@ -136,6 +206,7 @@ export function StoriesPage() {
                 }
                 to={`/stories/${story.id}`}
               />
+              </div>
             ))}
           </div>
         </section>
@@ -150,6 +221,19 @@ export function StoriesPage() {
           }
         />
       )}
+      {vaultIds ? (
+        <VaultStoriesDialog
+          storyIds={vaultIds}
+          onClose={() => setVaultIds(null)}
+          onDone={(result) => {
+            setSelecting(false);
+            setSelected(new Set());
+            setNotice(
+              `Moved ${result.stories} stor${result.stories === 1 ? "y" : "ies"}${result.characters ? ` and ${result.characters} character${result.characters === 1 ? "" : "s"}` : ""} to the Vault.`,
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }

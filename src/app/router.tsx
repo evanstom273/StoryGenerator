@@ -21,6 +21,7 @@ import { StoryWorkspacePage } from "../pages/StoryWorkspacePage";
 import { UniverseDetailPage } from "../pages/UniverseDetailPage";
 import { UniverseFormPage } from "../pages/UniverseFormPage";
 import { UniversesPage } from "../pages/UniversesPage";
+import { VaultPage } from "../pages/VaultPage";
 
 export const router = createBrowserRouter([
   {
@@ -86,6 +87,10 @@ export const router = createBrowserRouter([
       {
         path: "settings",
         element: <SettingsPage />,
+      },
+      {
+        path: "vault",
+        element: <VaultPage />,
       },
       {
         path: "developer-notes",

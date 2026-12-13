@@ -6,6 +6,7 @@ import {
   SettingsIcon,
   StoriesIcon,
   UniversesIcon,
+  VaultIcon,
 } from "../components/icons";
 
 export const navigationItems: NavigationItem[] = [
@@ -32,6 +33,12 @@ export const navigationItems: NavigationItem[] = [
     to: "/universes",
     description: "Store world context, wiki links, and future imports.",
     icon: UniversesIcon,
+  },
+  {
+    label: "Vault",
+    to: "/vault",
+    description: "Stories and characters moved out of your library, kept safe in the cloud.",
+    icon: VaultIcon,
   },
   {
     label: "Settings",

@@ -9,10 +9,12 @@ import { useStoryEngine } from "../app/providers/StoryEngineProvider";
 import { formatDate } from "../lib/dates";
 import { getUniverseIds } from "../lib/universeIds";
 import { PlayerCharacterSheetView } from "../components/characters/PlayerCharacterSheetView";
+import { VaultCharactersDialog } from "../components/vault/VaultDialogs";
 
 export function PlayerCharacterDetailPage() {
   const { characterId } = useParams();
   const navigate = useNavigate();
+  const [vaultOpen, setVaultOpen] = useState(false);
   const {
     deletePlayerCharacter,
     getPlayerCharacterById,
@@ -84,12 +86,25 @@ export function PlayerCharacterDetailPage() {
             >
               Edit
             </Link>
+            <Button variant="secondary" onClick={() => setVaultOpen(true)}>
+              Move to Vault
+            </Button>
             <Button variant="ghost" onClick={handleDelete}>
               Delete
             </Button>
           </div>
         }
       />
+
+      {vaultOpen ? (
+        <VaultCharactersDialog
+          characterIds={[activeCharacter.id]}
+          onClose={() => setVaultOpen(false)}
+          onDone={(count) => {
+            if (count) navigate("/vault");
+          }}
+        />
+      ) : null}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
         <div className="space-y-5">

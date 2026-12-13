@@ -68,6 +68,17 @@ export function UniversesIcon(props: IconProps) {
   );
 }
 
+export function VaultIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="12" cy="12" r="3.5" />
+      <path d="M12 8.5v-1M12 16.5v-1M8.5 12h-1M16.5 12h-1" />
+      <path d="M6 20v1.5M18 20v1.5" />
+    </SvgIcon>
+  );
+}
+
 export function SettingsIcon(props: IconProps) {
   return (
     <SvgIcon {...props}>

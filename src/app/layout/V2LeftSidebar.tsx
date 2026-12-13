@@ -269,6 +269,18 @@ export function V2LeftSidebar({
       <div className="flex flex-shrink-0 flex-col gap-2 border-t border-[#161616] px-[18px] py-2.5">
         <div className="flex items-center justify-between">
         <span className="font-mono text-[10px] text-white/28">v{APP_VERSION}</span>
+        <div className="flex items-center gap-3">
+        <Link
+          to="/vault"
+          onClick={onNavigate}
+          className="flex items-center gap-1.5 text-white/38 transition hover:text-white/40"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <circle cx="12" cy="12" r="3.5" />
+          </svg>
+          <span className="text-[11px]">Vault</span>
+        </Link>
         <Link
           to="/settings"
           onClick={onNavigate}
@@ -296,6 +308,7 @@ export function V2LeftSidebar({
           </svg>
           <span className="text-[11px]">Settings</span>
         </Link>
+        </div>
         </div>
       </div>
 
