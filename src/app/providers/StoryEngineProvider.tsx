@@ -258,7 +258,14 @@ import {
   payRecurring,
   reconcileMoneyWithMessages,
 } from "../../lib/storyMoney";
-import { payOutBets } from "../../lib/storySystems";
+import {
+  buildPhoneExtractionPrompt,
+  mentionsTexting,
+  mergePhone,
+  parseSystemsExtraction,
+  payOutBets,
+  reconcileSentTexts,
+} from "../../lib/storySystems";
 import {
 	buildStoryImportedCharacterAllowlist,
 	normalizeStoryImportedCharacterIds,
@@ -522,6 +529,8 @@ interface StoryEngineContextValue {
   payStoryRecurring: (storyId: string, recurringId: string) => Promise<void>;
   /** Re-checks recent replies for money changes (runs automatically after replies, edits and deletes). */
   syncStoryMoney: (storyId: string) => Promise<void>;
+  /** Experimental phone: drops texts whose turn is gone and pulls new texts out of the latest reply. */
+  syncStoryPhone: (storyId: string) => Promise<void>;
   queueGuidedChapterJob: (
     storyId: string,
     opts: { entry: GuidedChapterGenerationEntry; plan: GuidedChapterPlan },
@@ -2945,6 +2954,83 @@ export function StoryEngineProvider({
     [getNormalizedAISettings, repository, resolveAIProfile, withMoneyLock, writeStoryMoney],
   );
 
+  const phoneSyncedRef = useRef(new Map<string, string>());
+  const phoneSyncRunningRef = useRef(new Set<string>());
+  const syncStoryPhone = useCallback(
+    async (storyId: string) => {
+      if (phoneSyncRunningRef.current.has(storyId)) return;
+      const story = await repository.getStory(storyId);
+      if (!story?.experiments?.phone) return;
+      phoneSyncRunningRef.current.add(storyId);
+      try {
+        const messages = sortByTimestampAsc(await repository.listStoryMessages(storyId));
+        const playerTurns = messages.filter((m) => m.role === "user").map((m) => m.content);
+
+        // 1. Texts sent from the phone whose turn was deleted (or never went in) come off.
+        const before = await repository.getStoryIndex(storyId);
+        if (before?.phone?.length) {
+          const reconciled = reconcileSentTexts(before.phone, playerTurns);
+          if (reconciled.changed) await saveStoryIndexEntries(storyId, { phone: reconciled.chats });
+        }
+
+        // 2. The newest reply's texts go on the phone straight away (the index catches up later).
+        const reply = [...messages].reverse().find((m) => m.role === "assistant");
+        if (!reply) return;
+        const at = messages.indexOf(reply);
+        const turn = [...messages.slice(0, at)].reverse().find((m) => m.role === "user");
+        const key = `${reply.id}:${reply.content.length}:${reply.content.slice(-40)}`;
+        if (phoneSyncedRef.current.get(storyId) === key) return;
+        phoneSyncedRef.current.set(storyId, key);
+        if (!mentionsTexting(`${turn?.content ?? ""}\n${reply.content}`)) return;
+
+        const settings = await getNormalizedAISettings();
+        if (!settings) return;
+        const storyConfig = await repository.getStoryAIConfig(storyId);
+        const providerType = storyConfig?.providerType ?? settings.activeProviderType;
+        const { apiKey, model } = await resolveAIProfile(providerType, storyConfig?.model, "indexing");
+        const provider = createAIProvider(providerType);
+        const player = await repository.getPlayerCharacter(story.playerCharacterId);
+        const current = await repository.getStoryIndex(storyId);
+        const prompt = buildPhoneExtractionPrompt({
+          playerName: player?.name ?? "the player",
+          characterNames: (current?.characters ?? []).map((c) => c.canonicalName),
+          chats: current?.phone ?? [],
+          turn: turn?.content ?? "",
+          reply: reply.content,
+        });
+        const response = await generateResponseWithRetry({
+          providerType,
+          provider,
+          apiKey,
+          model,
+          messages: [
+            { role: "system", content: prompt.system },
+            { role: "user", content: prompt.user },
+          ],
+          maxTokens: 1200,
+          temperature: 0,
+          jsonMode: true,
+        });
+        let found: ReturnType<typeof parseSystemsExtraction>["phone"];
+        try {
+          const raw = response.content.slice(response.content.indexOf("{"), response.content.lastIndexOf("}") + 1);
+          found = parseSystemsExtraction(JSON.parse(raw) as Record<string, unknown>).phone;
+        } catch {
+          return;
+        }
+        if (!found?.length) return;
+        const latest = await repository.getStoryIndex(storyId);
+        const phone = mergePhone(latest?.phone ?? [], found, [reply.id], new Date().toISOString());
+        await saveStoryIndexEntries(storyId, { phone });
+      } catch (error) {
+        console.warn("Phone check failed", error);
+      } finally {
+        phoneSyncRunningRef.current.delete(storyId);
+      }
+    },
+    [getNormalizedAISettings, repository, resolveAIProfile, saveStoryIndexEntries],
+  );
+
   const payStoryRecurring = useCallback(
     async (storyId: string, recurringId: string) => {
       await withMoneyLock(storyId, async () => {
@@ -5092,6 +5178,7 @@ export function StoryEngineProvider({
         await touchStory(currentMessage.storyId);
         await hydrate(false);
         void syncStoryMoney(currentMessage.storyId);
+        void syncStoryPhone(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -5118,6 +5205,7 @@ export function StoryEngineProvider({
         await touchStory(currentMessage.storyId);
         await hydrate(false);
         void syncStoryMoney(currentMessage.storyId);
+        void syncStoryPhone(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -5620,6 +5708,7 @@ export function StoryEngineProvider({
         await touchStory(storyId);
         await hydrate(false);
         void syncStoryMoney(storyId);
+        void syncStoryPhone(storyId);
 
         return nextAssistantMessage;
       },
@@ -5640,6 +5729,7 @@ export function StoryEngineProvider({
         await touchStory(currentMessage.storyId);
         await hydrate(false);
         void syncStoryMoney(currentMessage.storyId);
+        void syncStoryPhone(currentMessage.storyId);
       },
       async listDeletedMessages(storyId) {
         const { kept, expired } = partitionDeletedMessages(await repository.listDeletedStoryMessages(storyId));
@@ -5662,6 +5752,7 @@ export function StoryEngineProvider({
         await touchStory(record.storyId);
         await hydrate(false);
         void syncStoryMoney(record.storyId);
+        void syncStoryPhone(record.storyId);
         return record.message;
       },
       async permanentlyDeleteMessage(id) {
@@ -6007,6 +6098,7 @@ export function StoryEngineProvider({
       updateStoryMoney,
       payStoryRecurring,
       syncStoryMoney,
+      syncStoryPhone,
       queueGuidedChapterJob,
       cancelGuidedChapterGeneration,
       generateGuidedChapterPlan,
@@ -7561,6 +7653,7 @@ export function StoryEngineProvider({
         await touchStory(storyId);
         await hydrate(false);
         void syncStoryMoney(storyId);
+        void syncStoryPhone(storyId);
 
         return { message: assistantMessage };
       },
@@ -7605,6 +7698,7 @@ export function StoryEngineProvider({
     updateStoryMoney,
     payStoryRecurring,
     syncStoryMoney,
+    syncStoryPhone,
   ]);
 
   sendChatMessageRef.current = value.sendChatMessage;

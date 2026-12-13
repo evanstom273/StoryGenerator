@@ -129,8 +129,27 @@ describe("scoreboards, health and phone", () => {
   });
 
   it("writes a phone turn the story can reply to", () => {
-    expect(phoneTurnText("Jamie", { name: "", members: ["Jamie", "Mac"], isGroup: false }, "where are you")).toBe('Jamie texts Mac: "where are you"');
-    expect(phoneTurnText("Jamie", { name: "Peralta Squad", members: ["Jamie", "Mac", "Ellie"], isGroup: true }, "dinner?")).toBe('Jamie texts the Peralta Squad group chat: "dinner?"');
+    expect(phoneTurnText("Jamie", { name: "", members: ["Jamie", "Mac"], isGroup: false }, "where are you")).toBe('Director: *Jamie texts Mac: ("where are you")*');
+    expect(phoneTurnText("Jamie", { name: "", members: ["Jamie", "Amy Peralta", "Jake Peralta"], isGroup: true }, "dinner?")).toBe(
+      'Director: *Jamie texts the group chat (Amy Peralta, Jake Peralta): ("dinner?")*',
+    );
+  });
+
+  it("takes a phone text off when its turn is deleted, and spots exchanges worth checking", async () => {
+    const { reconcileSentTexts, mentionsTexting, chatLabel } = await import("../storySystems");
+    const chat = { id: "c", name: "", aliases: [], members: ["Jamie", "Amy Peralta", "Jake Peralta"], isGroup: true, developments: [], provenance: [], updatedAt: now,
+      messages: [
+        { id: "a", from: "Jamie", text: "CGM said 150", sentByPlayer: true },
+        { id: "b", from: "Jamie", text: "CGM said 150", sentByPlayer: true },
+        { id: "c", from: "Amy", text: "Thank you!" },
+      ] };
+    const kept = reconcileSentTexts([chat], ['Director: *Jamie texts the group chat (Amy Peralta, Jake Peralta): ("CGM said 150")*']);
+    expect(kept.chats[0]!.messages.map((m) => m.id)).toEqual(["a", "c"]);
+    const gone = reconcileSentTexts([chat], []);
+    expect(gone.chats[0]!.messages.map((m) => m.id)).toEqual(["c"]);
+    expect(mentionsTexting("a green speech bubble pops up on both their devices")).toBe(true);
+    expect(mentionsTexting("Mac argues about the air fryer.")).toBe(false);
+    expect(chatLabel(chat, "Jamie")).toBe("Amy, Jake");
   });
 });
 
