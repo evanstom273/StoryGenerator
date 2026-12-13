@@ -4,6 +4,9 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        // "white" overlays (bg-white/5, border-white/10, text-white/40...) follow
+        // --sheen-rgb so light skins turn them into dark tints instead of vanishing.
+        white: "rgb(var(--sheen-rgb, 255 255 255) / <alpha-value>)",
         app: "rgb(var(--app-rgb) / <alpha-value>)",
         "app-elevated": "rgb(var(--app-elevated-rgb) / <alpha-value>)",
         panel: "rgb(var(--panel-rgb) / <alpha-value>)",
@@ -31,7 +34,10 @@ module.exports = {
         hero: "0 28px 120px rgba(0, 0, 0, 0.7)",
       },
       fontFamily: {
+        display: ["var(--font-display, var(--font-body, Inter))", "ui-sans-serif", "system-ui", "sans-serif"],
+        story: ["var(--font-story, var(--font-body, Inter))", "ui-sans-serif", "system-ui", "sans-serif"],
         sans: [
+          "var(--font-body, Inter)",
           "Inter",
           "ui-sans-serif",
           "system-ui",

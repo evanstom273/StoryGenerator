@@ -46,6 +46,8 @@ import { formatDateTime } from "../lib/dates";
 import { useDebouncedEffect } from "../lib/useDebouncedEffect";
 import { TutorialSettingsTab } from "../components/settings/TutorialSettingsTab";
 import { ThemePicker } from "../components/settings/ThemePicker";
+import { SkinPicker } from "../components/settings/SkinPicker";
+import { skins } from "../app/theming/skins";
 import { ProviderSelect } from "../components/settings/ProviderSelect";
 import {
 	ALL_AI_PROVIDERS,
@@ -172,7 +174,7 @@ export function SettingsPage() {
   } = useStoryEngine();
 
   const { openChangelog, openChangelogHistory } = useChangelog();
-  const { themeKey, setThemeKey, theme, customAccent, setCustomAccent } = useTheme();
+  const { themeKey, setThemeKey, theme, customAccent, setCustomAccent, skinKey, setSkinKey } = useTheme();
   const [customAccentError, setCustomAccentError] = useState<string | null>(null);
   const [activeProviderType, setActiveProviderType] = useState<AIProviderType>(
     resolveVisibleProvider(aiSettings?.activeProviderType),
@@ -761,10 +763,28 @@ export function SettingsPage() {
         <div className="space-y-5">
           <Panel variant="flat">
             <div className="flex items-center justify-between gap-3">
-              <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">App accent</div>
-              <Badge variant="accent">{theme.name}</Badge>
+              <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Skin</div>
+              <Badge variant="accent">{skins[skinKey].name}</Badge>
             </div>
+            <p className="mt-2 text-sm text-ink-muted">
+              The whole look of the app, and how stories are laid out. Each story can also pick its own skin in its settings.
+            </p>
             <div className="mt-4">
+              <SkinPicker selectedKey={skinKey} onSelect={(key) => setSkinKey(key ?? "default")} />
+            </div>
+          </Panel>
+
+          <Panel variant="flat">
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">App accent</div>
+              <Badge variant="accent">{skinKey === "default" ? theme.name : "Set by skin"}</Badge>
+            </div>
+            {skinKey !== "default" ? (
+              <p className="mt-2 text-sm text-ink-muted">
+                {skins[skinKey].name} brings its own colours. Accents and the accessibility themes apply to the StoryEngine skin.
+              </p>
+            ) : null}
+            <div className={skinKey === "default" ? "mt-4" : "mt-4 opacity-60"}>
               <ThemePicker
                 selectedKey={themeKey}
                 customAccent={customAccent}

@@ -1,3 +1,4 @@
+import { isSkinKey } from "../theming/skins";
 import {
   createUniverseRecord,
   updateUniverseRecord,
@@ -4822,6 +4823,14 @@ export function StoryEngineProvider({
             nextStory.accentThemeCustom = patch.accentThemeCustom.trim();
           } else {
             delete nextStory.accentThemeCustom;
+          }
+        }
+
+        if ("skinKey" in patch) {
+          if (patch.skinKey && isSkinKey(patch.skinKey)) {
+            nextStory.skinKey = patch.skinKey;
+          } else {
+            delete nextStory.skinKey;
           }
         }
 

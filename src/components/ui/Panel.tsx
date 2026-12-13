@@ -25,6 +25,7 @@ export function Panel({
   return (
     <div
       className={cn(
+        "se-panel",
         paddings[padding],
         variant === "flat"
           ? "rounded-[10px] border border-divider/[0.35] bg-app-elevated"

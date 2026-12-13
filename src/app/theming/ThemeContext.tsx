@@ -8,9 +8,11 @@ import {
   type ReactNode,
 } from "react";
 import { themes, type ThemeDefinition, type ThemeKey, type AccentThemeKey, isAccentThemeKey } from "./themes";
+import { googleFontsHref, isSkinKey, resolveEffectiveSkin, skins, type SkinDefinition, type SkinKey } from "./skins";
 
 const STORAGE_KEY = "story-engine:theme";
 const CUSTOM_ACCENT_KEY = "story-engine:theme:customAccent";
+const SKIN_KEY = "story-engine:skin";
 
 export type StoryThemeOverride = {
   themeKey: AccentThemeKey;
@@ -36,6 +38,14 @@ type ThemeContextValue = {
   storyThemeOverride: StoryThemeOverride | null;
   setStoryThemeOverride: (override: StoryThemeOverride | null) => void;
   effectiveThemeKey: ThemeKey;
+  /** The app-wide skin chosen in Settings. */
+  skinKey: SkinKey;
+  setSkinKey: (next: SkinKey) => void;
+  /** A story's own skin, set while that story is open. */
+  storySkinOverride: SkinKey | null;
+  setStorySkinOverride: (next: SkinKey | null) => void;
+  effectiveSkinKey: SkinKey;
+  skin: SkinDefinition;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -157,11 +167,12 @@ function getContrastingTextRgb(accentRgb: { r: number; g: number; b: number }) {
   return blackRatio >= whiteRatio ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 };
 }
 
-function deriveAccentVariants(accentRgb: { r: number; g: number; b: number }) {
-  const white = { r: 255, g: 255, b: 255 };
-  const accentSecondary = mixRgb(accentRgb, white, 0.32);
-  const accentSoft = mixRgb(accentRgb, white, 0.62);
-  const accentHover = mixRgb(accentRgb, white, 0.18);
+function deriveAccentVariants(accentRgb: { r: number; g: number; b: number }, tone: "dark" | "light" = "dark") {
+  // Softer accents are lighter on dark backgrounds; on paper they need to go darker.
+  const towards = tone === "light" ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 };
+  const accentSecondary = mixRgb(accentRgb, towards, tone === "light" ? 0.12 : 0.32);
+  const accentSoft = mixRgb(accentRgb, towards, tone === "light" ? 0.22 : 0.62);
+  const accentHover = mixRgb(accentRgb, towards, 0.18);
 
   return {
     accentSecondary,
@@ -211,9 +222,10 @@ function readStoredCustomAccent() {
   }
 }
 
-export function buildThemeCssVariables(params: { themeKey: ThemeKey; customAccent: string }) {
-  const base = themes[params.themeKey];
-  const accent = params.themeKey === "custom" ? params.customAccent : base.accent;
+export function buildThemeCssVariables(params: { themeKey: ThemeKey; customAccent: string; skinKey?: SkinKey }) {
+  const skinPalette = params.skinKey ? skins[params.skinKey]?.palette : undefined;
+  const base = skinPalette ?? themes[params.themeKey];
+  const accent = skinPalette ? skinPalette.accent : params.themeKey === "custom" ? params.customAccent : base.accent;
 
   const accentRgb = hexToRgbTriplet(accent) ?? { r: 124, g: 58, b: 237 };
   const accentForegroundRgb = getContrastingTextRgb(accentRgb);
@@ -227,7 +239,7 @@ export function buildThemeCssVariables(params: { themeKey: ThemeKey; customAccen
   const textSoftRgb = hexToRgbTriplet(base.textSoft) ?? { r: 219, g: 228, b: 240 };
   const textMutedRgb = hexToRgbTriplet(base.textMuted) ?? { r: 148, g: 163, b: 184 };
 
-  const derived = deriveAccentVariants(accentRgb);
+  const derived = deriveAccentVariants(accentRgb, params.skinKey ? skins[params.skinKey]?.tone : "dark");
 
   return {
     "--app-rgb": toCssRgbTriplet(bgRgb),
@@ -257,6 +269,43 @@ export function buildThemeCssVariables(params: { themeKey: ThemeKey; customAccen
   } as const;
 }
 
+const SKIN_FONT_LINK_ID = "story-engine-skin-fonts";
+
+/** Puts the skin's hooks on <html>: data attributes, font variables and its web fonts. */
+export function applySkinToDocument(skin: SkinDefinition) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.dataset.skin = skin.key;
+  root.dataset.tone = skin.tone;
+  root.style.colorScheme = skin.tone;
+  root.style.backgroundColor = skin.palette?.bg ?? "";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", skin.palette?.bg ?? "#0A0A0A");
+  if (skin.fonts) {
+    root.style.setProperty("--font-body", skin.fonts.body);
+    root.style.setProperty("--font-display", skin.fonts.display);
+    root.style.setProperty("--font-story", skin.fonts.story);
+  } else {
+    root.style.removeProperty("--font-body");
+    root.style.removeProperty("--font-display");
+    root.style.removeProperty("--font-story");
+  }
+  const href = googleFontsHref(skin);
+  const existing = document.getElementById(SKIN_FONT_LINK_ID) as HTMLLinkElement | null;
+  if (!href) {
+    existing?.remove();
+    return;
+  }
+  if (existing) {
+    if (existing.href !== href) existing.href = href;
+    return;
+  }
+  const link = document.createElement("link");
+  link.id = SKIN_FONT_LINK_ID;
+  link.rel = "stylesheet";
+  link.href = href;
+  document.head.appendChild(link);
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [themeKey, setThemeKeyState] = useState<ThemeKey>(() => {
     try {
@@ -271,17 +320,30 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const [storyThemeOverride, setStoryThemeOverrideState] = useState<StoryThemeOverride | null>(null);
 
+  const [skinKey, setSkinKeyState] = useState<SkinKey>(() => {
+    try {
+      const stored = localStorage.getItem(SKIN_KEY);
+      if (isSkinKey(stored)) return stored;
+    } catch {}
+    return "default";
+  });
+  const [storySkinOverride, setStorySkinOverrideState] = useState<SkinKey | null>(null);
+  const effectiveSkinKey = resolveEffectiveSkin(skinKey, storySkinOverride);
+  const skin = skins[effectiveSkinKey];
+
   const effectiveTheme = useMemo(
     () => resolveEffectiveTheme(themeKey, customAccent, storyThemeOverride),
     [customAccent, storyThemeOverride, themeKey],
   );
 
   const theme = useMemo(() => {
-    const base = themes[effectiveTheme.themeKey];
-    const accent =
-      effectiveTheme.themeKey === "custom" ? effectiveTheme.customAccent : base.accent;
+    const themeBase = themes[effectiveTheme.themeKey];
+    const base = skin.palette ? { ...themeBase, ...skin.palette, name: skin.name, description: skin.description } : themeBase;
+    const accent = skin.palette
+      ? skin.palette.accent
+      : effectiveTheme.themeKey === "custom" ? effectiveTheme.customAccent : base.accent;
     const accentRgb = hexToRgbTriplet(accent) ?? { r: 124, g: 58, b: 237 };
-    const derived = deriveAccentVariants(accentRgb);
+    const derived = deriveAccentVariants(accentRgb, skin.tone);
 
     return {
       ...base,
@@ -296,22 +358,38 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       accentGradientStart: derived.accentGradientStart,
       accentGradientEnd: derived.accentGradientEnd,
     };
-  }, [effectiveTheme.customAccent, effectiveTheme.themeKey]);
+  }, [effectiveTheme.customAccent, effectiveTheme.themeKey, skin]);
 
   useEffect(() => {
     const root = document.documentElement;
     const cssVars = buildThemeCssVariables({
       themeKey: effectiveTheme.themeKey,
       customAccent: effectiveTheme.customAccent,
+      skinKey: effectiveSkinKey,
     });
     Object.entries(cssVars).forEach(([key, value]) => {
       root.style.setProperty(key, value);
     });
+    applySkinToDocument(skins[effectiveSkinKey]);
 
     try {
       localStorage.setItem(STORAGE_KEY, themeKey);
     } catch {}
-  }, [customAccent, effectiveTheme.customAccent, effectiveTheme.themeKey, themeKey]);
+  }, [customAccent, effectiveSkinKey, effectiveTheme.customAccent, effectiveTheme.themeKey, themeKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SKIN_KEY, skinKey);
+    } catch {}
+  }, [skinKey]);
+
+  const setSkinKey = useCallback((next: SkinKey) => {
+    setSkinKeyState(isSkinKey(next) ? next : "default");
+  }, []);
+
+  const setStorySkinOverride = useCallback((next: SkinKey | null) => {
+    setStorySkinOverrideState(isSkinKey(next) ? next : null);
+  }, []);
 
   const setThemeKey = useCallback((next: ThemeKey) => {
     setThemeKeyState(next);
@@ -344,8 +422,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       storyThemeOverride,
       setStoryThemeOverride,
       effectiveThemeKey: effectiveTheme.themeKey,
+      skinKey,
+      setSkinKey,
+      storySkinOverride,
+      setStorySkinOverride,
+      effectiveSkinKey,
+      skin,
     }),
     [
+      effectiveSkinKey,
+      setSkinKey,
+      setStorySkinOverride,
+      skin,
+      skinKey,
+      storySkinOverride,
       customAccent,
       effectiveTheme.themeKey,
       setCustomAccent,
@@ -366,4 +456,9 @@ export function useTheme() {
     throw new Error("useTheme must be used inside ThemeProvider.");
   }
   return context;
+}
+
+/** The skin in effect, or "default" outside a ThemeProvider (tests, previews). */
+export function useEffectiveSkinKey(): SkinKey {
+  return useContext(ThemeContext)?.effectiveSkinKey ?? "default";
 }

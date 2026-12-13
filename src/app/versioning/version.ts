@@ -8,9 +8,24 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.10.2";
+export const APP_VERSION = "4.11.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.11.0": {
+    title: "Skins",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Skins: six new looks for the whole app, each with its own colours, fonts and shapes. Pick one in Settings → Theme. The original StoryEngine look is still the default, with all the accents and accessibility themes",
+      "Manuscript: cream paper and a book serif. Stories read like typeset prose, with small-caps names and an illuminated first letter for each chapter",
+      "Case File: manila folder and a typewriter. Every turn is a typed report entry with the time, your turns are marked Subject Statement, and chapter ends get a stamp",
+      "Starship: navy console panels and amber readouts. Narration becomes numbered log entries (Log 4.01) and every speaker gets a tag",
+      "Grimoire: dark leather, gold trim and old print, with a gold initial letter at the start of each chapter",
+      "Retro Desktop: bevelled grey windows and a title bar. The story becomes a messenger chat (\"Jake says:\", \"Jamie (you) says:\")",
+      "Neon: synthwave glow. The story becomes a chat, with your turns on the right",
+      "Each story can have its own skin in Story Settings → Story skin, which changes straight away and only for that story",
+    ],
+    knownIssues: ["Skin fonts load from Google Fonts the first time you use a skin, then work offline"],
+  },
   "4.10.2": {
     title: "Vault Everything",
     releasedAt: "2026-12-13T00:00:00+00:00",

@@ -51,7 +51,7 @@ export function StoryExperimentalSettings({ story, playerName }: { story: Story;
               enabled ? "border-accent/60 bg-accent/70" : "border-divider bg-panel-muted",
             )}
           >
-            <span className={cn("absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow transition-all", enabled ? "left-[22px]" : "left-0.5")} />
+            <span className={cn("absolute top-0.5 h-[18px] w-[18px] rounded-full bg-[#fff] shadow transition-all", enabled ? "left-[22px]" : "left-0.5")} />
           </button>
         </div>
         {enabled && money ? <CurrencyEditor money={money} onChange={(patch) => void updateStoryMoney(story.id, (current) => (current ? { ...current, ...patch } : null))} /> : null}

@@ -37,7 +37,7 @@ export function buttonClasses({
     lg: "px-6 py-3 text-base",
   };
 
-  return cn(base, variants[variant], sizes[size], className);
+  return cn("se-btn", `se-btn-${variant}`, base, variants[variant], sizes[size], className);
 }
 
 export function Button({

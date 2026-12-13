@@ -20,6 +20,7 @@ import { STREAM_VALIDATION_MAX_ATTEMPTS } from "../lib/storyText/streamValidatio
 import { useUiPrefs } from "../app/ui/UiPrefsContext";
 import { cn } from "../utils/cn";
 import { useTheme } from "../app/theming/ThemeContext";
+import { isSkinKey } from "../app/theming/skins";
 import { type AccentThemeKey, isAccentThemeKey } from "../app/theming/themes";
 import { appendAdditiveText } from "../lib/ai/additiveJoin";
 import { resolveAssistMode } from "../lib/ai/playerAssistContext";
@@ -157,7 +158,7 @@ export function StoryWorkspacePage() {
     updateMessage,
     restoreDeletedMessage,
   } = useStoryEngine();
-  const { setStoryThemeOverride } = useTheme();
+  const { setStoryThemeOverride, setStorySkinOverride } = useTheme();
   const story = storyId ? getStoryById(storyId) : undefined;
   const universe = story ? getUniverseById(story.universeId) : undefined;
   const playerCharacter = story
@@ -432,6 +433,13 @@ export function StoryWorkspacePage() {
       setStoryThemeOverride(null);
     };
   }, [setStoryThemeOverride, story?.accentThemeCustom, story?.accentThemeKey]);
+
+  useEffect(() => {
+    setStorySkinOverride(isSkinKey(story?.skinKey) ? story.skinKey : null);
+    return () => {
+      setStorySkinOverride(null);
+    };
+  }, [setStorySkinOverride, story?.skinKey]);
 
 
   useEffect(() => {
