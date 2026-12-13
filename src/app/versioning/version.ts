@@ -8,9 +8,22 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.11.6";
+export const APP_VERSION = "4.12.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.12.0": {
+    title: "Reading Mode Is a Book",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Reading mode now opens your story as a book: real pages filled to fit the screen, with a 3D page turn that lifts at the spine",
+      "Swipe or tap the page edges to turn (arrow keys too); tap the middle for Contents, text size and Close",
+      "A title page (\"starring\" your character) and a contents page you can tap to jump to any chapter. Each chapter opens a third of the way down a fresh page, with a big first letter in the book skins",
+      "Two facing pages on a tablet, desktop, an unfolded Fold or a sideways phone; the right page turns over to become the next left",
+      "Remembers your place in each story, marked with a ribbon when you come back, and keeps it if you change the text size",
+      "Every skin has its own book: a dark serif paperback, tea-stained Manuscript on a wooden desk, a Case File folder marked Confidential, Starship log pages, a gold-ruled Grimoire, a Retro window on the teal desktop and a glowing Neon e-reader",
+    ],
+    knownIssues: [],
+  },
   "4.11.6": {
     title: "Your Character Looks Like You (Default Skin)",
     releasedAt: "2026-12-13T00:00:00+00:00",

@@ -1,0 +1,238 @@
+/*
+ * Reading mode as a book (StoryBook). Pages are CSS columns; each skin gets
+ * its own book: desk, paper, running heads and folios.
+ */
+
+.se-book {
+  --book-desk: #050505;
+  --book-paper: rgb(var(--panel-muted-rgb));
+  --book-ink: rgb(var(--ink-rgb));
+  --book-muted: rgb(var(--ink-muted-rgb));
+  --book-head-font: var(--font-display, var(--font-body, Inter));
+  --book-edge: rgb(0 0 0 / 0.35);
+  position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column;
+  background: var(--book-desk); color: var(--book-ink);
+  -webkit-user-select: none; user-select: none; touch-action: pan-y;
+}
+.se-book-desk {
+  position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+}
+.se-book-volume { position: relative; perspective: 2200px; }
+.se-book-layer, .se-book-overlay { position: absolute; inset: 0; }
+.se-book-overlay { pointer-events: none; perspective: 2200px; z-index: 5; }
+.se-book-overlay:empty { display: none; }
+
+.se-book-page {
+  position: absolute; top: 0; background: var(--book-paper); overflow: hidden;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.35);
+}
+.se-book-page[data-side="left"] { box-shadow: inset -26px 0 30px -24px var(--book-edge), 0 10px 40px rgb(0 0 0 / 0.35); }
+.se-book-page[data-side="right"] { box-shadow: inset 26px 0 30px -24px var(--book-edge), 0 10px 40px rgb(0 0 0 / 0.35); }
+.se-book-spine { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgb(0 0 0 / 0.25); pointer-events: none; }
+
+.se-book-head {
+  position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center;
+  font: 500 0.72rem/1 var(--book-head-font); letter-spacing: 0.16em; text-transform: uppercase; color: var(--book-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.se-book-folio {
+  position: absolute; bottom: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center;
+  font: 0.8rem/1 var(--book-head-font); color: var(--book-muted);
+}
+.se-book-ribbon {
+  position: absolute; top: 0; right: 14%; width: 16px; height: 64px; background: rgb(var(--accent-rgb));
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); box-shadow: 0 2px 6px rgb(0 0 0 / 0.3); z-index: 2;
+}
+
+.se-book-clip { position: absolute; overflow: hidden; }
+.se-book-strip {
+  column-fill: auto; font-size: var(--book-font-size); line-height: 1.6; color: var(--book-ink);
+  font-family: var(--font-story, var(--font-body, Inter));
+}
+
+/* The transcript inside a book: block flow so it splits cleanly across pages. */
+.se-book .se-transcript,
+.se-book .se-transcript .se-message { display: block; }
+.se-book .se-transcript { max-width: none; margin: 0; font-size: 1em; }
+.se-book .se-transcript .se-message + .se-message,
+.se-book .se-transcript .se-message + .se-chapter-end,
+.se-book .se-transcript .se-message .se-entry + .se-entry { margin-top: 0.7em; }
+.se-book .se-entry { break-inside: avoid-column; }
+.se-book .se-transcript[data-layout="manuscript"] .se-entry,
+.se-book .se-transcript[data-layout="grimoire"] .se-entry { break-inside: auto; }
+.se-book .se-transcript[data-layout="manuscript"] .se-message + .se-message,
+.se-book .se-transcript[data-layout="manuscript"] .se-message .se-entry + .se-entry { margin-top: 0; }
+.se-book .se-line { orphans: 2; widows: 2; }
+.se-book .se-highlight { outline: none; }
+
+/* Chapters open a third of the way down a fresh page. */
+.se-book .se-chapter {
+  display: flex; flex-direction: column; align-items: center; gap: 0.4em;
+  margin: calc(var(--book-content-h) * 0.2) 0 1.6em; break-after: avoid;
+}
+.se-book .se-chapter-label { font-size: 1.45em; }
+.se-book .se-chapter-actions { display: none; }
+
+/* Title page and contents. */
+.se-book-title-page {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  break-after: column; padding: 0 0.5em;
+}
+.se-book-title { margin: 0.4em 0 0.3em; font: 600 2.1em/1.15 var(--book-head-font); color: var(--book-ink); }
+.se-book-subtitle { font-style: italic; color: var(--book-muted); }
+.se-book-starring { margin-top: 2.4em; font-size: 0.75em; letter-spacing: 0.3em; text-transform: uppercase; color: var(--book-muted); }
+.se-book-player { margin-top: 0.3em; font: 600 1.25em/1.3 var(--book-head-font); color: rgb(var(--accent-rgb)); }
+.se-book-title-hint { margin-top: 4em; font-size: 0.72em; letter-spacing: 0.1em; color: var(--book-muted); opacity: 0.8; }
+.se-book-title-ornament { width: 3.2em; height: 1px; background: currentColor; color: rgb(var(--accent-rgb)); position: relative; }
+.se-book-title-ornament::after { content: "✦"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -55%); padding: 0 0.4em; background: var(--book-paper); font-size: 0.9em; }
+.se-book-contents-title { margin: calc(var(--book-content-h) * 0.08) 0 1.2em; text-align: center; font: 600 1.4em/1.2 var(--book-head-font); }
+.se-book-contents ol { list-style: none; margin: 0; padding: 0; }
+.se-book-contents li { break-inside: avoid; }
+.se-book-contents button {
+  display: flex; width: 100%; padding: 0.45em 0; border: 0; background: none; color: var(--book-ink);
+  font: inherit; text-align: left; cursor: pointer; border-bottom: 1px dotted rgb(var(--ink-muted-rgb) / 0.4);
+}
+.se-book-contents button:hover { color: rgb(var(--accent-rgb)); }
+.se-book-empty { text-align: center; color: var(--book-muted); font-style: italic; }
+
+/* Page-turn leaves. */
+.se-book-leaf { z-index: 2; will-change: transform; }
+.se-book-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--book-paper); box-shadow: 0 0 30px rgb(0 0 0 / 0.35); }
+.se-book-face-back { transform: rotateY(180deg); }
+.se-book-paper-back { background: var(--book-paper); filter: brightness(0.94); }
+.se-book-shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.se-book-shade-left { background: linear-gradient(90deg, rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.08) 30%, rgb(255 255 255 / 0.06) 70%, rgb(0 0 0 / 0.22)); }
+.se-book-shade-right { background: linear-gradient(270deg, rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.08) 30%, rgb(255 255 255 / 0.06) 70%, rgb(0 0 0 / 0.22)); }
+.se-book-slice > * { pointer-events: none; }
+
+/* Menu bars, shown by tapping the middle of the page. */
+.se-book-chrome { position: absolute; inset: 0; pointer-events: none; }
+.se-book-bar {
+  position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 1rem;
+  background: rgb(var(--app-rgb) / 0.94); color: rgb(var(--ink-rgb)); backdrop-filter: blur(8px);
+  font: 0.85rem/1.3 var(--font-body, Inter); transition: transform 220ms ease, opacity 220ms ease; opacity: 0; pointer-events: none;
+}
+.se-book-bar-top { top: 0; transform: translateY(-100%); padding-top: calc(0.6rem + env(safe-area-inset-top)); border-bottom: 1px solid rgb(var(--divider-rgb)); }
+.se-book-bar-bottom { bottom: 0; transform: translateY(100%); flex-direction: column; align-items: stretch; gap: 0.4rem; padding-bottom: calc(0.6rem + env(safe-area-inset-bottom)); border-top: 1px solid rgb(var(--divider-rgb)); }
+.se-book-chrome.is-open .se-book-bar { transform: none; opacity: 1; pointer-events: auto; }
+.se-book-bar button {
+  border: 1px solid rgb(var(--divider-rgb)); background: rgb(var(--panel-rgb)); color: rgb(var(--ink-rgb));
+  border-radius: 8px; padding: 0.4rem 0.7rem; font: inherit; cursor: pointer;
+}
+.se-book-bar button:disabled { opacity: 0.4; cursor: default; }
+.se-book-bar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.se-book-bar-actions { display: flex; gap: 0.4rem; }
+.se-book-progress { height: 3px; border-radius: 3px; background: rgb(var(--divider-rgb)); overflow: hidden; }
+.se-book-progress > div { height: 100%; background: rgb(var(--accent-rgb)); }
+.se-book-where { text-align: center; color: rgb(var(--ink-muted-rgb)); font-size: 0.8rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .se-book-bar { transition: none; }
+}
+
+/* ───────────── Each skin's book ───────────── */
+
+/* StoryEngine: a dark night-reading paperback in a serif. */
+.se-book[data-skin="default"] {
+  --book-desk: #030303;
+  --book-paper: #15130f;
+  --book-ink: #ece6d8;
+  --book-muted: #9a917f;
+  --font-story: "EB Garamond", Georgia, serif;
+  --book-head-font: "EB Garamond", Georgia, serif;
+}
+
+/* Manuscript: tea-stained paper on a wooden desk. */
+.se-book[data-skin="manuscript"] {
+  --book-desk: radial-gradient(ellipse at 50% 40%, #3a2716, #1d130a 80%);
+  --book-paper: rgb(var(--app-rgb));
+  --book-edge: rgb(80 50 15 / 0.45);
+  background: var(--book-desk);
+}
+.se-book[data-skin="manuscript"] .se-book-page,
+.se-book[data-skin="manuscript"] .se-book-face {
+  background:
+    radial-gradient(ellipse at center, transparent 55%, rgb(80 50 15 / 0.26) 100%),
+    radial-gradient(ellipse 40% 28% at 20% 24%, rgb(150 98 38 / 0.22), transparent 70%),
+    radial-gradient(ellipse 30% 24% at 74% 76%, rgb(140 88 30 / 0.2), transparent 70%),
+    rgb(var(--app-rgb));
+}
+
+/* Case File: manila pages in a folder on a desk blotter. */
+.se-book[data-skin="caseFile"] {
+  --book-desk: #2e3a2c;
+  --book-paper: rgb(var(--panel-rgb));
+  background: repeating-linear-gradient(45deg, #2e3a2c 0 14px, #2a3528 14px 28px);
+}
+.se-book[data-skin="caseFile"] .se-book-page { border-radius: 2px; }
+.se-book[data-skin="caseFile"] .se-book-head { justify-content: space-between; }
+.se-book[data-skin="caseFile"] .se-book-head::after { content: "CONFIDENTIAL"; color: rgb(var(--accent-rgb)); letter-spacing: 0.2em; font-size: 0.85em; }
+.se-book[data-skin="caseFile"] .se-book-folio:not(:empty)::before { content: "PAGE\00a0"; }
+
+/* Starship: log pages on a console. */
+.se-book[data-skin="starship"] {
+  --book-desk: radial-gradient(ellipse at 50% 0%, #10204a, #03060f 70%);
+  --book-paper: rgb(var(--app-elevated-rgb));
+  background: var(--book-desk);
+}
+.se-book[data-skin="starship"] .se-book-page { border: 1px solid rgb(var(--divider-rgb)); border-radius: 22px 6px 22px 6px; }
+.se-book[data-skin="starship"] .se-book-page::before {
+  content: ""; position: absolute; left: 0; top: 18%; bottom: 18%; width: 4px; background: rgb(var(--accent-rgb)); border-radius: 0 4px 4px 0;
+}
+.se-book[data-skin="starship"] .se-book-folio:not(:empty)::before { content: "LOG PAGE\00a0"; letter-spacing: 0.14em; }
+
+/* Grimoire: a leather-bound tome with gold rules. */
+.se-book[data-skin="grimoire"] {
+  --book-desk: radial-gradient(ellipse at 50% 40%, #3a2412, #120a05 80%);
+  --book-paper: rgb(var(--app-elevated-rgb));
+  background: var(--book-desk);
+}
+.se-book[data-skin="grimoire"] .se-book-page::after {
+  content: ""; position: absolute; inset: 12px; border: 3px double rgb(var(--accent-rgb) / 0.5); pointer-events: none;
+}
+.se-book[data-skin="grimoire"] .se-book-folio:not(:empty)::before { content: "~\00a0"; }
+.se-book[data-skin="grimoire"] .se-book-folio:not(:empty)::after { content: "\00a0~"; }
+
+/* Retro Desktop: the book is a window on a teal desktop. */
+.se-book[data-skin="retro"] {
+  --book-desk: #0e7c7b;
+  --book-paper: #ffffff;
+  --book-ink: #000;
+  --book-muted: #3d3d3d;
+}
+.se-book[data-skin="retro"] .se-book-page { border: 2px solid; border-color: #dfdfdf #404040 #404040 #dfdfdf; box-shadow: 3px 3px 0 rgb(0 0 0 / 0.35); }
+.se-book[data-skin="retro"] .se-book-head {
+  height: 30px !important; justify-content: flex-start; padding-inline: 8px !important; margin: 4px; letter-spacing: 0;
+  background: linear-gradient(90deg, #0a1f7a, #2f6bd1); color: #fff; text-transform: none; font-size: 0.85rem;
+}
+html[data-accent="theme"] .se-book[data-skin="retro"] .se-book-head:not(:empty) { background: linear-gradient(90deg, color-mix(in srgb, rgb(var(--accent-rgb)) 72%, #000), color-mix(in srgb, rgb(var(--accent-rgb)) 85%, #fff)); }
+.se-book[data-skin="retro"] .se-book-head:empty { background: #c3c3c3; }
+.se-book[data-skin="retro"] .se-book-folio:not(:empty)::before { content: "Page\00a0"; }
+.se-book[data-skin="retro"] .se-transcript[data-layout="retro"] { border: 0; padding: 0; background: none; }
+.se-book[data-skin="retro"] .se-transcript[data-layout="retro"] .se-chapter { margin-inline: 0; }
+
+/* Neon: a glowing e-reader in the dark. */
+.se-book[data-skin="neon"] {
+  --book-desk: #05030b;
+  --book-paper: #0d0818;
+  background:
+    linear-gradient(transparent 65%, rgb(var(--accent-rgb) / 0.1)),
+    #05030b;
+}
+.se-book[data-skin="neon"] .se-book-page {
+  border: 1px solid rgb(var(--accent-rgb) / 0.45);
+  box-shadow: 0 0 24px rgb(var(--accent-rgb) / 0.22), inset 0 0 40px rgb(var(--accent-rgb) / 0.05);
+  border-radius: 14px;
+}
+.se-book[data-skin="neon"] .se-book-head,
+.se-book[data-skin="neon"] .se-book-folio { color: rgb(var(--accent-secondary-rgb)); text-shadow: 0 0 6px rgb(var(--accent-rgb) / 0.6); }
+.se-book[data-skin="neon"] .se-book-ribbon { box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.8); }
+
+/* Bubbles in block flow: player on the right, others on the left. */
+.se-book .se-transcript[data-layout="neon"] .se-speech,
+.se-book .se-transcript[data-layout="neon"] .se-player,
+.se-book .se-transcript[data-layout="neon"] .se-author { width: fit-content; }
+.se-book .se-transcript[data-layout="neon"] .se-player,
+.se-book .se-transcript[data-layout="neon"] .se-author { margin-left: auto; }

@@ -19,7 +19,8 @@ import { useStoryEngine } from "../app/providers/StoryEngineProvider";
 import { STREAM_VALIDATION_MAX_ATTEMPTS } from "../lib/storyText/streamValidationPolicy";
 import { useUiPrefs } from "../app/ui/UiPrefsContext";
 import { cn } from "../utils/cn";
-import { useTheme } from "../app/theming/ThemeContext";
+import { useEffectiveSkinKey, useTheme } from "../app/theming/ThemeContext";
+import { StoryBook } from "../components/book/StoryBook";
 import { isSkinKey } from "../app/theming/skins";
 import { type AccentThemeKey, isAccentThemeKey } from "../app/theming/themes";
 import { appendAdditiveText } from "../lib/ai/additiveJoin";
@@ -159,6 +160,7 @@ export function StoryWorkspacePage() {
     restoreDeletedMessage,
   } = useStoryEngine();
   const { setStoryThemeOverride, setStorySkinOverride } = useTheme();
+  const effectiveSkin = useEffectiveSkinKey();
   const story = storyId ? getStoryById(storyId) : undefined;
   const universe = story ? getUniverseById(story.universeId) : undefined;
   const playerCharacter = story
@@ -1835,6 +1837,23 @@ export function StoryWorkspacePage() {
             />
           </StoryWorkspaceViewportPortal>
         </>
+      ) : null}
+
+      {readerMode && storyId ? (
+        <StoryWorkspaceViewportPortal>
+          <StoryBook
+            storyId={storyId}
+            title={activeStory.title}
+            universeName={activeUniverse?.name}
+            playerName={playerSceneName || activePlayerCharacter.name}
+            playerFullName={activePlayerCharacter.name}
+            playerNames={[activePlayerCharacter.name, ...normalizePlayerCharacterAliases(activePlayerCharacter.aliases)]}
+            messages={messages}
+            chapters={storyChapters}
+            skin={effectiveSkin}
+            onClose={() => setReaderMode(false)}
+          />
+        </StoryWorkspaceViewportPortal>
       ) : null}
 
       {showLatestChapterJumpButton ? (
