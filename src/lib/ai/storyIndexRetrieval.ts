@@ -3,6 +3,7 @@ import type {
   StoryIndex,
   StoryIndexChapterSummary,
   StoryIndexCharacter,
+  StoryIndexLocation,
   StoryIndexRelationship,
   StoryMessage,
 } from "../../types/models";
@@ -15,6 +16,7 @@ export interface BuildDirectorIndexedMemoryParams {
   maxChapterSummaries?: number;
   maxCharacters?: number;
   maxSummaryChars?: number;
+  maxLocations?: number;
 }
 
 /**
@@ -159,6 +161,49 @@ export function formatIndexedRelationshipsForDirector(
 }
 
 /**
+ * Picks the places worth sending: every current place up to the cap (ones mentioned in
+ * the recent scene first), then a few former ones so a move isn't quietly undone.
+ */
+export function selectRelevantLocations(
+  locations: StoryIndexLocation[],
+  recentMessages: StoryMessage[],
+  maxLocations = 12,
+): StoryIndexLocation[] {
+  if (!locations.length) return [];
+  const recentText = recentMessages
+    .slice(-10)
+    .map((m) => m.content)
+    .join(" ")
+    .toLowerCase();
+  const mentioned = (l: StoryIndexLocation) =>
+    [l.name, ...l.aliases].some((n) => n.trim().length > 2 && recentText.includes(n.trim().toLowerCase()));
+  const rank = (l: StoryIndexLocation) => (l.pinned ? 0 : 2) + (mentioned(l) ? 0 : 1);
+  const current = locations.filter((l) => l.status !== "former").sort((a, b) => rank(a) - rank(b));
+  const former = locations.filter((l) => l.status === "former").sort((a, b) => rank(a) - rank(b));
+  const selectedCurrent = current.slice(0, maxLocations);
+  const formerCap = Math.min(4, Math.max(0, maxLocations - selectedCurrent.length) + 2);
+  return [...selectedCurrent, ...former.slice(0, formerCap)];
+}
+
+/**
+ * Formats story-established places for the Director prompt.
+ */
+export function formatIndexedLocationsForDirector(locations: StoryIndexLocation[]): string {
+  if (!locations.length) return "";
+  return locations
+    .map((l) => {
+      const label = [l.kind, l.status === "former" ? "FORMER — no longer in use" : ""].filter(Boolean).join(", ");
+      const aliasesPart = l.aliases.length ? ` (also: ${l.aliases.join(", ")})` : "";
+      const lines = [`* ${l.name}${aliasesPart}${label ? ` [${label}]` : ""}`];
+      if (l.associations.length) lines.push(`  - Who: ${l.associations.join("; ")}`);
+      if (l.description) lines.push(`  - ${l.description}`);
+      if (l.developments.length) lines.push(`  - Changes: ${l.developments.join("; ")}`);
+      return lines.join("\n");
+    })
+    .join("\n");
+}
+
+/**
  * Formats chapter summaries for Director prompt.
  */
 export function formatChapterSummariesForDirector(
@@ -192,6 +237,7 @@ export function buildDirectorIndexedMemory(
     maxChapterSummaries = 4,
     maxCharacters = 8,
     maxSummaryChars = 2500,
+    maxLocations = 12,
   } = params;
 
   if (!index) return null;
@@ -199,8 +245,9 @@ export function buildDirectorIndexedMemory(
   const allCharacters = index.characters ?? [];
   const allRelationships = index.relationships ?? [];
   const allChapterSummaries = index.chapterSummaries ?? [];
+  const allLocations = index.locations ?? [];
 
-  if (!allCharacters.length && !allRelationships.length && !allChapterSummaries.length) {
+  if (!allCharacters.length && !allRelationships.length && !allChapterSummaries.length && !allLocations.length) {
     return null;
   }
 
@@ -232,8 +279,16 @@ export function buildDirectorIndexedMemory(
     maxChapterSummaries,
   );
 
-  // 4. Assemble sections
+  // 4. Assemble sections. Places go first: they are the facts most often lost to
+  // show canon once the scene that established them scrolls out of the transcript.
   const sections: string[] = [];
+
+  const relevantLocations = selectRelevantLocations(allLocations, recentMessages, maxLocations);
+  if (relevantLocations.length) {
+    sections.push(
+      `#### Established Places (this story's version; overrides the show's usual settings)\n${formatIndexedLocationsForDirector(relevantLocations)}`,
+    );
+  }
 
   if (relevantSummaries.length) {
     sections.push(

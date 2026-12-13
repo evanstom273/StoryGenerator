@@ -4,6 +4,7 @@ import type {
   Story,
   StoryChapter,
   StoryIndex,
+  StoryIndexLocation,
   StoryMessage,
 } from "../types/models";
 import type { StoryEngineRepository } from "./repository";
@@ -37,6 +38,36 @@ export function calculatePendingMessages(
   }
 
   return sorted.slice(lastIndexedIdx + 1);
+}
+
+/**
+ * Places Lyra pinned or edited by hand outrank anything the indexer produced.
+ * Re-applies the latest saved pinned entries onto an index built from an older
+ * snapshot, so a background index run (or full rebuild) never undoes a manual edit.
+ */
+export function carryPinnedLocations(
+  staged: StoryIndex,
+  latest: StoryIndex | null,
+): StoryIndex {
+  const pinned = (latest?.locations ?? []).filter((location) => location.pinned);
+  if (!pinned.length) return staged;
+  const locations: StoryIndexLocation[] = [...(staged.locations ?? [])];
+  for (const entry of pinned) {
+    const at = locations.findIndex((location) => location.id === entry.id);
+    if (at >= 0) {
+      const found = locations[at]!;
+      // Keep the indexer's newly found aliases/developments/provenance; keep Lyra's text.
+      locations[at] = {
+        ...entry,
+        aliases: Array.from(new Set([...entry.aliases, ...found.aliases])),
+        developments: Array.from(new Set([...entry.developments, ...found.developments])),
+        provenance: Array.from(new Set([...entry.provenance, ...found.provenance])),
+      };
+    } else {
+      locations.push(entry);
+    }
+  }
+  return { ...staged, locations };
 }
 
 export function shouldTriggerAutomaticIndexing(
@@ -235,7 +266,8 @@ export async function updateStoryIndexToCurrent(
 
   // Persist only after every pending chapter batch succeeds. A failed batch
   // leaves the previously saved index untouched.
-  return repository.saveStoryIndex(currentIndex);
+  const latestIndex = await repository.getStoryIndex(storyId);
+  return repository.saveStoryIndex(carryPinnedLocations(currentIndex, latestIndex));
 }
 
 /**
@@ -259,14 +291,20 @@ export async function rebuildFullStoryIndex(
 
   // Branches are copies, not sequels: they inherit only what their original inherited.
   const inheritanceParentId = await resolveIndexInheritanceParentId(story, (id) => repository.getStory(id));
-  const [allMessages, existingChapters, parentIndex, parentStory] = await Promise.all([
+  const [allMessages, existingChapters, parentIndex, parentStory, previousIndex] = await Promise.all([
     repository.listStoryMessages(storyId),
     repository.listStoryChapters(storyId),
     inheritanceParentId ? repository.getStoryIndex(inheritanceParentId) : Promise.resolve(null),
     inheritanceParentId ? repository.getStory(inheritanceParentId) : Promise.resolve(null),
+    repository.getStoryIndex(storyId),
   ]);
 
+  // Hand-pinned places are Lyra's, not derived memory: a rebuild starts with them so
+  // the indexer matches against them instead of inventing duplicates.
   const freshIndex = (): StoryIndex =>
+    carryPinnedLocations(baseIndex(), previousIndex);
+
+  const baseIndex = (): StoryIndex =>
     parentIndex && inheritanceParentId
       ? createInheritedStoryIndex({
           parentIndex,
@@ -320,7 +358,8 @@ export async function rebuildFullStoryIndex(
   }
 
   // Atomically replace previous index with clean rebuilt index
-  return repository.saveStoryIndex(stagingIndex);
+  const latestIndex = await repository.getStoryIndex(storyId);
+  return repository.saveStoryIndex(carryPinnedLocations(stagingIndex, latestIndex));
 }
 
 /**

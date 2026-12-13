@@ -434,7 +434,7 @@ export function buildStoryChatContext({
       "Relationship awareness: characters behave differently depending on who they are speaking to and their power dynamics. Let established relationships show through behaviour, familiarity, humour, or presence rather than repeated declarations.",
       ...(universeMode === "referenced"
         ? [
-            "This is fan fiction set in a referenced universe. Use the imported lore for facts, history, and how characters actually speak. Canon behaviour includes their ordinary moments, not only their best-known traits.",
+            "This is fan fiction in a referenced universe. Use the imported lore for facts, history and speech. Canon behaviour includes their ordinary moments, not just famous traits. Keep facts this story changed (homes, jobs).",
           ]
         : []),
       directorIntent?.sceneCut
@@ -611,7 +611,7 @@ export function buildStoryChatContext({
       ? [{ role: "system" as const, content: `Linked Character Sheets\n\n${linkedCharactersBlock.trim()}` }]
       : []),
     ...(indexedMemoryBlock
-      ? [{ role: "system" as const, content: `Indexed Story Memory (derived continuity facts, not a style reference; never overrides primary canon or transcript)\n\n${indexedMemoryBlock}` }]
+      ? [{ role: "system" as const, content: `Indexed Story Memory (facts THIS story established; they override show canon. Only the recent transcript overrides them. Not a style reference.)\n\n${indexedMemoryBlock}` }]
       : []),
     ...(authorDirectiveBlock
       ? [{ role: "system" as const, content: `Author Declarations\n\n${authorDirectiveBlock}` }]

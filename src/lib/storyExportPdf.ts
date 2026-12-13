@@ -116,6 +116,23 @@ export function serializeStoryExportPdf(bundle: StoryExportBundle): ArrayBuffer 
         );
       }
     }
+
+    y = heading(doc, y, "Locations", 12, pageH);
+    const places = idx.locations ?? [];
+    if (places.length === 0) {
+      y = speakerLine(doc, y, "", "No locations indexed.", pageH);
+    } else {
+      for (const place of places) {
+        const details = [
+          place.aliases.length ? `Also called: ${place.aliases.join(", ")}` : "",
+          place.associations.length ? `Who: ${place.associations.join("; ")}` : "",
+          place.description,
+          place.developments.length ? `Changes: ${place.developments.join("; ")}` : "",
+        ].filter(Boolean).join("\n");
+        const tags = [place.kind, place.status === "former" ? "former" : ""].filter(Boolean).join(", ");
+        y = speakerLine(doc, y, `${place.name}${tags ? ` (${tags})` : ""}`, details || " ", pageH);
+      }
+    }
     y += 8;
   }
 

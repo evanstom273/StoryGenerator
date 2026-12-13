@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildIndexingPrompt,
+  matchExistingLocation,
+  mergeExtractedLocations,
+  parseAndValidateIndexingExtraction,
+} from "../ai/storyIndexingPipeline";
+import { buildDirectorIndexedMemory, selectRelevantLocations } from "../ai/storyIndexRetrieval";
+import { carryPinnedLocations } from "../storyIndexManager";
+import { createInheritedStoryIndex } from "../storyInheritance";
+import type { PlayerCharacter, StoryIndex, StoryIndexLocation, StoryMessage } from "../../types/models";
+
+const now = "2026-12-13T10:00:00.000Z";
+
+function place(overrides: Partial<StoryIndexLocation> = {}): StoryIndexLocation {
+  return {
+    id: "loc-brownstone",
+    name: "The Peralta Brownstone",
+    aliases: ["home"],
+    kind: "home",
+    description: "Three-storey brownstone in Park Slope.",
+    associations: ["Jake and Amy Peralta live here with their kids"],
+    status: "current",
+    developments: [],
+    provenance: ["m1"],
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function index(overrides: Partial<StoryIndex> = {}): StoryIndex {
+  return {
+    id: "story-index:s1",
+    storyId: "s1",
+    chapterSummaries: [],
+    characters: [],
+    relationships: [],
+    locations: [],
+    indexedMessageCount: 0,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+const player = { id: "pc1", name: "Lyra Peralta", aliases: [] } as unknown as PlayerCharacter;
+
+function msg(id: string, content: string): StoryMessage {
+  return { id, storyId: "s1", role: "assistant", content, timestamp: now } as StoryMessage;
+}
+
+describe("story index locations", () => {
+  it("parses locations from the extraction JSON", () => {
+    const parsed = parseAndValidateIndexingExtraction(
+      JSON.stringify({
+        locations: [
+          { name: "The Brownstone", aliases: ["home", ""], kind: "home", associations: ["The Peraltas"], status: "Former" },
+          { name: "" },
+        ],
+      }),
+    );
+    expect(parsed.locations).toHaveLength(1);
+    expect(parsed.locations?.[0]).toMatchObject({ name: "The Brownstone", aliases: ["home"], status: "former" });
+  });
+
+  it("matches places by name or alias, ignoring a leading 'the'", () => {
+    expect(matchExistingLocation("Peralta Brownstone", [place()])?.id).toBe("loc-brownstone");
+    expect(matchExistingLocation("Home", [place()])?.id).toBe("loc-brownstone");
+    expect(matchExistingLocation("The Nine-Nine", [place()])).toBeNull();
+  });
+
+  it("merges new places and updates existing ones without duplicating", () => {
+    const merged = mergeExtractedLocations(
+      [place()],
+      [
+        { name: "home", associations: ["Their dog Cheddar"], developments: ["Amy repainted the kitchen"] },
+        { name: "The Nine-Nine", kind: "workplace", associations: ["Jake works here"] },
+      ],
+      ["m2"],
+      now,
+    );
+    expect(merged).toHaveLength(2);
+    expect(merged[0]!.associations).toContain("Their dog Cheddar");
+    expect(merged[0]!.developments).toEqual(["Amy repainted the kitchen"]);
+    expect(merged[0]!.provenance).toEqual(["m1", "m2"]);
+    expect(merged[1]).toMatchObject({ name: "The Nine-Nine", status: "current", kind: "workplace" });
+  });
+
+  it("never rewrites a pinned place's text, but still records new developments", () => {
+    const [merged] = mergeExtractedLocations(
+      [place({ pinned: true })],
+      [{ name: "The Peralta Brownstone", description: "A cramped apartment in a much longer description than before", status: "former", developments: ["New boiler"] }],
+      ["m3"],
+      now,
+    );
+    expect(merged!.description).toBe("Three-storey brownstone in Park Slope.");
+    expect(merged!.status).toBe("current");
+    expect(merged!.developments).toEqual(["New boiler"]);
+  });
+
+  it("puts places first in the prompt memory, labelled as overriding show canon", () => {
+    const block = buildDirectorIndexedMemory({
+      index: index({
+        locations: [place(), place({ id: "loc-apt", name: "Jake's old apartment", aliases: [], status: "former" })],
+        chapterSummaries: [
+          { chapterId: "c1", chapterLabel: "Chapter I", summary: "Stuff happened.", sourceMessageIds: ["m1"], lastIndexedMessageId: "m1", updatedAt: now },
+        ],
+      }),
+      recentMessages: [],
+      playerCharacter: player,
+    })!;
+    expect(block.indexOf("Established Places")).toBe(block.indexOf("####") + 5);
+    expect(block).toContain("overrides the show's usual settings");
+    expect(block).toContain("The Peralta Brownstone (also: home) [home]");
+    expect(block).toContain("Jake's old apartment [home, FORMER — no longer in use]");
+    expect(block.indexOf("Peralta Brownstone")).toBeLessThan(block.indexOf("Chapter Summaries"));
+  });
+
+  it("returns memory for an index that only has hand-added places", () => {
+    expect(
+      buildDirectorIndexedMemory({ index: index({ locations: [place({ pinned: true, provenance: [] })] }), recentMessages: [], playerCharacter: player }),
+    ).toContain("Peralta Brownstone");
+  });
+
+  it("prefers pinned and recently mentioned places when there are too many", () => {
+    const many = Array.from({ length: 6 }, (_, i) => place({ id: `l${i}`, name: `Place ${i}`, aliases: [] }));
+    many.push(place({ id: "pinned", name: "Pinned Spot", aliases: [], pinned: true }));
+    const picked = selectRelevantLocations(many, [msg("m9", "They met up at Place 4 after work.")], 2);
+    expect(picked.slice(0, 2).map((l) => l.id)).toEqual(["pinned", "l4"]);
+  });
+
+  it("tells the indexer about existing places and the canon-override rule", () => {
+    const prompt = buildIndexingPrompt({
+      storyTitle: "T",
+      playerCharacter: player,
+      chapterLabel: "Chapter I",
+      existingCharacters: [],
+      existingRelationships: [],
+      existingLocations: [place()],
+      newMessages: [msg("m1", "Hi")],
+    });
+    expect(prompt).toContain("ID: loc-brownstone");
+    expect(prompt).toContain("Story-established places outrank the show/universe's usual setting");
+    expect(prompt).toContain('"locations": [');
+  });
+
+  it("re-applies pinned places saved while an index run was in flight", () => {
+    const staged = index({ locations: [place({ description: "old text", developments: ["found by indexer"] })] });
+    const latest = index({
+      locations: [
+        place({ description: "Lyra's text", pinned: true }),
+        place({ id: "loc-new", name: "Grandma's lake house", pinned: true, provenance: [] }),
+      ],
+    });
+    const result = carryPinnedLocations(staged, latest);
+    expect(result.locations).toHaveLength(2);
+    expect(result.locations![0]).toMatchObject({ description: "Lyra's text", pinned: true, developments: ["found by indexer"] });
+    expect(result.locations![1]!.name).toBe("Grandma's lake house");
+    expect(carryPinnedLocations(staged, null)).toBe(staged);
+  });
+
+  it("carries places into a sequel's inherited index", () => {
+    const child = createInheritedStoryIndex({
+      parentIndex: index({ locations: [place()] }),
+      parentStoryId: "s1",
+      parentStoryTitle: "First",
+      childStoryId: "s2",
+    });
+    expect(child.locations?.[0]?.name).toBe("The Peralta Brownstone");
+    expect(child.locations?.[0]?.associations).not.toBe(index({ locations: [place()] }).locations?.[0]?.associations);
+  });
+});

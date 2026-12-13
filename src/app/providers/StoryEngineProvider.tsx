@@ -262,6 +262,7 @@ import type {
   StoryDraft,
   IndexingCadence,
   StoryIndex,
+  StoryIndexLocation,
   StoryExportBundle,
   StoryChapter,
   StoryIndexesV2,
@@ -459,6 +460,8 @@ interface StoryEngineContextValue {
   ) => Promise<BackgroundJob[] | null>;
   cancelStoryIndexing: (storyId: string) => Promise<void>;
   clearStoryIndex: (storyId: string) => Promise<void>;
+  /** Replaces a story's Locations list (hand edits). Creates an empty index if none exists yet. */
+  saveStoryIndexLocations: (storyId: string, locations: StoryIndexLocation[]) => Promise<StoryIndex>;
   queueGuidedChapterJob: (
     storyId: string,
     opts: { entry: GuidedChapterGenerationEntry; plan: GuidedChapterPlan },
@@ -2705,6 +2708,29 @@ export function StoryEngineProvider({
       await hydrate(false);
     },
     [cancelStoryIndexing, hydrate, repository],
+  );
+
+  const saveStoryIndexLocations = useCallback(
+    async (storyId: string, locations: StoryIndexLocation[]) => {
+      const now = new Date().toISOString();
+      const existing = await repository.getStoryIndex(storyId);
+      const next: StoryIndex = existing
+        ? { ...existing, locations, updatedAt: now }
+        : {
+            id: `story-index:${storyId}`,
+            storyId,
+            chapterSummaries: [],
+            characters: [],
+            relationships: [],
+            locations,
+            indexedMessageCount: 0,
+            updatedAt: now,
+          };
+      const saved = await repository.saveStoryIndex(next);
+      setStoryIndexes((current) => [...current.filter((item) => item.storyId !== storyId), saved]);
+      return saved;
+    },
+    [repository],
   );
 
   const updateStoryIndex = useCallback(
@@ -5581,6 +5607,7 @@ export function StoryEngineProvider({
       reorderBackgroundTaskJob,
       cancelStoryIndexing,
       clearStoryIndex,
+      saveStoryIndexLocations,
       queueGuidedChapterJob,
       cancelGuidedChapterGeneration,
       generateGuidedChapterPlan,
@@ -7167,6 +7194,7 @@ export function StoryEngineProvider({
     fullReindexStory,
     cancelStoryIndexing,
     clearStoryIndex,
+    saveStoryIndexLocations,
   ]);
 
   sendChatMessageRef.current = value.sendChatMessage;

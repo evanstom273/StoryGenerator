@@ -5,6 +5,7 @@ import type {
   StoryIndex,
   StoryIndexChapterSummary,
   StoryIndexCharacter,
+  StoryIndexLocation,
   StoryIndexRelationship,
   StoryMessage,
 } from "../../types/models";
@@ -52,10 +53,22 @@ export interface IndexingExtractionRelationship {
   developments?: string[];
 }
 
+export interface IndexingExtractionLocation {
+  name: string;
+  matchedId?: string;
+  aliases?: string[];
+  kind?: string;
+  description?: string;
+  associations?: string[];
+  status?: "current" | "former";
+  developments?: string[];
+}
+
 export interface IndexingExtractionResponse {
   chapterSummary?: string;
   characters?: IndexingExtractionCharacter[];
   relationships?: IndexingExtractionRelationship[];
+  locations?: IndexingExtractionLocation[];
 }
 
 export interface ProcessIndexingBatchParams {
@@ -102,6 +115,34 @@ export function matchExistingCharacter(
   }
 
   return null;
+}
+
+/**
+ * Matches a candidate place name against existing locations by name, alias or ID.
+ * A leading "the" is ignored, so "the brownstone" and "Brownstone" are the same place.
+ */
+export function matchExistingLocation(
+  name: string,
+  locations: StoryIndexLocation[],
+): StoryIndexLocation | null {
+  const key = locationKey(name);
+  if (!key) return null;
+  for (const location of locations) {
+    if (location.id === name.trim()) return location;
+    if (locationKey(location.name) === key) return location;
+    if (location.aliases.some((alias) => locationKey(alias) === key)) return location;
+  }
+  return null;
+}
+
+function locationKey(name: string): string {
+  return normalizeNameKey(name).replace(/^the /, "");
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && Boolean(item.trim())).map((item) => item.trim())
+    : [];
 }
 
 /**
@@ -269,6 +310,25 @@ export function parseAndValidateIndexingExtraction(
       .filter((r) => Boolean(r.characterA && r.characterB && r.nature));
   }
 
+  if (Array.isArray(obj.locations)) {
+    result.locations = obj.locations
+      .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === "object"))
+      .map((l) => {
+        const status = typeof l.status === "string" ? l.status.trim().toLowerCase() : "";
+        return {
+          name: typeof l.name === "string" ? l.name.trim() : "",
+          matchedId: typeof l.matchedId === "string" ? l.matchedId.trim() : undefined,
+          aliases: stringList(l.aliases),
+          kind: typeof l.kind === "string" && l.kind.trim() ? l.kind.trim() : undefined,
+          description: typeof l.description === "string" ? l.description.trim() : "",
+          associations: stringList(l.associations),
+          status: status === "former" ? "former" as const : status === "current" ? "current" as const : undefined,
+          developments: stringList(l.developments),
+        };
+      })
+      .filter((l) => Boolean(l.name));
+  }
+
   return result;
 }
 
@@ -279,6 +339,7 @@ export function buildIndexingPrompt(params: {
   existingChapterSummary?: string | null;
   existingCharacters: StoryIndexCharacter[];
   existingRelationships: StoryIndexRelationship[];
+  existingLocations?: StoryIndexLocation[];
   newMessages: StoryMessage[];
   setupContext?: string | null;
 }): string {
@@ -289,6 +350,7 @@ export function buildIndexingPrompt(params: {
     existingChapterSummary,
     existingCharacters,
     existingRelationships,
+    existingLocations = [],
     newMessages,
     setupContext,
   } = params;
@@ -309,6 +371,15 @@ export function buildIndexingPrompt(params: {
           const charB = existingCharacters.find((c) => c.id === r.characterIdB)?.canonicalName ?? r.characterIdB;
           return `- ${charA} & ${charB}: ${r.nature} | State: ${r.state || "None"} | Existing developments: [${r.developments.map((d) => `"${d}"`).join(", ")}]`;
         })
+        .join("\n")
+    : "None recorded yet.";
+
+  const locationsList = existingLocations.length
+    ? existingLocations
+        .map(
+          (l) =>
+            `- ID: ${l.id} | Name: "${l.name}" | Aliases: [${l.aliases.map((a) => `"${a}"`).join(", ")}] | Kind: ${l.kind || "Unknown"} | Status: ${l.status} | Info: ${l.description || "None"} | Who: [${l.associations.map((a) => `"${a}"`).join(", ")}] | Existing developments: [${l.developments.map((d) => `"${d}"`).join(", ")}]`,
+        )
         .join("\n")
     : "None recorded yet.";
 
@@ -356,6 +427,9 @@ export function buildIndexingPrompt(params: {
     "### Existing Relationships:",
     relationshipsList,
     "",
+    "### Existing Locations:",
+    locationsList,
+    "",
     "### New Story Messages to Index:",
     transcriptText,
     "",
@@ -386,6 +460,14 @@ export function buildIndexingPrompt(params: {
     "- CHAPTER LOCALITY: chapterSummary must summarize ONLY events contained in the New Story Messages to Index for the active chapter. Existing characters, relationships, developments, inherited/ancestor chapter summaries, and other Story State are context only. Never recap inherited or earlier-story events inside the active chapter summary unless the new messages themselves explicitly revisit/discuss them, and then summarize only that present-chapter discussion or consequence.",
     "- When meaningful evidence supports several relationships in the chapter, include each useful relationship rather than returning an empty or artificially sparse relationships array.",
     "",
+    "### Location Extraction Guidance (Important):",
+    "- Record places this story has ESTABLISHED that are likely to matter again: homes and who lives there, workplaces, schools, regular hangouts, recurring settings. Skip one-off passing scenery.",
+    "- Story-established places outrank the show/universe's usual setting. If the transcript or the setup establishes that characters live somewhere different from canon (for example a family living in a brownstone or a suburban house rather than the show's apartment), record THIS story's version and never the canon default.",
+    "- associations say who lives at, owns, works at or uses the place, in plain words (e.g. \"Jake and Amy Peralta live here with their kids\").",
+    "- status is \"current\" while the place is still in use. When the story explicitly moves someone out (a move, sale, eviction, destruction), return the old place with status \"former\" and record the change as a development; record the new place as current.",
+    "- If matching an existing location listed above, put its ID in matchedId. Treat \"the brownstone\", \"home\" and \"the Peralta house\" as the same place when the transcript makes that clear, and add the other names as aliases.",
+    "- Same delta-only rule as characters: developments are only materially new facts about the place (a renovation, a new room, who moved in).",
+    "",
     "### Required Output JSON Format:",
     "Return a single JSON object with EXACTLY this structure (no markdown fences, no explanatory preamble):",
     "{",
@@ -409,6 +491,18 @@ export function buildIndexingPrompt(params: {
     '      "nature": "Established nature of their relationship (e.g. partners, estranged siblings, romantic interest)",',
     '      "state": "Current relationship state (e.g. trusting, strained, playful)",',
     '      "developments": ["Only materially new relationship developments from these new messages; when extending existing memory, emit only the novel delta and do not restate already-indexed facts"]',
+    "    }",
+    "  ],",
+    '  "locations": [',
+    "    {",
+    '      "matchedId": "Existing location ID if this matches one listed above, or omit for a new place",',
+    '      "name": "Place name as the story uses it (e.g. The Peralta Brownstone)",',
+    '      "aliases": ["other names used for it, e.g. home, the house"],',
+    '      "kind": "home | workplace | school | hangout | other short label",',
+    '      "description": "What the place is like, as established in this story",',
+    '      "associations": ["Who lives at, owns, works at or uses it"],',
+    '      "status": "current or former",',
+    '      "developments": ["Only materially new facts about the place from these new messages"]',
     "    }",
     "  ]",
     "}",
@@ -698,7 +792,16 @@ export function applyExtractionToIndex(params: {
     }
   }
 
-  // 4. Calculate total unique indexed messages
+  // 4. Locations. Hand-pinned entries keep Lyra's wording; the indexer may only add
+  // aliases, provenance and new developments to them.
+  const locations = mergeExtractedLocations(
+    existingIndex?.locations ?? [],
+    extraction.locations ?? [],
+    messageIds,
+    now,
+  );
+
+  // 5. Calculate total unique indexed messages
   const allIndexedMessageIds = new Set<string>();
   for (const cs of chapterSummaries) {
     for (const id of cs.sourceMessageIds) {
@@ -715,11 +818,75 @@ export function applyExtractionToIndex(params: {
     chapterSummaries,
     characters,
     relationships,
+    locations,
     lastIndexedMessageId: lastMessageId ?? existingIndex?.lastIndexedMessageId,
     lastIndexedAt: now,
     indexedMessageCount: allIndexedMessageIds.size,
     updatedAt: now,
   };
+}
+
+export function mergeExtractedLocations(
+  existing: StoryIndexLocation[],
+  extracted: IndexingExtractionLocation[],
+  messageIds: EntityId[],
+  now: string,
+): StoryIndexLocation[] {
+  const locations: StoryIndexLocation[] = existing.map((l) => ({
+    ...l,
+    aliases: [...l.aliases],
+    associations: [...l.associations],
+    developments: [...l.developments],
+    provenance: [...l.provenance],
+  }));
+
+  const addUnique = (list: string[], values: string[] | undefined, keyOf = normalizeNameKey) => {
+    for (const value of values ?? []) {
+      if (value.trim() && !list.some((item) => keyOf(item) === keyOf(value))) list.push(value.trim());
+    }
+  };
+
+  for (const place of extracted) {
+    if (!place.name) continue;
+    let match: StoryIndexLocation | null = null;
+    if (place.matchedId) match = locations.find((l) => l.id === place.matchedId) ?? null;
+    if (!match) match = matchExistingLocation(place.name, locations);
+    if (!match) {
+      for (const alias of place.aliases ?? []) {
+        match = matchExistingLocation(alias, locations);
+        if (match) break;
+      }
+    }
+
+    if (match) {
+      if (!match.pinned) {
+        if (place.description && place.description.length > match.description.length) match.description = place.description;
+        if (place.kind) match.kind = place.kind;
+        if (place.status) match.status = place.status;
+        addUnique(match.associations, place.associations);
+      }
+      if (locationKey(place.name) !== locationKey(match.name)) addUnique(match.aliases, [place.name], locationKey);
+      addUnique(match.aliases, place.aliases, locationKey);
+      addUnique(match.developments, place.developments);
+      for (const mid of messageIds) if (!match.provenance.includes(mid)) match.provenance.push(mid);
+      match.updatedAt = now;
+    } else {
+      locations.push({
+        id: createEntityId("loc"),
+        name: place.name,
+        aliases: (place.aliases ?? []).filter((alias) => locationKey(alias) !== locationKey(place.name)),
+        kind: place.kind,
+        description: place.description ?? "",
+        associations: place.associations ?? [],
+        status: place.status ?? "current",
+        developments: place.developments ?? [],
+        provenance: [...messageIds],
+        updatedAt: now,
+      });
+    }
+  }
+
+  return locations;
 }
 
 /**
@@ -769,6 +936,7 @@ export async function processIndexingBatch(
     existingChapterSummary: existingSummary,
     existingCharacters: existingIndex?.characters ?? [],
     existingRelationships: existingIndex?.relationships ?? [],
+    existingLocations: existingIndex?.locations ?? [],
     newMessages: messages,
     setupContext: params.setupContext,
   });

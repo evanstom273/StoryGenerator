@@ -7,6 +7,7 @@ import { OVERLAY_BACKDROP_CLASS } from "../../app/ui/motion";
 import { cn } from "../../utils/cn";
 import { formatDateTime } from "../../lib/dates";
 import { calculatePendingMessages } from "../../lib/storyIndexManager";
+import { StoryIndexLocations } from "./StoryIndexLocations";
 import type {
   IndexingCadence,
   StoryIndex,
@@ -32,6 +33,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
     rebuildStatus,
     backgroundJobs,
     getPlayerCharacterById,
+    saveStoryIndexLocations,
   } = useStoryEngine();
 
   const story = useMemo(
@@ -52,27 +54,27 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   const [localIndex, setLocalIndex] = useState<StoryIndex | null>(null);
   const index = providerIndex ?? localIndex;
 
-  const [openSections, setOpenSections] = useState<{
-    characters: boolean;
-    relationships: boolean;
-    chapters: boolean;
-  }>({
+  type SectionKey = "characters" | "relationships" | "locations" | "chapters";
+  const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     characters: false,
     relationships: false,
+    locations: false,
     chapters: false,
   });
 
   const charactersSectionRef = useRef<HTMLDivElement>(null);
   const relationshipsSectionRef = useRef<HTMLDivElement>(null);
+  const locationsSectionRef = useRef<HTMLDivElement>(null);
   const chaptersSectionRef = useRef<HTMLDivElement>(null);
 
   const sectionRefs = {
     characters: charactersSectionRef,
     relationships: relationshipsSectionRef,
+    locations: locationsSectionRef,
     chapters: chaptersSectionRef,
   };
 
-  const toggleSection = (section: "characters" | "relationships" | "chapters") => {
+  const toggleSection = (section: SectionKey) => {
     setOpenSections((prev) => {
       const nextOpen = !prev[section];
       if (nextOpen) {
@@ -90,37 +92,11 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   };
 
   const [openRecords, setOpenRecords] = useState<Set<string>>(() => new Set());
-  const charactersListRef = useRef<HTMLDivElement>(null);
-  const relationshipsListRef = useRef<HTMLDivElement>(null);
-  const chaptersListRef = useRef<HTMLDivElement>(null);
 
-  function scrollRecordIntoView(record: HTMLDivElement, scroller: HTMLDivElement | null) {
-    if (!scroller) {
-      onSectionOpen?.(record);
-      return;
-    }
-
-    const canScrollLocally = scroller.scrollHeight > scroller.clientHeight + 1;
-    if (!canScrollLocally) {
-      onSectionOpen?.(record);
-      return;
-    }
-
-    const scrollerRect = scroller.getBoundingClientRect();
-    const recordRect = record.getBoundingClientRect();
-    const targetTop = scroller.scrollTop + (recordRect.top - scrollerRect.top) - 8;
-
-    scroller.scrollTo({
-      top: Math.max(0, targetTop),
-      behavior: "smooth",
-    });
-  }
-
-  const toggleRecord = (
-    recordKey: string,
-    record: HTMLDivElement | null,
-    scroller: HTMLDivElement | null,
-  ) => {
+  // The lists used to be their own 420px scroll boxes inside the drawer, which trapped
+  // wheel/touch scrolling and made later sections (chapters especially) hard to reach.
+  // The drawer is now the single scroll container, so records just ask it to scroll.
+  const toggleRecord = (recordKey: string, record: HTMLDivElement | null) => {
     setOpenRecords((prev) => {
       const next = new Set(prev);
       if (next.has(recordKey)) {
@@ -129,7 +105,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
         next.add(recordKey);
         if (record) {
           requestAnimationFrame(() => {
-            requestAnimationFrame(() => scrollRecordIntoView(record, scroller));
+            requestAnimationFrame(() => onSectionOpen?.(record));
           });
         }
       }
@@ -137,13 +113,14 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
     });
   };
 
-  const allExpanded = openSections.characters && openSections.relationships && openSections.chapters;
+  const allExpanded = Object.values(openSections).every(Boolean);
 
   const toggleAllSections = () => {
     const next = !allExpanded;
     setOpenSections({
       characters: next,
       relationships: next,
+      locations: next,
       chapters: next,
     });
   };
@@ -296,6 +273,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   const characters = index?.characters ?? [];
   const relationships = index?.relationships ?? [];
   const chapterSummaries = index?.chapterSummaries ?? [];
+  const locations = index?.locations ?? [];
 
   return (
     <div className="space-y-4">
@@ -471,7 +449,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
             </span>
           </button>
           {openSections.characters && (
-            <div ref={charactersListRef} className="border-t border-divider/[0.25] divide-y divide-divider/[0.18] max-h-[420px] overflow-y-auto [overflow-anchor:none]">
+            <div className="border-t border-divider/[0.25] divide-y divide-divider/[0.18]">
               {characters.length === 0 ? (
                 <div className="py-6 text-center text-xs text-ink-muted">
                   No canonical characters indexed yet. Click "Update Index" to extract characters from the story transcript.
@@ -491,7 +469,6 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
                           toggleRecord(
                             recordKey,
                             event.currentTarget.parentElement as HTMLDivElement | null,
-                            charactersListRef.current,
                           )
                         }
                         aria-expanded={isOpen}
@@ -578,7 +555,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
             </span>
           </button>
           {openSections.relationships && (
-            <div ref={relationshipsListRef} className="border-t border-divider/[0.25] divide-y divide-divider/[0.18] max-h-[420px] overflow-y-auto [overflow-anchor:none]">
+            <div className="border-t border-divider/[0.25] divide-y divide-divider/[0.18]">
               {relationships.length === 0 ? (
                 <div className="py-6 text-center text-xs text-ink-muted">
                   No relationships indexed yet.
@@ -606,7 +583,6 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
                           toggleRecord(
                             recordKey,
                             event.currentTarget.parentElement as HTMLDivElement | null,
-                            relationshipsListRef.current,
                           )
                         }
                         aria-expanded={isOpen}
@@ -657,6 +633,19 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
           )}
         </div>
 
+        {/* Locations Section */}
+        <StoryIndexLocations
+          ref={locationsSectionRef}
+          locations={locations}
+          open={openSections.locations}
+          onToggle={() => toggleSection("locations")}
+          onRecordOpen={(record) => onSectionOpen?.(record)}
+          onSave={async (next) => {
+            const saved = await saveStoryIndexLocations(storyId, next);
+            setLocalIndex(saved);
+          }}
+        />
+
         {/* Chapter Summaries Section */}
         <div ref={chaptersSectionRef} className="rounded-[10px] border border-divider/[0.35] bg-app-elevated overflow-hidden">
           <button
@@ -677,7 +666,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
             </span>
           </button>
           {openSections.chapters && (
-            <div ref={chaptersListRef} className="border-t border-divider/[0.25] divide-y divide-divider/[0.18] max-h-[420px] overflow-y-auto [overflow-anchor:none]">
+            <div className="border-t border-divider/[0.25] divide-y divide-divider/[0.18]">
               {chapterSummaries.length === 0 ? (
                 <div className="py-6 text-center text-xs text-ink-muted">
                   No chapter summaries indexed yet.
@@ -697,7 +686,6 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
                           toggleRecord(
                             recordKey,
                             event.currentTarget.parentElement as HTMLDivElement | null,
-                            chaptersListRef.current,
                           )
                         }
                         aria-expanded={isOpen}
@@ -751,7 +739,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
             </div>
             <div className="text-xs text-ink/90 space-y-2 leading-relaxed">
               <p>
-                This will reprocess the entire story transcript from message 1 through the current position in a staging buffer, reconstructing Characters, Relationships, and Detailed Chapter Summaries.
+                This will reprocess the entire story transcript from message 1 through the current position in a staging buffer, reconstructing Characters, Relationships, Locations, and Detailed Chapter Summaries. Places you pinned by hand are kept.
               </p>
               <p className="text-ink-muted">
                 The existing index will only be replaced upon complete success. Your authoritative story transcript, chapters, and character sheets will remain completely untouched.
@@ -791,7 +779,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
                 Are you sure you want to clear the derived indexing data for this story?
               </p>
               <p className="text-ink-muted">
-                This removes indexed memory (characters, relationships, chapter summaries) and resets indexing progress. It will <strong>NOT</strong> delete or alter any messages, chapters, player character data, or universe data. You can re-index the story at any time.
+                This removes indexed memory (characters, relationships, locations including ones you added, chapter summaries) and resets indexing progress. It will <strong>NOT</strong> delete or alter any messages, chapters, player character data, or universe data. You can re-index the story at any time.
               </p>
             </div>
             <div className="flex justify-end gap-2 pt-2">

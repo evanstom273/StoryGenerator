@@ -319,7 +319,7 @@ describe("narrative quality prompt structure", () => {
   });
 
   it("only gives referenced universes the fan-fiction lore line", () => {
-    expect(sceneDirection(build(scenarios[3]!))).not.toContain("This is fan fiction set in a referenced universe");
+    expect(sceneDirection(build(scenarios[3]!))).not.toContain("This is fan fiction in a referenced universe");
   });
 
   it("does not model a gesture on every example dialogue line", () => {
