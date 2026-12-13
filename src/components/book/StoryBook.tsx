@@ -569,6 +569,7 @@ export function StoryBook({ storyId, title, universeName, playerName, playerFull
           speakers={audio.speakers}
           hasElevenKey={audio.hasElevenKey}
           elevenModels={audio.elevenModels}
+          elevenModel={audio.elevenModel}
           elevenCredits={audio.elevenCredits}
           chapterLabel={audio.currentChapter?.label ?? null}
           chapterStatus={audio.chapterStatus}
