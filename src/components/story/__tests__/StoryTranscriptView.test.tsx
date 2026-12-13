@@ -50,6 +50,26 @@ describe("StoryTranscriptView narrator presentation", () => {
 		expect(html).toContain("&quot;Jamie?&quot;");
 	});
 
+	it("styles the player's AI-written lines like the player's own turns", () => {
+		const message: StoryMessage = {
+			id: "banter",
+			storyId: "story-1",
+			role: "assistant",
+			content: 'Mac: "It\'s science."\n\nJamie: "I respect physics."',
+			timestamp: "2026-08-01T12:03:00.000Z",
+			speakerType: "narrator",
+		};
+
+		const html = renderToStaticMarkup(
+			<StoryTranscriptView messages={[message]} playerCharacterName="Jamie Peralta" playerSceneName="Jamie" />,
+		);
+
+		const jamieRow = html.slice(html.lastIndexOf("<div", html.indexOf(">Jamie:<")), html.indexOf(">Jamie:<"));
+		expect(html).toContain("border-l-2 border-accent/35 bg-accent/10");
+		expect(html.indexOf("bg-accent/10")).toBeGreaterThan(html.indexOf(">Mac:<"));
+		expect(jamieRow).toBeTruthy();
+	});
+
 	it("does not infer a later chapter from ordinary turns after an explicit Chapter IV marker", () => {
 		const messages: StoryMessage[] = [
 			{
