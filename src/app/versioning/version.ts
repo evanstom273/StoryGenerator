@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.11.4";
+export const APP_VERSION = "4.11.5";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.11.5": {
+    title: "Your Character Looks Like You",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "In the skins, your character's lines get your styling even when the AI wrote them (Director beats, AI-voiced scenes): on the right in pink in Neon, \"(you) says:\" in Retro Desktop, the amber box in Starship, the accent colour in Manuscript, Case File and Grimoire. Matches your character's name, full name, aliases or first name",
+    ],
+    knownIssues: [],
+  },
   "4.11.4": {
     title: "Drawers Above the Bottom Bar",
     releasedAt: "2026-12-13T00:00:00+00:00",

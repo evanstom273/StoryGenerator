@@ -145,6 +145,17 @@ html[data-skin="manuscript"] .se-topbar { border-bottom-color: rgb(var(--divider
 .se-transcript[data-layout="manuscript"] .se-chapter-end { margin: 1.5em 0; font-variant: small-caps; text-transform: none; letter-spacing: 0.1em; font-style: italic; }
 .se-transcript[data-layout="manuscript"] .se-system { margin: 0.8em 0; text-align: center; font-style: italic; }
 
+/* Your character's lines written by the AI stay inline in the prose, with
+   the name in the accent colour, rather than a ruled block per line. */
+.se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] {
+  display: block; margin: 0; padding: 0; border: 0; font-style: normal; text-indent: 1.4em;
+}
+.se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-body,
+.se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-line { display: inline; text-indent: 0; }
+.se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-tag { font-size: 1em; text-align: left; }
+.se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-tag::before { content: none; }
+.se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-tag::after { content: " — "; color: rgb(var(--ink-rgb)); font-variant: normal; font-weight: 400; }
+
 /* ═════════════ CASE FILE: typed report entries ═════════════ */
 
 html[data-skin="caseFile"] [class*="rounded"] { border-radius: 2px !important; }
@@ -187,6 +198,10 @@ html[data-skin="caseFile"] body {
   padding: 0.2em 0.7em; font-size: 1.1em; letter-spacing: 0.12em;
 }
 .se-transcript[data-layout="caseFile"] .se-chapter-button { border-radius: 2px; color: rgb(var(--ink-rgb)); border-color: rgb(var(--ink-rgb)); }
+
+.se-transcript[data-layout="caseFile"] .se-player[data-voiced="ai"] { border: 0; background: none; padding: 0; }
+.se-transcript[data-layout="caseFile"] .se-player[data-voiced="ai"]::before { content: none; }
+.se-transcript[data-layout="caseFile"] .se-player[data-voiced="ai"] .se-tag { color: rgb(var(--accent-rgb)); }
 
 /* ═════════════ STARSHIP: ship's log ═════════════ */
 
@@ -262,6 +277,8 @@ html[data-skin="grimoire"] .se-topbar { border-bottom: 3px double rgb(var(--divi
 .se-transcript[data-layout="grimoire"] .se-chapter-end { color: rgb(var(--accent-rgb)); text-transform: none; font-size: 0.95em; }
 .se-transcript[data-layout="grimoire"] .se-chapter-end span::before { content: "✦ "; }
 .se-transcript[data-layout="grimoire"] .se-chapter-end span::after { content: " ✦"; }
+
+.se-transcript[data-layout="grimoire"] .se-player[data-voiced="ai"] { padding: 0; border: 0; background: none; font-style: normal; }
 
 /* ═════════════ RETRO DESKTOP: bevelled windows, messenger chat ═════════════ */
 
