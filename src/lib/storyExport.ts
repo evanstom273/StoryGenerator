@@ -219,6 +219,28 @@ function toMarkdown(bundle: StoryExportBundle) {
         lines.push("");
       }
     }
+
+    lines.push("### Belongings");
+    lines.push("");
+    const belongings = idx.items ?? [];
+    if (belongings.length === 0) {
+      lines.push("*No belongings indexed.*");
+      lines.push("");
+    } else {
+      for (const thing of belongings) {
+        const tags = [thing.status === "gone" ? "gone" : "", thing.pinned ? "pinned" : ""].filter(Boolean).join(", ");
+        lines.push(`#### ${thing.name}${tags ? ` (${tags})` : ""}`);
+        if (thing.aliases.length) lines.push(`- **Also called:** ${thing.aliases.join(", ")}`);
+        if (thing.owner) lines.push(`- **Belongs to:** ${thing.owner}`);
+        if (thing.whereabouts) lines.push(`- **Where it is now:** ${thing.whereabouts}`);
+        if (thing.description) lines.push(`- **Details:** ${thing.description}`);
+        if (thing.developments.length) {
+          lines.push("- **Changes:**");
+          for (const dev of thing.developments) lines.push(`  - ${dev}`);
+        }
+        lines.push("");
+      }
+    }
   }
 
   lines.push("## Transcript");
@@ -286,6 +308,9 @@ ${idx.relationships.length ? idx.relationships.map((r) => {
 
 Locations:
 ${(idx.locations ?? []).length ? (idx.locations ?? []).map((l) => `- ${l.name}${l.kind ? ` [${l.kind}]` : ""}${l.status === "former" ? " (former)" : ""}\n  Also called: ${l.aliases.join(", ") || "None"}\n  Who: ${l.associations.join("; ") || "None"}\n  Details: ${l.description || "None"}\n  Changes: ${l.developments.join("; ") || "None"}`).join("\n\n") : "No locations indexed."}
+
+Belongings:
+${(idx.items ?? []).length ? (idx.items ?? []).map((i) => `- ${i.name}${i.status === "gone" ? " (gone)" : ""}\n  Belongs to: ${i.owner || "Unknown"}\n  Where it is now: ${i.whereabouts || "Unknown"}\n  Details: ${i.description || "None"}\n  Changes: ${i.developments.join("; ") || "None"}`).join("\n\n") : "No belongings indexed."}
 `;
   }
 

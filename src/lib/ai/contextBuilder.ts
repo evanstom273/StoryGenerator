@@ -23,6 +23,7 @@ import { formatPlayerCharacterIdentityForPrompt, formatPlayerCharacterKnownTiesF
 import { formatFreshBeatReminder, formatNarrativeCraftGuidance } from "../storyProseGuidance";
 import { formatStoryImportedCharactersForPrompt } from "../storyImportedCharacters";
 import { buildDirectorIndexedMemory } from "./storyIndexRetrieval";
+import { formatMoneyForPrompt } from "../storyMoney";
 import {
   formatAuthorDirectiveStateForPrompt,
   isAuthorDirectiveMessage,
@@ -316,6 +317,8 @@ export function buildStoryChatContext({
         playerCharacter,
       })
     : null;
+
+  const moneyBlock = story.money?.enabled ? formatMoneyForPrompt(story.money) : "";
 
   const authorDirectiveBlock = formatAuthorDirectiveStateForPrompt(
     storyState?.stateJson?.trim()
@@ -615,6 +618,9 @@ export function buildStoryChatContext({
       : []),
     ...(authorDirectiveBlock
       ? [{ role: "system" as const, content: `Author Declarations\n\n${authorDirectiveBlock}` }]
+      : []),
+    ...(moneyBlock
+      ? [{ role: "system" as const, content: `Money (tracked by StoryEngine)\n\n${moneyBlock}` }]
       : []),
     ...(directorIntentBlock
       ? [{ role: "system" as const, content: `Director Intent\n\n${directorIntentBlock}` }]

@@ -4,7 +4,6 @@ import type {
   Story,
   StoryChapter,
   StoryIndex,
-  StoryIndexLocation,
   StoryMessage,
 } from "../types/models";
 import type { StoryEngineRepository } from "./repository";
@@ -40,34 +39,53 @@ export function calculatePendingMessages(
   return sorted.slice(lastIndexedIdx + 1);
 }
 
-/**
- * Places Lyra pinned or edited by hand outrank anything the indexer produced.
- * Re-applies the latest saved pinned entries onto an index built from an older
- * snapshot, so a background index run (or full rebuild) never undoes a manual edit.
- */
-export function carryPinnedLocations(
-  staged: StoryIndex,
-  latest: StoryIndex | null,
-): StoryIndex {
-  const pinned = (latest?.locations ?? []).filter((location) => location.pinned);
+type PinnableEntry = {
+  id: string;
+  aliases: string[];
+  developments: string[];
+  provenance: string[];
+  pinned?: boolean;
+  whereabouts?: string;
+};
+
+function carryPinned<T extends PinnableEntry>(staged: T[] | undefined, latest: T[] | undefined): T[] | undefined {
+  const pinned = (latest ?? []).filter((entry) => entry.pinned);
   if (!pinned.length) return staged;
-  const locations: StoryIndexLocation[] = [...(staged.locations ?? [])];
+  const merged: T[] = [...(staged ?? [])];
   for (const entry of pinned) {
-    const at = locations.findIndex((location) => location.id === entry.id);
+    const at = merged.findIndex((candidate) => candidate.id === entry.id);
     if (at >= 0) {
-      const found = locations[at]!;
-      // Keep the indexer's newly found aliases/developments/provenance; keep Lyra's text.
-      locations[at] = {
+      const found = merged[at]!;
+      // Keep Lyra's text, plus the indexer's newly found aliases, developments,
+      // provenance and live whereabouts.
+      merged[at] = {
         ...entry,
+        ...(found.whereabouts ? { whereabouts: found.whereabouts } : {}),
         aliases: Array.from(new Set([...entry.aliases, ...found.aliases])),
         developments: Array.from(new Set([...entry.developments, ...found.developments])),
         provenance: Array.from(new Set([...entry.provenance, ...found.provenance])),
       };
     } else {
-      locations.push(entry);
+      merged.push(entry);
     }
   }
-  return { ...staged, locations };
+  return merged;
+}
+
+/**
+ * Places and belongings Lyra pinned or edited by hand outrank anything the indexer
+ * produced. Re-applies the latest saved pinned entries onto an index built from an
+ * older snapshot, so a background index run (or full rebuild) never undoes a manual edit.
+ */
+export function carryPinnedLocations(staged: StoryIndex, latest: StoryIndex | null): StoryIndex {
+  const locations = carryPinned(staged.locations, latest?.locations);
+  const items = carryPinned(staged.items, latest?.items);
+  if (locations === staged.locations && items === staged.items) return staged;
+  return {
+    ...staged,
+    ...(locations ? { locations } : {}),
+    ...(items ? { items } : {}),
+  };
 }
 
 export function shouldTriggerAutomaticIndexing(

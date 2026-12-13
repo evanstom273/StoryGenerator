@@ -3,6 +3,7 @@ import type {
   StoryIndex,
   StoryIndexChapterSummary,
   StoryIndexCharacter,
+  StoryIndexItem,
   StoryIndexLocation,
   StoryIndexRelationship,
   StoryMessage,
@@ -17,6 +18,7 @@ export interface BuildDirectorIndexedMemoryParams {
   maxCharacters?: number;
   maxSummaryChars?: number;
   maxLocations?: number;
+  maxItems?: number;
 }
 
 /**
@@ -204,6 +206,56 @@ export function formatIndexedLocationsForDirector(locations: StoryIndexLocation[
 }
 
 /**
+ * Picks belongings worth sending: pinned ones, ones mentioned in the recent scene, and
+ * ones owned or held by characters active in the scene. "Gone" items only when the
+ * scene mentions them, so a lost phone isn't quietly back in someone's pocket.
+ */
+export function selectRelevantItems(
+  items: StoryIndexItem[],
+  recentMessages: StoryMessage[],
+  activeNames: string[],
+  maxItems = 12,
+): StoryIndexItem[] {
+  if (!items.length) return [];
+  const recentText = recentMessages
+    .slice(-10)
+    .map((m) => `${m.speakerName ?? ""} ${m.content}`)
+    .join(" ")
+    .toLowerCase();
+  const names = activeNames.map((n) => n.trim().toLowerCase()).filter((n) => n.length > 2);
+  const firstNames = names.map((n) => n.split(/\s+/)[0]!).filter((n) => n.length > 2);
+  const mentioned = (i: StoryIndexItem) =>
+    [i.name, ...i.aliases].some((n) => n.trim().length > 2 && recentText.includes(n.trim().toLowerCase()));
+  const belongsToActive = (i: StoryIndexItem) => {
+    const text = `${i.owner ?? ""} ${i.whereabouts ?? ""} ${i.name}`.toLowerCase();
+    return [...names, ...firstNames].some((n) => text.includes(n));
+  };
+  const score = (i: StoryIndexItem) => (i.pinned ? 4 : 0) + (mentioned(i) ? 3 : 0) + (belongsToActive(i) ? 2 : 0);
+  const current = items
+    .filter((i) => i.status !== "gone" && (i.pinned || mentioned(i) || belongsToActive(i)))
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, maxItems);
+  const gone = items.filter((i) => i.status === "gone" && mentioned(i)).slice(0, 3);
+  return [...current, ...gone];
+}
+
+export function formatIndexedItemsForDirector(items: StoryIndexItem[]): string {
+  if (!items.length) return "";
+  return items
+    .map((i) => {
+      const aliasesPart = i.aliases.length ? ` (also: ${i.aliases.join(", ")})` : "";
+      const head = `* ${i.name}${aliasesPart}${i.status === "gone" ? " [GONE — no longer available]" : ""}`;
+      const lines = [head];
+      const facts = [i.owner ? `belongs to ${i.owner}` : "", i.whereabouts ? `now: ${i.whereabouts}` : ""].filter(Boolean);
+      if (facts.length) lines.push(`  - ${facts.join("; ")}`);
+      if (i.description) lines.push(`  - ${i.description}`);
+      if (i.developments.length) lines.push(`  - Changes: ${i.developments.join("; ")}`);
+      return lines.join("\n");
+    })
+    .join("\n");
+}
+
+/**
  * Formats chapter summaries for Director prompt.
  */
 export function formatChapterSummariesForDirector(
@@ -238,6 +290,7 @@ export function buildDirectorIndexedMemory(
     maxCharacters = 8,
     maxSummaryChars = 2500,
     maxLocations = 12,
+    maxItems = 12,
   } = params;
 
   if (!index) return null;
@@ -246,8 +299,9 @@ export function buildDirectorIndexedMemory(
   const allRelationships = index.relationships ?? [];
   const allChapterSummaries = index.chapterSummaries ?? [];
   const allLocations = index.locations ?? [];
+  const allItems = index.items ?? [];
 
-  if (!allCharacters.length && !allRelationships.length && !allChapterSummaries.length && !allLocations.length) {
+  if (!allCharacters.length && !allRelationships.length && !allChapterSummaries.length && !allLocations.length && !allItems.length) {
     return null;
   }
 
@@ -287,6 +341,17 @@ export function buildDirectorIndexedMemory(
   if (relevantLocations.length) {
     sections.push(
       `#### Established Places (this story's version; overrides the show's usual settings)\n${formatIndexedLocationsForDirector(relevantLocations)}`,
+    );
+  }
+
+  const activeNames = allCharacters
+    .filter((c) => activeIds.has(c.id))
+    .flatMap((c) => [c.canonicalName, ...c.aliases]);
+  if (!activeNames.length) activeNames.push(playerCharacter.name);
+  const relevantItems = selectRelevantItems(allItems, recentMessages, activeNames, maxItems);
+  if (relevantItems.length) {
+    sections.push(
+      `#### Belongings (who has what right now; don't produce an item someone no longer has)\n${formatIndexedItemsForDirector(relevantItems)}`,
     );
   }
 

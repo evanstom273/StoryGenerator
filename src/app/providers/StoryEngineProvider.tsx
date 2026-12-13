@@ -232,6 +232,20 @@ import {
   findPlayerStoryStateEntry,
 } from "../../lib/storyText/playerSceneName";
 import {
+  applyMoneyExtraction,
+  buildMoneyExtractionPrompt,
+  carryMoneyIntoSequel,
+  buildPaydayNote,
+  findMoneyCandidates,
+  markProcessed,
+  mentionsMoney,
+  messageHash,
+  paidRecently,
+  parseMoneyExtraction,
+  payRecurring,
+  reconcileMoneyWithMessages,
+} from "../../lib/storyMoney";
+import {
 	buildStoryImportedCharacterAllowlist,
 	normalizeStoryImportedCharacterIds,
 	resolveStoryImportedCharacters,
@@ -262,7 +276,9 @@ import type {
   StoryDraft,
   IndexingCadence,
   StoryIndex,
+  StoryIndexItem,
   StoryIndexLocation,
+  StoryMoneyState,
   StoryExportBundle,
   StoryChapter,
   StoryIndexesV2,
@@ -462,6 +478,14 @@ interface StoryEngineContextValue {
   clearStoryIndex: (storyId: string) => Promise<void>;
   /** Replaces a story's Locations list (hand edits). Creates an empty index if none exists yet. */
   saveStoryIndexLocations: (storyId: string, locations: StoryIndexLocation[]) => Promise<StoryIndex>;
+  /** Replaces a story's Belongings list (hand edits). */
+  saveStoryIndexItems: (storyId: string, items: StoryIndexItem[]) => Promise<StoryIndex>;
+  /** Experimental money: change a story's money state (null switches it off and clears it). */
+  updateStoryMoney: (storyId: string, update: (current: StoryMoneyState | undefined) => StoryMoneyState | null) => Promise<Story | null>;
+  /** Pays a regular payment now and writes a "Money:" note into the transcript. */
+  payStoryRecurring: (storyId: string, recurringId: string) => Promise<void>;
+  /** Re-checks recent replies for money changes (runs automatically after replies, edits and deletes). */
+  syncStoryMoney: (storyId: string) => Promise<void>;
   queueGuidedChapterJob: (
     storyId: string,
     opts: { entry: GuidedChapterGenerationEntry; plan: GuidedChapterPlan },
@@ -2710,14 +2734,14 @@ export function StoryEngineProvider({
     [cancelStoryIndexing, hydrate, repository],
   );
 
-  const saveStoryIndexLocations = useCallback(
-    async (storyId: string, locations: StoryIndexLocation[]) => {
+  const saveStoryIndexEntries = useCallback(
+    async (storyId: string, patch: Pick<StoryIndex, "locations" | "items">) => {
       const now = new Date().toISOString();
       const existing = await repository.getStoryIndex(storyId);
       const next: StoryIndex = existing
         ? {
             ...existing,
-            locations,
+            ...patch,
             // Older indexes predate lastIndexedAt; pin it to the last real index run
             // before updatedAt moves, so "Last indexed" doesn't jump on a hand edit.
             lastIndexedAt: existing.lastIndexedAt ?? (existing.indexedMessageCount > 0 ? existing.updatedAt : undefined),
@@ -2729,7 +2753,7 @@ export function StoryEngineProvider({
             chapterSummaries: [],
             characters: [],
             relationships: [],
-            locations,
+            ...patch,
             indexedMessageCount: 0,
             updatedAt: now,
           };
@@ -2738,6 +2762,157 @@ export function StoryEngineProvider({
       return saved;
     },
     [repository],
+  );
+  const saveStoryIndexLocations = useCallback(
+    (storyId: string, locations: StoryIndexLocation[]) => saveStoryIndexEntries(storyId, { locations }),
+    [saveStoryIndexEntries],
+  );
+  const saveStoryIndexItems = useCallback(
+    (storyId: string, items: StoryIndexItem[]) => saveStoryIndexEntries(storyId, { items }),
+    [saveStoryIndexEntries],
+  );
+
+  // ── Experimental money ──────────────────────────────────────────────────
+  // Every money write goes through one queue per story so a manual edit, a payday
+  // and a background check can never overwrite each other.
+  const moneyQueueRef = useRef(new Map<string, Promise<unknown>>());
+  const moneySyncRunningRef = useRef(new Map<string, boolean>());
+
+  const withMoneyLock = useCallback(<T,>(storyId: string, task: () => Promise<T>): Promise<T> => {
+    const previous = moneyQueueRef.current.get(storyId) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(task);
+    moneyQueueRef.current.set(storyId, next.catch(() => undefined));
+    return next;
+  }, []);
+
+  const writeStoryMoney = useCallback(
+    async (storyId: string, update: (current: StoryMoneyState | undefined) => StoryMoneyState | null | undefined) => {
+      const fresh = await repository.getStory(storyId);
+      if (!fresh) return null;
+      const nextMoney = update(fresh.money);
+      if (nextMoney === undefined) return fresh;
+      const nextStory: Story = { ...fresh };
+      if (nextMoney) nextStory.money = nextMoney;
+      else delete nextStory.money;
+      await repository.saveStory(nextStory);
+      setStories((current) => current.map((item) => (item.id === storyId ? nextStory : item)));
+      return nextStory;
+    },
+    [repository],
+  );
+
+  const updateStoryMoney = useCallback(
+    (storyId: string, update: (current: StoryMoneyState | undefined) => StoryMoneyState | null) =>
+      withMoneyLock(storyId, () => writeStoryMoney(storyId, update)),
+    [withMoneyLock, writeStoryMoney],
+  );
+
+  const syncStoryMoney = useCallback(
+    async (storyId: string) => {
+      if (moneySyncRunningRef.current.get(storyId)) return;
+      const initial = await repository.getStory(storyId);
+      if (!initial?.money?.enabled) return;
+      moneySyncRunningRef.current.set(storyId, true);
+      try {
+        const messages = await repository.listStoryMessages(storyId);
+        // 1. Undo money from replies that were deleted, regenerated or edited.
+        await withMoneyLock(storyId, () =>
+          writeStoryMoney(storyId, (current) => {
+            if (!current?.enabled) return undefined;
+            const result = reconcileMoneyWithMessages(current, messages);
+            return result.changed ? result.state : undefined;
+          }),
+        );
+
+        const afterReconcile = (await repository.getStory(storyId))?.money;
+        if (!afterReconcile?.enabled) return;
+        const extraWords = [
+          ...afterReconcile.recurring.flatMap((r) => r.label.split(/\s+/)),
+          ...[afterReconcile.currencyName, afterReconcile.currencyNameSingular, ...(afterReconcile.denominations ?? []).flatMap((d) => [d.name, d.singular])]
+            .filter((word): word is string => Boolean(word?.trim())),
+        ];
+
+        for (const candidate of findMoneyCandidates(afterReconcile, messages)) {
+          // 2. Most replies don't mention money at all: mark them checked, no AI call.
+          if (!mentionsMoney(`${candidate.turnText}\n${candidate.message.content}`, extraWords)) {
+            await withMoneyLock(storyId, () =>
+              writeStoryMoney(storyId, (current) => (current?.enabled ? markProcessed(current, candidate.message, messages) : undefined)),
+            );
+            continue;
+          }
+
+          // 3. Ask the indexing model what actually changed hands (outside the lock).
+          const settings = await getNormalizedAISettings();
+          if (!settings) return;
+          const storyConfig = await repository.getStoryAIConfig(storyId);
+          const providerType = storyConfig?.providerType ?? settings.activeProviderType;
+          const { apiKey, model } = await resolveAIProfile(providerType, storyConfig?.model, "indexing");
+          const provider = createAIProvider(providerType);
+          const snapshot = (await repository.getStory(storyId))?.money;
+          if (!snapshot?.enabled) return;
+          const recentlyPaid = new Set(
+            snapshot.recurring.filter((r) => paidRecently(r, messages, candidate.message.id)).map((r) => r.id),
+          );
+          const prompt = buildMoneyExtractionPrompt(snapshot, candidate, recentlyPaid);
+          const response = await generateResponseWithRetry({
+            providerType,
+            provider,
+            apiKey,
+            model,
+            messages: [
+              { role: "system", content: prompt.system },
+              { role: "user", content: prompt.user },
+            ],
+            maxTokens: 800,
+            temperature: 0,
+            jsonMode: true,
+          });
+          const extraction = parseMoneyExtraction(response.content, snapshot);
+
+          // 4. Apply against the latest state, unless something else already handled this reply.
+          await withMoneyLock(storyId, () =>
+            writeStoryMoney(storyId, (current) => {
+              if (!current?.enabled) return undefined;
+              if (current.processed[candidate.message.id] === messageHash(candidate.message)) return undefined;
+              return applyMoneyExtraction(current, extraction, candidate, messages);
+            }),
+          );
+        }
+      } catch (error) {
+        console.warn("Money check failed", error);
+      } finally {
+        moneySyncRunningRef.current.delete(storyId);
+      }
+    },
+    [getNormalizedAISettings, repository, resolveAIProfile, withMoneyLock, writeStoryMoney],
+  );
+
+  const payStoryRecurring = useCallback(
+    async (storyId: string, recurringId: string) => {
+      await withMoneyLock(storyId, async () => {
+        const story = await repository.getStory(storyId);
+        const money = story?.money;
+        const recurring = money?.recurring.find((r) => r.id === recurringId);
+        if (!story || !money?.enabled || !recurring) return;
+        const noteId = createEntityId("story-message");
+        const paid = payRecurring(money, recurringId, { source: "payday", messageId: noteId, latestMessageId: noteId });
+        const paidRecurring = paid.recurring.find((r) => r.id === recurringId)!;
+        // The note goes into the transcript (role "system") so the story model and the
+        // index know it happened; deleting the note undoes the payday.
+        await repository.saveStoryMessage({
+          id: noteId,
+          storyId,
+          role: "system",
+          speakerType: "system",
+          content: buildPaydayNote(paid, paidRecurring),
+          timestamp: new Date().toISOString(),
+        });
+        await writeStoryMoney(storyId, () => paid);
+      });
+      await touchStory(storyId);
+      await hydrate(false);
+    },
+    [hydrate, repository, touchStory, withMoneyLock, writeStoryMoney],
   );
 
   const updateStoryIndex = useCallback(
@@ -4327,6 +4502,7 @@ export function StoryEngineProvider({
           isArchived: false,
           currentSummary: "",
           guidedGenerationMeta: undefined,
+          ...(parentStory.money ? { money: carryMoneyIntoSequel(parentStory.money, now) } : {}),
           createdAt: now,
           updatedAt: now,
         };
@@ -4714,6 +4890,7 @@ export function StoryEngineProvider({
         await repository.saveStoryMessage(nextMessage);
         await touchStory(currentMessage.storyId);
         await hydrate(false);
+        void syncStoryMoney(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -4739,6 +4916,7 @@ export function StoryEngineProvider({
         await repository.saveStoryMessage(nextMessage);
         await touchStory(currentMessage.storyId);
         await hydrate(false);
+        void syncStoryMoney(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -5240,6 +5418,7 @@ export function StoryEngineProvider({
         });
         await touchStory(storyId);
         await hydrate(false);
+        void syncStoryMoney(storyId);
 
         return nextAssistantMessage;
       },
@@ -5259,6 +5438,7 @@ export function StoryEngineProvider({
         await repository.deleteStoryMessage(id);
         await touchStory(currentMessage.storyId);
         await hydrate(false);
+        void syncStoryMoney(currentMessage.storyId);
       },
       async listDeletedMessages(storyId) {
         const { kept, expired } = partitionDeletedMessages(await repository.listDeletedStoryMessages(storyId));
@@ -5280,6 +5460,7 @@ export function StoryEngineProvider({
         await repository.removeDeletedStoryMessage(id);
         await touchStory(record.storyId);
         await hydrate(false);
+        void syncStoryMoney(record.storyId);
         return record.message;
       },
       async permanentlyDeleteMessage(id) {
@@ -5615,6 +5796,10 @@ export function StoryEngineProvider({
       cancelStoryIndexing,
       clearStoryIndex,
       saveStoryIndexLocations,
+      saveStoryIndexItems,
+      updateStoryMoney,
+      payStoryRecurring,
+      syncStoryMoney,
       queueGuidedChapterJob,
       cancelGuidedChapterGeneration,
       generateGuidedChapterPlan,
@@ -7168,6 +7353,7 @@ export function StoryEngineProvider({
 
         await touchStory(storyId);
         await hydrate(false);
+        void syncStoryMoney(storyId);
 
         return { message: assistantMessage };
       },
@@ -7202,6 +7388,10 @@ export function StoryEngineProvider({
     cancelStoryIndexing,
     clearStoryIndex,
     saveStoryIndexLocations,
+    saveStoryIndexItems,
+    updateStoryMoney,
+    payStoryRecurring,
+    syncStoryMoney,
   ]);
 
   sendChatMessageRef.current = value.sendChatMessage;

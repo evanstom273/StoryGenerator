@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  mergeExtractedItems,
   buildIndexingPrompt,
   matchExistingLocation,
   mergeExtractedLocations,
   parseAndValidateIndexingExtraction,
 } from "../ai/storyIndexingPipeline";
-import { buildDirectorIndexedMemory, selectRelevantLocations } from "../ai/storyIndexRetrieval";
+import { buildDirectorIndexedMemory, selectRelevantItems, selectRelevantLocations } from "../ai/storyIndexRetrieval";
 import { carryPinnedLocations } from "../storyIndexManager";
 import { createInheritedStoryIndex } from "../storyInheritance";
-import type { PlayerCharacter, StoryIndex, StoryIndexLocation, StoryMessage } from "../../types/models";
+import type { PlayerCharacter, StoryIndex, StoryIndexItem, StoryIndexLocation, StoryMessage } from "../../types/models";
 
 const now = "2026-12-13T10:00:00.000Z";
 
@@ -170,5 +171,53 @@ describe("story index locations", () => {
     });
     expect(child.locations?.[0]?.name).toBe("The Peralta Brownstone");
     expect(child.locations?.[0]?.associations).not.toBe(index({ locations: [place()] }).locations?.[0]?.associations);
+  });
+
+  describe("belongings", () => {
+    const cgm = (overrides: Partial<StoryIndexItem> = {}): StoryIndexItem => ({
+      id: "item-cgm",
+      name: "Jamie's CGM",
+      aliases: ["sensor"],
+      owner: "Jamie",
+      description: "Dexcom on his left arm",
+      whereabouts: "on Jamie's arm",
+      status: "current",
+      developments: [],
+      provenance: ["m1"],
+      updatedAt: now,
+      ...overrides,
+    });
+
+    it("merges belongings and keeps pinned wording while updating who has it", () => {
+      const [merged, phone] = mergeExtractedItems(
+        [cgm({ pinned: true })],
+        [
+          { name: "sensor", description: "A much longer and different description of the sensor", whereabouts: "in Amy's bag after it fell off", developments: ["Fell off at football"] },
+          { name: "Mac's phone", owner: "Mac", whereabouts: "confiscated by Amy" },
+        ],
+        ["m2"],
+        now,
+      );
+      expect(merged!.description).toBe("Dexcom on his left arm");
+      expect(merged!.whereabouts).toBe("in Amy's bag after it fell off");
+      expect(merged!.developments).toEqual(["Fell off at football"]);
+      expect(phone).toMatchObject({ name: "Mac's phone", owner: "Mac", status: "current" });
+    });
+
+    it("sends belongings of people in the scene, and gone items only when mentioned", () => {
+      const items = [
+        cgm(),
+        cgm({ id: "i2", name: "Hitchcock's car", aliases: [], owner: "Hitchcock", whereabouts: "precinct garage" }),
+        cgm({ id: "i3", name: "Mac's old phone", aliases: [], owner: "Mac", status: "gone" }),
+      ];
+      const picked = selectRelevantItems(items, [msg("m5", "Jamie checks the sensor.")], ["Jamie Peralta"]);
+      expect(picked.map((i) => i.id)).toEqual(["item-cgm"]);
+      const withGone = selectRelevantItems(items, [msg("m6", "Remember Mac's old phone?")], ["Jamie Peralta"]);
+      expect(withGone.map((i) => i.id)).toContain("i3");
+      const block = buildDirectorIndexedMemory({ index: index({ items }), recentMessages: [msg("m7", "Jamie sighs")], playerCharacter: { ...player, name: "Jamie Peralta" } as PlayerCharacter })!;
+      expect(block).toContain("#### Belongings");
+      expect(block).toContain("Jamie's CGM (also: sensor)");
+      expect(block).toContain("belongs to Jamie; now: on Jamie's arm");
+    });
   });
 });

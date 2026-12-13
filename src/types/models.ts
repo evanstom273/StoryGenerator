@@ -209,6 +209,8 @@ export interface Story {
   lineageKind?: "sequel" | "branch";
   /** For branches: the original story's message the branch was cut at (inclusive). */
   branchedFromMessageId?: EntityId;
+  /** Experimental: money tracking for this story (wallets, ledger, paydays). */
+  money?: StoryMoneyState;
   guidedGenerationMeta?: {
     historyChapterCount?: number;
     historyDividerMessageId?: string;
@@ -216,6 +218,88 @@ export interface Story {
   };
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+export interface StoryWallet {
+  id: EntityId;
+  /** e.g. "Jamie", "Family joint account". */
+  name: string;
+  balance: number;
+  /** The player character's wallet is the one shown on the bottom bar. */
+  isPlayer?: boolean;
+}
+
+export type StoryMoneyEntrySource = "story" | "manual" | "payday";
+
+export interface StoryMoneyEntry {
+  id: EntityId;
+  walletId: EntityId;
+  /** Signed: positive in, negative out. */
+  amount: number;
+  balanceAfter: number;
+  reason: string;
+  source: StoryMoneyEntrySource;
+  /** For "story" entries: the reply it came from. For "payday": the transcript note. */
+  messageId?: EntityId;
+  recurringId?: EntityId;
+  at: Timestamp;
+  /** Set when undone (by hand, or because its message was deleted/regenerated). */
+  undoneAt?: Timestamp;
+}
+
+export interface StoryRecurringPayment {
+  id: EntityId;
+  walletId: EntityId;
+  /** e.g. "Allowance", "Rent". */
+  label: string;
+  /** Signed: positive pays in (allowance, wages), negative pays out (rent, bills). */
+  amount: number;
+  lastPaidAt?: Timestamp;
+  /** Newest transcript message when it was last paid; used to stop double paydays. */
+  lastPaidAtMessageId?: EntityId;
+}
+
+export interface StoryPendingCharge {
+  id: EntityId;
+  walletId: EntityId;
+  description: string;
+  amount: number;
+  messageId: EntityId;
+  at: Timestamp;
+}
+
+export interface StoryCurrencyDenomination {
+  /** Plural name: "Galleons". */
+  name: string;
+  /** "Galleon". Defaults to name. */
+  singular?: string;
+  /** How many of the next smaller coin make one of this (1 Galleon = 17 Sickles). Ignored on the smallest. */
+  per?: number;
+}
+
+export interface StoryMoneyState {
+  enabled: boolean;
+  /** Only replies after this are checked, so switching it on doesn't re-bill old scenes. */
+  enabledAt: Timestamp;
+  /** Written before the amount ("£40") unless currencyName is set. */
+  currencySymbol: string;
+  /** A named currency written after the amount ("50 Septims", "200 Eddies", "12 Gold"). Overrides the symbol. */
+  currencyName?: string;
+  /** Singular form for exactly 1 ("1 Septim"). Defaults to currencyName. */
+  currencyNameSingular?: string;
+  /** No fractions (pence/cents): amounts are rounded to whole numbers. */
+  wholeNumbers?: boolean;
+  /**
+   * Several coins (largest first), e.g. Galleons / Sickles / Knuts. When set (2+), all
+   * amounts are stored as whole numbers of the smallest coin and shown broken down.
+   */
+  denominations?: StoryCurrencyDenomination[];
+  wallets: StoryWallet[];
+  ledger: StoryMoneyEntry[];
+  recurring: StoryRecurringPayment[];
+  pending: StoryPendingCharge[];
+  /** messageId -> content hash of replies already checked for money. */
+  processed: Record<EntityId, string>;
 }
 
 /** A deleted transcript message kept so it can be restored; expires after 30 days. */
@@ -490,6 +574,27 @@ export interface StoryIndexLocation {
   updatedAt: Timestamp;
 }
 
+/**
+ * A belonging or object the story has established: a phone, a ring, a car, a medical device.
+ * Same pin/edit behaviour as locations.
+ */
+export interface StoryIndexItem {
+  id: EntityId;
+  name: string;
+  aliases: string[];
+  /** Who it belongs to, in plain words ("Jamie", "the Peralta family"). */
+  owner?: string;
+  description: string;
+  /** Where it is / who has it right now ("with Jamie", "lent to Mac", "in the brownstone's garage"). */
+  whereabouts?: string;
+  /** "current" while it's around; "gone" once lost, broken beyond use, used up, sold or given away for good. */
+  status: "current" | "gone";
+  developments: string[];
+  provenance: EntityId[];
+  pinned?: boolean;
+  updatedAt: Timestamp;
+}
+
 export interface StoryIndex {
   id?: EntityId;
   storyId: EntityId;
@@ -498,6 +603,8 @@ export interface StoryIndex {
   relationships: StoryIndexRelationship[];
   /** Optional for indexes created before locations were tracked. */
   locations?: StoryIndexLocation[];
+  /** Belongings and significant objects. Optional for older indexes. */
+  items?: StoryIndexItem[];
   lastIndexedMessageId?: EntityId;
   lastIndexedAt?: Timestamp;
   indexedMessageCount: number;

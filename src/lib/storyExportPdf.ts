@@ -133,6 +133,22 @@ export function serializeStoryExportPdf(bundle: StoryExportBundle): ArrayBuffer 
         y = speakerLine(doc, y, `${place.name}${tags ? ` (${tags})` : ""}`, details || " ", pageH);
       }
     }
+
+    y = heading(doc, y, "Belongings", 12, pageH);
+    const belongings = idx.items ?? [];
+    if (belongings.length === 0) {
+      y = speakerLine(doc, y, "", "No belongings indexed.", pageH);
+    } else {
+      for (const thing of belongings) {
+        const details = [
+          thing.owner ? `Belongs to: ${thing.owner}` : "",
+          thing.whereabouts ? `Where it is now: ${thing.whereabouts}` : "",
+          thing.description,
+          thing.developments.length ? `Changes: ${thing.developments.join("; ")}` : "",
+        ].filter(Boolean).join("\n");
+        y = speakerLine(doc, y, `${thing.name}${thing.status === "gone" ? " (gone)" : ""}`, details || " ", pageH);
+      }
+    }
     y += 8;
   }
 
