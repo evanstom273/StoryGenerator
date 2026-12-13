@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.12.1";
+export const APP_VERSION = "4.12.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.12.2": {
+    title: "Ribbon in the Margin",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: ["The book's ribbon bookmark now hangs in the top margin instead of covering the first line of text"],
+    knownIssues: [],
+  },
   "4.12.1": {
     title: "Typeset Like a Novel",
     releasedAt: "2026-12-13T00:00:00+00:00",
