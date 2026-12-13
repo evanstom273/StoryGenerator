@@ -589,6 +589,8 @@ export interface StoryIndexLocation {
   pinned?: boolean;
   /** Rooms and areas inside the place (the kitchen, Jamie's bedroom, the cafeteria, the parking lot). */
   rooms?: StoryIndexRoom[];
+  /** Lyra locked the room layout: a full rebuild keeps exactly these rooms (normal updates can still add). */
+  roomsLocked?: boolean;
   /** Notable moments at the place that don't belong to any particular room. */
   moments?: string[];
   updatedAt: Timestamp;
