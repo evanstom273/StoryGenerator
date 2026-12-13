@@ -145,6 +145,9 @@ describe("story index locations", () => {
     expect(prompt).toContain("UNNAMED PLACES");
     expect(prompt).toContain("Jamie and Mac's high school");
     expect(prompt).toContain("ROOMS BELONG TO BUILDINGS");
+    expect(prompt).toContain("SUPPLIES AND KITS COUNT");
+    expect(prompt).toContain("They are NOT each time it was used or what it showed");
+    expect(prompt).toContain("Don't tie it to the current scene's location");
   });
 
   it("re-applies pinned places saved while an index run was in flight", () => {
