@@ -1,7 +1,6 @@
 import type { AudioLine } from "./script";
 import type { AudioEngine } from "./voices";
-import { assemble, decodeToSpeechRate, encodeSpeech, encodeWav, SPEECH_RATE, type AudioPiece, type ParagraphTiming } from "./encode";
-import { kokoroSpeak } from "./kokoroEngine";
+import { assemble, decodeToSpeechRate, encodeSpeech, SPEECH_RATE, type AudioPiece, type ParagraphTiming } from "./encode";
 import { elevenLabsSpeak } from "./elevenLabs";
 
 export type GenerateOptions = {
@@ -28,14 +27,8 @@ export async function generateChapterAudio(options: GenerateOptions): Promise<Ge
   for (let index = 0; index < total; index += 1) {
     if (options.signal?.aborted) throw new DOMException("Stopped", "AbortError");
     const line = options.lines[index]!;
-    let samples: Float32Array;
-    if (options.engine === "kokoro") {
-      const result = await kokoroSpeak(line.text, line.voice);
-      samples = result.rate === SPEECH_RATE ? result.samples : await decodeToSpeechRate(encodeWav(result.samples, result.rate).buffer as ArrayBuffer);
-    } else {
-      if (!options.eleven) throw new Error("Add your ElevenLabs key in Settings → AI first.");
-      samples = await decodeToSpeechRate(await elevenLabsSpeak(options.eleven.key, line.text, line.voice, options.eleven.model));
-    }
+    if (!options.eleven) throw new Error("Add your ElevenLabs key in Settings → AI first.");
+    const samples = await decodeToSpeechRate(await elevenLabsSpeak(options.eleven.key, line.text, line.voice, options.eleven.model));
     const next = options.lines[index + 1];
     const pauseAfterMs = options.headingParas?.has(line.para) ? 900 : !next || next.para !== line.para ? 450 : 150;
     pieces.push({ para: line.para, samples, pauseAfterMs });

@@ -1,9 +1,9 @@
 /**
- * Voices for the audiobook. Kokoro's are built in (graded by the model's
- * authors); ElevenLabs voices come from the person's own account.
+ * Voices for the audiobook. They come from the person's own ElevenLabs
+ * account; StoryEngine picks a starting cast that suits each character.
  */
 
-export type AudioEngine = "kokoro" | "elevenlabs";
+export type AudioEngine = "elevenlabs";
 export type VoiceGender = "female" | "male" | "unknown";
 
 export type VoiceOption = {
@@ -11,33 +11,7 @@ export type VoiceOption = {
   name: string;
   gender: VoiceGender;
   accent: "American" | "British" | string;
-  /** Kokoro's quality grade, A best. */
-  grade?: string;
 };
-
-/** The English Kokoro voices worth using, best first within each group. */
-export const KOKORO_VOICES: VoiceOption[] = [
-  { id: "af_heart", name: "Heart", gender: "female", accent: "American", grade: "A" },
-  { id: "af_bella", name: "Bella", gender: "female", accent: "American", grade: "A-" },
-  { id: "af_nicole", name: "Nicole", gender: "female", accent: "American", grade: "B-" },
-  { id: "bf_emma", name: "Emma", gender: "female", accent: "British", grade: "B-" },
-  { id: "af_aoede", name: "Aoede", gender: "female", accent: "American", grade: "C+" },
-  { id: "af_kore", name: "Kore", gender: "female", accent: "American", grade: "C+" },
-  { id: "af_sarah", name: "Sarah", gender: "female", accent: "American", grade: "C+" },
-  { id: "bf_isabella", name: "Isabella", gender: "female", accent: "British", grade: "C" },
-  { id: "af_sky", name: "Sky", gender: "female", accent: "American", grade: "C-" },
-  { id: "am_michael", name: "Michael", gender: "male", accent: "American", grade: "C+" },
-  { id: "am_fenrir", name: "Fenrir", gender: "male", accent: "American", grade: "C+" },
-  { id: "am_puck", name: "Puck", gender: "male", accent: "American", grade: "C+" },
-  { id: "bm_george", name: "George", gender: "male", accent: "British", grade: "C" },
-  { id: "bm_fable", name: "Fable", gender: "male", accent: "British", grade: "C" },
-  { id: "bm_lewis", name: "Lewis", gender: "male", accent: "British", grade: "D+" },
-  { id: "am_echo", name: "Echo", gender: "male", accent: "American", grade: "D" },
-  { id: "am_eric", name: "Eric", gender: "male", accent: "American", grade: "D" },
-  { id: "am_liam", name: "Liam", gender: "male", accent: "American", grade: "D" },
-];
-
-export const DEFAULT_KOKORO_NARRATOR = "af_heart";
 
 function hash(value: string) {
   let h = 2166136261;

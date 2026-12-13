@@ -6,12 +6,13 @@ export type StoryAudiobookSettings = {
   engine: AudioEngine;
   /** "cast": a voice per character for their dialogue. "narrator": one voice reads everything. */
   mode: "cast" | "narrator";
-  narrator: string;
+  /** Left over from the removed on-device engine; unused. */
+  narrator?: string;
   /** Speaker name → voice id, per engine. */
   cast: Partial<Record<AudioEngine, Record<string, string>>>;
   /** ElevenLabs model id. */
   elevenModel?: string;
-  /** ElevenLabs narrator voice id (Kokoro uses `narrator`). */
+  /** The narrator's ElevenLabs voice id. */
   elevenNarrator?: string;
 };
 

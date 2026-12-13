@@ -10,7 +10,7 @@ import {
 } from "../../lib/audiobook/audioStore";
 import { audiobookJobs, type ChapterJob } from "../../lib/audiobook/jobs";
 import { buildAudioScript, chapterSpeakers, scriptCharacters, scriptFingerprint, type StoryAudiobookSettings } from "../../lib/audiobook/script";
-import { assignCast, DEFAULT_KOKORO_NARRATOR, KOKORO_VOICES, type VoiceGender, type VoiceOption } from "../../lib/audiobook/voices";
+import { assignCast, type VoiceGender, type VoiceOption } from "../../lib/audiobook/voices";
 import {
   defaultElevenModel,
   elevenLabsCredits,
@@ -22,7 +22,7 @@ import {
 } from "../../lib/audiobook/elevenLabs";
 import type { ChapterAudioStatus } from "./BookListenPanel";
 
-export const DEFAULT_AUDIOBOOK: StoryAudiobookSettings = { engine: "kokoro", mode: "cast", narrator: DEFAULT_KOKORO_NARRATOR, cast: {} };
+export const DEFAULT_AUDIOBOOK: StoryAudiobookSettings = { engine: "elevenlabs", mode: "cast", cast: {} };
 
 type ChapterSection = Extract<BookSection, { kind: "chapter" }>;
 
@@ -45,7 +45,8 @@ export function useBookAudiobook(options: {
   follow: (sectionKey: string, para: number) => void;
 }) {
   const { storyId, sections, currentSectionKey, playerName, genderOf, follow } = options;
-  const settings = options.settings ?? DEFAULT_AUDIOBOOK;
+  // Older stories may still say "kokoro" (the removed on-device engine); ElevenLabs is the only one now.
+  const settings: StoryAudiobookSettings = { ...DEFAULT_AUDIOBOOK, ...options.settings, engine: "elevenlabs" };
   const job = useSyncExternalStore(audiobookJobs.subscribe, audiobookJobs.getSnapshot);
 
   const chapters = useMemo(() => sections.filter((section): section is ChapterSection => section.kind === "chapter"), [sections]);
@@ -66,7 +67,7 @@ export function useBookAudiobook(options: {
   const [elevenCredits, setElevenCredits] = useState<{ remaining: number; limit: number } | null>(null);
   const [voicesError, setVoicesError] = useState<string | null>(null);
   useEffect(() => {
-    if (settings.engine !== "elevenlabs" || !elevenKey) return;
+    if (!elevenKey) return;
     let cancelled = false;
     setVoicesError(null);
     Promise.all([elevenLabsVoices(elevenKey), elevenLabsModels(elevenKey), elevenLabsCredits(elevenKey)])
@@ -80,15 +81,13 @@ export function useBookAudiobook(options: {
     return () => {
       cancelled = true;
     };
-  }, [elevenKey, settings.engine, job.finished.length]);
+  }, [elevenKey, job.finished.length]);
 
-  const voices = settings.engine === "kokoro" ? KOKORO_VOICES : elevenVoices;
+  const voices = elevenVoices;
   const narrator =
-    settings.engine === "kokoro"
-      ? KOKORO_VOICES.some((voice) => voice.id === settings.narrator) ? settings.narrator : DEFAULT_KOKORO_NARRATOR
-      : settings.elevenNarrator && elevenVoices.some((voice) => voice.id === settings.elevenNarrator)
-        ? settings.elevenNarrator
-        : elevenVoices[0]?.id ?? "";
+    settings.elevenNarrator && elevenVoices.some((voice) => voice.id === settings.elevenNarrator)
+      ? settings.elevenNarrator
+      : elevenVoices[0]?.id ?? "";
   const elevenModel = settings.elevenModel && elevenModels.some((model) => model.id === settings.elevenModel) ? settings.elevenModel : defaultElevenModel(elevenModels);
   const cast = useMemo(
     () => (voices.length ? assignCast(speakers, voices, { narrator, genderOf, existing: settings.cast[settings.engine] }) : {}),
