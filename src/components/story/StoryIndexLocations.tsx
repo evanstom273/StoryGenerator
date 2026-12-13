@@ -3,6 +3,7 @@ import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { cn } from "../../utils/cn";
 import { createEntityId } from "../../lib/ids";
+import { PlaceRooms } from "./PlaceRooms";
 import type { StoryIndexItem, StoryIndexKnowledge, StoryIndexLocation, StoryIndexRunningBit, StoryIndexThread } from "../../types/models";
 
 /**
@@ -58,6 +59,8 @@ interface SectionConfig<T extends PinnableEntry> {
   fields: FieldSpec<T>[];
   /** Small grey tag next to the name (e.g. a location's kind). */
   tag?: (entry: T) => string | undefined;
+  /** Extra content in an open entry (a place's rooms). */
+  renderExtra?: (entry: T, save: (next: T) => Promise<boolean>, saving: boolean) => ReactNode;
 }
 
 interface SectionProps<T extends PinnableEntry> {
@@ -338,6 +341,7 @@ function PinnableSection<T extends PinnableEntry>(
                         </ul>
                       </div>
                     )}
+                    {config.renderExtra?.(entry, (next) => persist(entries.map((e) => (e.id === entry.id ? next : e))), saving)}
                     <div className="flex flex-wrap items-center gap-2 pt-1.5">
                       <span className="text-[10px] text-ink-muted">
                         {entry.provenance.length ? `${entry.provenance.length} source message${entry.provenance.length === 1 ? "" : "s"}` : "Added by you"}
@@ -441,6 +445,7 @@ const LOCATION_CONFIG: SectionConfig<StoryIndexLocation> = {
   inactiveBadge: "former",
   pinnedNote: "Places you save are pinned: StoryEngine treats them as this story's canon over the show's, and the indexer won't rewrite them.",
   tag: (entry) => entry.kind,
+  renderExtra: (place, save, saving) => <PlaceRooms place={place} saving={saving} onChange={save} />,
   fields: [
     { key: "kind", label: "Kind", kind: "text", placeholder: "home", narrow: true, datalist: ["home", "workplace", "school", "hangout"], defaultValue: "home", inTag: true },
     { key: "associations", label: "Who lives or goes there (one per line)", kind: "list", multiline: true, summary: true, placeholder: "Jake and Amy Peralta live here with their kids" },

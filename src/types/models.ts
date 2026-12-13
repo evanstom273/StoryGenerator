@@ -547,6 +547,10 @@ export interface StoryIndexCharacter {
 }
 
 export interface StoryIndexRelationship {
+  /** Nicknames Lyra added by hand; kept through re-indexing and rebuilds. */
+  manualNicknames?: string[];
+  /** Nicknames Lyra deleted; the indexer won't add them back. */
+  removedNicknames?: string[];
   id: EntityId;
   characterIdA: EntityId;
   characterIdB: EntityId;
@@ -578,6 +582,27 @@ export interface StoryIndexLocation {
   developments: string[];
   provenance: EntityId[];
   /** True when Lyra added or edited the entry by hand; the indexer won't overwrite its text. */
+  pinned?: boolean;
+  /** Rooms and areas inside the place (the kitchen, Jamie's bedroom, the cafeteria, the parking lot). */
+  rooms?: StoryIndexRoom[];
+  /** Notable moments at the place that don't belong to any particular room. */
+  moments?: string[];
+  updatedAt: Timestamp;
+}
+
+/** A room or area inside a place, with whose it is and the notable moments that happened there. */
+export interface StoryIndexRoom {
+  id: EntityId;
+  name: string;
+  aliases: string[];
+  description: string;
+  /** Whose room it is, when it's someone's ("Jamie", "Jake and Amy"). */
+  owner?: string;
+  /** Notable things that happened here, oldest first. */
+  moments: string[];
+  /** Changes to the room itself: someone moved in or out, redecorated, repurposed. */
+  developments: string[];
+  provenance: EntityId[];
   pinned?: boolean;
   updatedAt: Timestamp;
 }

@@ -8,9 +8,28 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.14.1";
+export const APP_VERSION = "4.15.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.15.0": {
+    title: "Rooms",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Places now have rooms and areas inside them: the brownstone's kitchen, living room and each person's bedroom; the school's cafeteria, the hallway by the gym stairs, the parking lot. Each room records whose it is (and if someone moves rooms) and the notable moments that happened there",
+      "Rooms come from scenes set there, details the story gives, and your own place descriptions (\"Jamie's room is on the top floor\" gives Jamie's bedroom). Add, edit, pin and delete rooms yourself in Story State, and remove a moment with ×. Pinned rooms keep your wording through rebuilds; the indexer only adds moments",
+      "The story AI knows a place's rooms, and what happened in the room a scene is in",
+      "ChatGPT and Claude see rooms and their moments through the AI connection",
+    ],
+    fixed: [
+      "Nicknames you add by hand now survive a full rebuild, and ones you delete aren't added back",
+      "Nicknames are names someone is called by, not one-off lines inside a joke or a thank-you (\"favourite brother\" in a plea, \"My hero\")",
+      "A round of things counts as a whole, including the buyer's own (Jamie's water)",
+      "Everyday things are recorded once they've come up twice anywhere, including twice in the same scene (Jamie's pencil, Mac's chips)",
+      "Belongings' other names are only for the same object (the ginger beer is no longer \"also ginger ale\"), and where something is gets one answer, not \"X or Y\"",
+      "Open threads only get a due date the story actually states, so no more invented \"due Lunch\"",
+    ],
+    knownIssues: ["Rooms and the other fixes apply from the next indexing; run a full rebuild in Story State to apply them to chapters already indexed"],
+  },
   "4.14.1": {
     title: "Audiobooks Are ElevenLabs Only",
     releasedAt: "2026-12-13T00:00:00+00:00",

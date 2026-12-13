@@ -1,4 +1,6 @@
 import type {
+  StoryIndexLocation,
+  StoryIndexRoom,
   IndexingCadence,
   PlayerCharacter,
   Story,
@@ -57,6 +59,19 @@ type PinnableEntry = {
  */
 export type CarryPinnedMode = "update" | "seed" | "rebuild";
 
+/** Pinned places keep Lyra's text, but their rooms are the indexer's (pinned rooms are handled separately). */
+function carryPinnedPlaces(staged: StoryIndexLocation[] | undefined, latest: StoryIndexLocation[] | undefined, mode: CarryPinnedMode) {
+  const carried = carryPinned(staged, latest, mode);
+  if (!carried || carried === staged) return carried;
+  return carried.map((place) => {
+    if (!place.pinned) return place;
+    const found = (staged ?? []).find((candidate) => candidate.id === place.id);
+    if (mode === "seed") return { ...place, rooms: (place.rooms ?? []).filter((room) => room.pinned), moments: [] };
+    if (!found) return place;
+    return { ...place, rooms: found.rooms ?? [], moments: mode === "rebuild" ? found.moments ?? [] : Array.from(new Set([...(place.moments ?? []), ...(found.moments ?? [])])) };
+  });
+}
+
 function carryPinned<T extends PinnableEntry>(
   staged: T[] | undefined,
   latest: T[] | undefined,
@@ -92,6 +107,86 @@ function carryPinned<T extends PinnableEntry>(
   return merged;
 }
 
+const placeKey = (value: string) => value.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Pinned rooms inside places, carried the same way as pinned places (see carryPinned). */
+function carryRooms(staged: StoryIndexRoom[] | undefined, latest: StoryIndexRoom[] | undefined, mode: CarryPinnedMode): StoryIndexRoom[] | undefined {
+  const pinned = (latest ?? []).filter((room) => room.pinned);
+  if (!pinned.length) return staged;
+  const merged = [...(staged ?? [])];
+  for (const room of pinned) {
+    const at = merged.findIndex((candidate) => candidate.id === room.id || placeKey(candidate.name) === placeKey(room.name));
+    if (mode === "seed") {
+      const seeded = { ...room, moments: [], developments: [], provenance: [] };
+      if (at >= 0) merged[at] = seeded;
+      else merged.push(seeded);
+      continue;
+    }
+    if (at < 0) {
+      merged.push(room);
+      continue;
+    }
+    const found = merged[at]!;
+    const union = (a: string[], b: string[]) => Array.from(new Set([...a, ...b]));
+    merged[at] = {
+      ...room,
+      aliases: union(room.aliases, found.aliases),
+      moments: mode === "rebuild" ? [...found.moments] : union(room.moments, found.moments),
+      developments: mode === "rebuild" ? [...found.developments] : union(room.developments, found.developments),
+      provenance: mode === "rebuild" ? [...found.provenance] : union(room.provenance, found.provenance),
+    };
+  }
+  return merged;
+}
+
+/** Applies Lyra's pinned rooms (in any place, pinned or not) onto the staged places. */
+function carryPinnedRooms(staged: StoryIndexLocation[] | undefined, latest: StoryIndexLocation[] | undefined, mode: CarryPinnedMode) {
+  const withPinnedRooms = (latest ?? []).filter((place) => place.rooms?.some((room) => room.pinned));
+  if (!withPinnedRooms.length) return staged;
+  const places = [...(staged ?? [])];
+  for (const place of withPinnedRooms) {
+    const at = places.findIndex((candidate) => candidate.id === place.id || placeKey(candidate.name) === placeKey(place.name));
+    if (at >= 0) {
+      places[at] = { ...places[at]!, rooms: carryRooms(places[at]!.rooms, place.rooms, mode) };
+    } else {
+      // Keep the place as a home for the pinned rooms; the rebuild fills in the rest.
+      places.push({ ...place, developments: [], provenance: [], moments: [], rooms: carryRooms([], place.rooms, mode) });
+    }
+  }
+  return places;
+}
+
+/** Nicknames Lyra added by hand, put back onto the same pair of characters after a rebuild. */
+function carryManualNicknames(staged: StoryIndex, latest: StoryIndex | null): StoryIndex["relationships"] {
+  const wanted = (latest?.relationships ?? []).filter((rel) => rel.manualNicknames?.length || rel.removedNicknames?.length);
+  if (!wanted.length || !latest) return staged.relationships;
+  const nameOf = (index: StoryIndex, id: string) => index.characters.find((character) => character.id === id)?.canonicalName ?? "";
+  const idFor = (name: string) => staged.characters.find((character) => character.canonicalName.toLowerCase() === name.toLowerCase())?.id;
+  const relationships = staged.relationships.map((rel) => ({ ...rel }));
+  const key = (value: string) => value.trim().toLowerCase();
+  for (const rel of wanted) {
+    const a = nameOf(latest, rel.characterIdA);
+    const b = nameOf(latest, rel.characterIdB);
+    const idA = idFor(a);
+    const idB = idFor(b);
+    if (!idA || !idB) continue;
+    let target = relationships.find(
+      (candidate) => (candidate.characterIdA === idA && candidate.characterIdB === idB) || (candidate.characterIdA === idB && candidate.characterIdB === idA),
+    );
+    if (!target) {
+      target = { id: rel.id, characterIdA: idA, characterIdB: idB, nature: rel.nature, state: rel.state, developments: [], provenance: [], updatedAt: rel.updatedAt };
+      relationships.push(target);
+    }
+    const removed = rel.removedNicknames ?? [];
+    const manual = rel.manualNicknames ?? [];
+    const current = (target.nicknames ?? []).filter((name) => !removed.some((gone) => key(gone) === key(name)));
+    target.nicknames = [...manual, ...current.filter((name) => !manual.some((mine) => key(mine) === key(name)))];
+    if (manual.length) target.manualNicknames = [...manual];
+    if (removed.length) target.removedNicknames = [...removed];
+  }
+  return relationships;
+}
+
 /**
  * Places and belongings Lyra pinned or edited by hand outrank anything the indexer
  * produced. Re-applies the latest saved pinned entries onto an index built from an
@@ -102,12 +197,14 @@ export function carryPinnedLocations(
   latest: StoryIndex | null,
   mode: CarryPinnedMode = "update",
 ): StoryIndex {
-  const locations = carryPinned(staged.locations, latest?.locations, mode);
+  const locations = carryPinnedRooms(carryPinnedPlaces(staged.locations, latest?.locations, mode), latest?.locations, mode);
   const items = carryPinned(staged.items, latest?.items, mode);
   const runningBits = carryPinned(staged.runningBits, latest?.runningBits, mode);
   const knowledge = carryPinned(staged.knowledge, latest?.knowledge, mode);
   const threads = carryPinned(staged.threads, latest?.threads, mode);
+  const relationships = carryManualNicknames(staged, latest);
   if (
+    relationships === staged.relationships &&
     locations === staged.locations &&
     items === staged.items &&
     runningBits === staged.runningBits &&
@@ -118,6 +215,7 @@ export function carryPinnedLocations(
   }
   return {
     ...staged,
+    relationships,
     ...(locations ? { locations } : {}),
     ...(items ? { items } : {}),
     ...(runningBits ? { runningBits } : {}),

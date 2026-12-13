@@ -8,6 +8,7 @@ import type {
   StoryIndexItem,
   StoryIndexKnowledge,
   StoryIndexLocation,
+  StoryIndexRoom,
   StoryIndexThread,
   StoryIndexRelationship,
   StoryIndexRunningBit,
@@ -79,6 +80,16 @@ export interface IndexingExtractionThread {
   developments?: string[];
 }
 
+export interface IndexingExtractionRoom {
+  name: string;
+  matchedId?: string;
+  aliases?: string[];
+  description?: string;
+  owner?: string;
+  moments?: string[];
+  developments?: string[];
+}
+
 export interface IndexingExtractionLocation {
   name: string;
   matchedId?: string;
@@ -88,6 +99,8 @@ export interface IndexingExtractionLocation {
   associations?: string[];
   status?: "current" | "former";
   developments?: string[];
+  rooms?: IndexingExtractionRoom[];
+  moments?: string[];
 }
 
 export interface IndexingExtractionItem {
@@ -389,6 +402,21 @@ export function parseAndValidateIndexingExtraction(
           associations: stringList(l.associations),
           status: status === "former" ? "former" as const : status === "current" ? "current" as const : undefined,
           developments: stringList(l.developments),
+          moments: stringList(l.moments),
+          rooms: Array.isArray(l.rooms)
+            ? l.rooms
+                .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+                .map((r) => ({
+                  name: typeof r.name === "string" ? r.name.trim() : "",
+                  matchedId: typeof r.matchedId === "string" && r.matchedId.trim() ? r.matchedId.trim() : undefined,
+                  aliases: stringList(r.aliases),
+                  description: typeof r.description === "string" ? r.description.trim() : "",
+                  owner: typeof r.owner === "string" && r.owner.trim() ? r.owner.trim() : undefined,
+                  moments: stringList(r.moments),
+                  developments: stringList(r.developments),
+                }))
+                .filter((r) => Boolean(r.name))
+            : [],
         };
       })
       .filter((l) => Boolean(l.name));
@@ -517,7 +545,14 @@ export function buildIndexingPrompt(params: {
     ? existingLocations
         .map(
           (l) =>
-            `- ID: ${l.id} | Name: "${l.name}" | Aliases: [${l.aliases.map((a) => `"${a}"`).join(", ")}] | Kind: ${l.kind || "Unknown"} | Status: ${l.status} | Info: ${l.description || "None"} | Who: [${l.associations.map((a) => `"${a}"`).join(", ")}] | Existing developments: [${l.developments.map((d) => `"${d}"`).join(", ")}]`,
+            `- ID: ${l.id} | Name: "${l.name}" | Aliases: [${l.aliases.map((a) => `"${a}"`).join(", ")}] | Kind: ${l.kind || "Unknown"} | Status: ${l.status} | Info: ${l.description || "None"} | Who: [${l.associations.map((a) => `"${a}"`).join(", ")}] | Existing developments: [${l.developments.map((d) => `"${d}"`).join(", ")}]` +
+            (l.moments?.length ? ` | Existing moments (no particular room): [${l.moments.map((m) => `"${m}"`).join(", ")}]` : "") +
+            (l.rooms ?? [])
+              .map(
+                (r) =>
+                  `\n    - Room ID: ${r.id} | Name: "${r.name}" | Aliases: [${r.aliases.map((a) => `"${a}"`).join(", ")}] | Whose: ${r.owner || "Nobody in particular"} | Info: ${r.description || "None"} | Existing moments: [${r.moments.map((m) => `"${m}"`).join(", ")}] | Existing developments: [${r.developments.map((d) => `"${d}"`).join(", ")}]`,
+              )
+              .join(""),
         )
         .join("\n")
     : "None recorded yet.";
@@ -646,25 +681,31 @@ export function buildIndexingPrompt(params: {
     "- status is \"current\" while the place is still in use. When the story explicitly moves someone out (a move, sale, eviction, destruction), return the old place with status \"former\" and record the change as a development; record the new place as current.",
     "- If matching an existing location listed above, put its ID in matchedId. Treat \"the brownstone\", \"home\" and \"the Peralta house\" as the same place when the transcript makes that clear, and add the other names as aliases.",
     "- developments are changes TO the place: someone moved in or out, it was bought, sold, renovated, damaged or repaired, a room was added or repurposed. They are NOT what happened there (studying at the kitchen table, a phone call, a meal): those events belong in the chapter summary. Same delta-only rule: never restate or reword a change already listed.",
-    "- UNNAMED PLACES: a recurring place the story never names still counts. Record it under a plain descriptive name built from who uses it (e.g. \"Jamie and Mac's high school\", \"the Peralta family car\"), never an invented proper name. If a later message names it, return the real name with the existing ID in matchedId and keep the descriptive name as an alias.",
+    "- UNNAMED PLACES: a recurring place the story never names still counts. Record it under a plain descriptive name built from who uses it (e.g. \"Jamie and Mac's high school\"), never an invented proper name. If a later message names it, return the real name with the existing ID in matchedId and keep the descriptive name as an alias.",
     "- FIRST APPEARANCE IS NOT A CHANGE (places and belongings): when you create a new entry, its developments start EMPTY unless something actually changed about it in these messages. Describe it in description/associations/whereabouts instead. Wrong: \"Used by Jake and Amy to drive to P.S. 118\", \"Ellie faked an illness in the nurse's office here\", \"Jamie, Mac and Tyler sat in the cafeteria\", \"Jake, Amy and Ellie worked on social studies at the kitchen table\". Those are events for the chapter summary. Right: \"Bought by Jamie at a bodega for $9.72\", \"Mac moved into the attic room\", \"Screen cracked when Jamie dropped it\".",
-    "- ROOMS BELONG TO BUILDINGS: a room, classroom, office or floor inside a larger place (\"Room 304\", \"the nurse's office\", \"Jamie's bedroom\") is part of that place. Record it in the building's description, aliases or developments, not as its own location, unless the story treats it as a separate destination in its own right.",
+    "- ROOMS: rooms and areas inside a place go in that place's rooms list, never as separate locations. This includes indoor rooms (the kitchen, the living room, each person's bedroom, a classroom, the cafeteria, the nurse's office) and distinct spots in or around it (the backyard, the stoop, the roof, the school parking lot, the hallway by the gym stairs).",
+    "- Create a room when a scene happens there, when the story mentions it with some detail, or when a place's Info names it (e.g. a description saying \"Jamie's room is on the top floor\" gives a room \"Jamie's bedroom\" with that detail). Never invent rooms the story hasn't mentioned. If a room matches one listed above (Room ID), put that ID in its matchedId.",
+    "- A room's owner is whose it is, when it's someone's (\"Jamie\" for Jamie's bedroom, \"Jake and Amy\" for their room). If someone moves rooms, record it as a development on both rooms and update the owner.",
+    "- A room's moments are NOTABLE things that happened there, one short line each (\"Jamie bought the table a round of drinks from the vending machine\", \"Amy found the hidden report card\", \"Mac and Jamie stayed up talking about college\"). Not every time someone passes through or sits there. Return only moments not already listed for that room. A notable moment at the place with no particular room goes in the place's own moments.",
+    "- The place itself keeps its overall description, associations and changes; its developments are still only changes to the place (moving in, renovations), never moments.",
     "",
     "### Belongings Extraction Guidance (Important):",
     "- Lean towards recording: a longer belongings list is fine. Record personal possessions (a ring, dog tags, a phone), medical devices (a CGM, an inhaler, an insulin pump), weapons, keys, heirlooms, evidence, anything a character keeps, loses, lends, breaks or fights over.",
     "- VEHICLES FROM THE FIRST MENTION: any car, bike, scooter or ship the story establishes, even in passing (\"Mac drove Jamie to school\" means there is a car Mac drives). Name it by who uses it (\"the car Mac drives\") unless the story says whose it is.",
-    "- GIFTS AND TREATS, ALWAYS, ONE PER ITEM: anything a character buys, makes or fetches for someone else gets its own entry, however small, cheap or quickly finished (a round of vending-machine drinks is one entry per drink: \"Ginger beer Jamie bought Mac\", \"Lime seltzer Jamie bought Sarah\"). Also a souvenir, something saved up for, a shared snack that marks a moment, a sacrifice or a gesture. Record who it's for and who bought it. When it's eaten, drunk, used up or given, keep the entry: mark it \"gone\" and record what happened as a development, because the gesture is memory worth keeping.",
-    "- EVERYDAY THINGS FROM THE SECOND MENTION: ordinary things a character carries or uses (a mechanical pencil, a notebook, a backpack, a phone) get an entry once they've come up twice in the story (in these messages, or once here and once in an earlier chapter summary or entry). A single passing mention stays out. Once something does something in the story (lost, lent, broken, fought over), record it straight away.",
+    "- GIFTS AND TREATS, ALWAYS, ONE PER ITEM: anything a character buys, makes or fetches for someone else gets its own entry, however small, cheap or quickly finished. A ROUND counts as a whole, including the buyer's own share: a round of vending-machine drinks is one entry per drink (\"Ginger beer Jamie bought Mac\", \"Lime seltzer Jamie bought Sarah\", \"Water Jamie bought himself\"). Also a souvenir, something saved up for, a shared snack that marks a moment, a sacrifice or a gesture. Record who it's for and who bought it. When it's eaten, drunk, used up or given, keep the entry: mark it \"gone\" and record what happened as a development, because the gesture is memory worth keeping.",
+    "- EVERYDAY THINGS FROM THE SECOND MENTION: ordinary things a character carries or uses (a mechanical pencil, a notebook, a backpack, a phone, their own snack or drink) get an entry once they've come up twice ANYWHERE in the story, including twice in the same scene or the same reply. Examples that count: Jamie clicks his pencil, then later tucks it behind his ear; Mac's bag of chips is pushed aside, then Marcus raids it; Marcus's sports drink is waved about, then defended (\"it still had electrolytes!\"). A single passing mention stays out. Once something does something in the story (lost, lent, broken, fought over), record it straight away.",
     "- MONEY ISN'T A BELONGING: cash, notes, coins and balances are tracked by the money system, so never record them. A bank card gets an entry only when the story does something with it (lost, frozen, lent, confiscated), not for paying.",
     "- SUPPLIES AND KITS COUNT: things a character habitually carries or relies on are belongings even when they look ordinary: medical supplies (dextrose/glucose tabs, an EpiPen, medication), a go-bag, a first-aid kit, tools of their trade. Record where they're kept (\"front pouch of Jamie's backpack, behind the calculator\"), because that detail recurs and is easy to contradict.",
     "- Skip only incidental props mentioned once with nothing made of them: a pen picked up once, a napkin, a character's own sandwich eaten in passing, a juice box drunk to treat a low.",
-    "- owner is who it belongs to (for a gift: \"bought by Jamie for Ellie\"). For a vehicle, whereabouts is where it's normally kept (\"kept at the Peralta brownstone\"), not who drove it in the last scene. whereabouts is where it normally is or who has it now, in terms that stay true between scenes (\"on Jamie's arm\", \"in Jamie's backpack\", \"lent to Mac\", \"left at P.S. 118\"). Don't tie it to the current scene's location (not \"on Jamie's arm at school\") unless the object was actually left there.",
+    "- aliases are other names for the SAME object only. Never alias it to something different that was asked for or mentioned (if Mac asked for ginger ale and got ginger beer, \"ginger ale\" is not an alias, and details of the ginger ale he asked for don't belong to the ginger beer).",
+    "- owner is who it belongs to (for a gift: \"bought by Jamie for Ellie\"). For a vehicle, whereabouts is where it's normally kept (\"kept at the Peralta brownstone\"), not who drove it in the last scene. whereabouts is where it normally is or who has it now, in terms that stay true between scenes (\"on Jamie's arm\", \"in Jamie's backpack\", \"lent to Mac\", \"left at P.S. 118\"). Don't tie it to the current scene's location (not \"on Jamie's arm at school\") unless the object was actually left there. Give ONE answer, never \"X or Y\": if unsure, say where it's normally kept.",
     "- developments are changes TO the object or who has it: bought, lent, lost, found, broken, repaired, replaced, refilled, running low, confiscated, a setting changed. They are NOT each time it was used or what it showed: a CGM's individual readings, a phone call made, a text read. Those events belong in the chapter summary.",
     "- status is \"current\" while it exists and is in play. Use \"gone\" when the transcript establishes it was eaten, used up, lost, destroyed, sold or given away for good, and record what happened as a development. Gone entries stay in the index.",
     "- If matching an existing belonging listed above, put its ID in matchedId. Same delta-only rule: developments are only materially new facts about the object.",
     "",
     "### Nicknames:",
-    "- For each relationship, nicknames lists what they actually call each other in the transcript, one line each in the form 'Jake calls Amy \"Ames\"', 'Jamie calls Ellie \"El\"'. Pet names, shortened names, titles used as address (\"Sarge\", \"buddy\", \"little brother\"). Only names actually used, never guessed. Return only new ones.",
+    "- For each relationship, nicknames lists what they actually call each other in the transcript, one line each in the form 'Jake calls Amy \"Ames\"', 'Jamie calls Ellie \"El\"'. Pet names, shortened names, titles used as address (\"Sarge\", \"buddy\", \"little brother\", \"genius\" when said as a name). Only names actually used, never guessed. Return only new ones.",
+    "- A nickname is a name someone is CALLED BY, used to address them. Not a one-off phrase inside a joke, plea or thank-you (\"best friend, favourite brother—\" in a plea, \"My hero\" as thanks, \"the bottom hundred percent\").",
     "",
     "### Who Knows What (keep it light):",
     "- Record a fact under knowledge ONLY when who knows it matters to the story: a secret, a surprise being planned, a lie, a confession, something some characters saw and others didn't. Not general knowledge everyone in the scene shares.",
@@ -674,7 +715,7 @@ export function buildIndexingPrompt(params: {
     "",
     "### Open Threads:",
     "- A thread is unfinished business the story has set up: a promise (\"one bar after dinner\"), a plan, an upcoming event (\"Ellie's recorder recital next Tuesday\"), a debt, an unanswered question, an unresolved conflict, a deadline. Include ones characters set up in passing, not just big plot.",
-    "- due is when it's due if the story says. involves lists who it concerns. When the transcript resolves it, set status \"resolved\" and record what happened as a development. Never mark it resolved because it hasn't come up lately.",
+    "- due is ONLY a time the story actually states (\"by sixth period\", \"next Tuesday\"). Never infer one: \"the pretzels are yours whenever you want them\" has no due date, so omit it. involves lists who it concerns. When the transcript resolves it, set status \"resolved\" and record what happened as a development. Never mark it resolved because it hasn't come up lately.",
     "",
     "### Running Bits (Important):",
     "- A running bit is anything comic that recurs across replies or chapters. Three kinds:",
@@ -742,7 +783,19 @@ export function buildIndexingPrompt(params: {
     '      "description": "What the place is like, as established in this story",',
     '      "associations": ["Lasting roles: who lives at, owns, works at, attends or regularly goes to it (not who is there right now)"],',
     '      "status": "current or former",',
-    '      "developments": ["Only materially new facts about the place from these new messages"]',
+    '      "developments": ["Only materially new changes to the place itself from these new messages"],',
+    '      "moments": ["Notable moments at the place with no particular room (usually empty)"],',
+    '      "rooms": [',
+    "        {",
+    '          "matchedId": "Existing Room ID if it matches one listed above, or omit",',
+    '          "name": "Room or area name, e.g. Kitchen, Jamie\'s bedroom, Cafeteria, Hallway by the gym stairs",',
+    '          "aliases": ["other names for this same room"],',
+    '          "description": "What the room is like, as established",',
+    '          "owner": "Whose room it is, if it is someone\'s; otherwise omit",',
+    '          "moments": ["New notable moments that happened here in these messages"],',
+    '          "developments": ["Changes to the room itself (someone moved in or out, redecorated)"]',
+    "        }",
+    "      ]",
     "    }",
     "  ],",
     '  "items": [',
@@ -1029,6 +1082,8 @@ export function applyExtractionToIndex(params: {
     if (existingRel) {
       existingRel.nature = extractedRel.nature || existingRel.nature;
       for (const nickname of extractedRel.nicknames ?? []) {
+        // Never bring back a nickname Lyra deleted.
+        if ((existingRel.removedNicknames ?? []).some((n) => normalizeNameKey(n) === normalizeNameKey(nickname))) continue;
         const names = existingRel.nicknames ?? (existingRel.nicknames = []);
         if (!names.some((n) => normalizeNameKey(n) === normalizeNameKey(nickname))) names.push(nickname);
       }
@@ -1128,6 +1183,71 @@ export function applyExtractionToIndex(params: {
   };
 }
 
+const momentKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Rooms inside a place. Matched by ID, name or alias. Lyra's pinned rooms keep
+ * their name, description and owner; the indexer only adds aliases, moments
+ * and changes to them.
+ */
+export function mergeExtractedRooms(
+  existing: StoryIndexRoom[] | undefined,
+  extracted: IndexingExtractionRoom[] | undefined,
+  messageIds: EntityId[],
+  now: string,
+): StoryIndexRoom[] {
+  const rooms: StoryIndexRoom[] = (existing ?? []).map((room) => ({
+    ...room,
+    aliases: [...room.aliases],
+    moments: [...room.moments],
+    developments: [...room.developments],
+    provenance: [...room.provenance],
+  }));
+  const addUnique = (list: string[], values: string[] | undefined, keyOf: (value: string) => string) => {
+    for (const value of values ?? []) {
+      if (value.trim() && !list.some((item) => keyOf(item) === keyOf(value))) list.push(value.trim());
+    }
+  };
+  for (const room of extracted ?? []) {
+    if (!room.name) continue;
+    const key = locationKey(room.name);
+    let match = room.matchedId ? rooms.find((candidate) => candidate.id === room.matchedId) : undefined;
+    if (!match) {
+      match = rooms.find(
+        (candidate) =>
+          locationKey(candidate.name) === key ||
+          candidate.aliases.some((alias) => locationKey(alias) === key) ||
+          (room.aliases ?? []).some((alias) => locationKey(alias) === locationKey(candidate.name)),
+      );
+    }
+    if (match) {
+      if (!match.pinned) {
+        if (room.description && room.description.length > match.description.length) match.description = room.description;
+        if (room.owner) match.owner = room.owner;
+      }
+      if (key !== locationKey(match.name)) addUnique(match.aliases, [room.name], locationKey);
+      addUnique(match.aliases, room.aliases, locationKey);
+      addUnique(match.moments, room.moments, momentKey);
+      addUnique(match.developments, room.developments, momentKey);
+      for (const mid of messageIds) if (!match.provenance.includes(mid)) match.provenance.push(mid);
+      match.updatedAt = now;
+    } else {
+      rooms.push({
+        id: createEntityId("room"),
+        name: room.name,
+        aliases: (room.aliases ?? []).filter((alias) => locationKey(alias) !== key),
+        description: room.description ?? "",
+        ...(room.owner ? { owner: room.owner } : {}),
+        moments: room.moments ?? [],
+        developments: room.developments ?? [],
+        provenance: [...messageIds],
+        updatedAt: now,
+      });
+    }
+  }
+  return rooms;
+}
+
 export function mergeExtractedLocations(
   existing: StoryIndexLocation[],
   extracted: IndexingExtractionLocation[],
@@ -1140,6 +1260,8 @@ export function mergeExtractedLocations(
     associations: [...l.associations],
     developments: [...l.developments],
     provenance: [...l.provenance],
+    ...(l.rooms ? { rooms: l.rooms.map((room) => ({ ...room })) } : {}),
+    ...(l.moments ? { moments: [...l.moments] } : {}),
   }));
 
   const addUnique = (list: string[], values: string[] | undefined, keyOf = normalizeNameKey) => {
@@ -1170,6 +1292,13 @@ export function mergeExtractedLocations(
       if (locationKey(place.name) !== locationKey(match.name)) addUnique(match.aliases, [place.name], locationKey);
       addUnique(match.aliases, place.aliases, locationKey);
       addUnique(match.developments, place.developments);
+      // Rooms are merged even inside a pinned place: Lyra's pinned rooms are protected individually.
+      if (place.rooms?.length) match.rooms = mergeExtractedRooms(match.rooms, place.rooms, messageIds, now);
+      if (place.moments?.length) {
+        const moments = [...(match.moments ?? [])];
+        addUnique(moments, place.moments, momentKey);
+        match.moments = moments;
+      }
       for (const mid of messageIds) if (!match.provenance.includes(mid)) match.provenance.push(mid);
       match.updatedAt = now;
     } else {
@@ -1182,6 +1311,8 @@ export function mergeExtractedLocations(
         associations: place.associations ?? [],
         status: place.status ?? "current",
         developments: place.developments ?? [],
+        ...(place.rooms?.length ? { rooms: mergeExtractedRooms([], place.rooms, messageIds, now) } : {}),
+        ...(place.moments?.length ? { moments: [...place.moments] } : {}),
         provenance: [...messageIds],
         updatedAt: now,
       });
