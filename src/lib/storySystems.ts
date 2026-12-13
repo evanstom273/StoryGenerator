@@ -299,7 +299,7 @@ export function buildSystemsPromptSections(experiments: StoryExperiments | undef
     guidance.push(
       "### Phone:",
       "- Record texts and messages sent by phone (texts, group chats, DMs, voice notes) with the words as sent, one per message, in order. Not spoken dialogue and not phone calls.",
-      "- Lines like 'Jamie texts Mac: \"…\"' are texts too. If the story says a text was sent without giving the words, record it briefly in square brackets (\"[asks where he is]\").",
+      "- Lines like 'Jamie texts Mac: \"…\"' or a Director line 'Jamie texts Mac: (\"…\")' are texts too, with those words. If the story says a text was sent without giving the words, record it briefly in square brackets (\"[asks where he is]\").",
       "- members is everyone in that chat (a one-to-one chat has two). A group chat has a name if the story gives one and isGroup true. If it matches an existing chat listed above, put its ID in matchedId. Return only new texts, never ones already listed.",
       "",
     );
@@ -498,10 +498,16 @@ export function mergePhone(existing: StoryIndexPhoneChat[], extracted: Extracted
       if (already) {
         // A text sent from the phone drawer, now seen in the story.
         if (already.sentByPlayer) delete already.sentByPlayer;
+        if (!already.chapter && chapterLabel) already.chapter = chapterLabel;
         continue;
       }
       chat.messages.push({ id: createEntityId("text"), from: message.from, text: message.text, ...(chapterLabel ? { chapter: chapterLabel } : {}) });
     }
+    // The same text sent twice in a row from the phone drawer (a double tap) is one text.
+    chat.messages = chat.messages.filter((m, at) => {
+      const before = chat!.messages[at - 1];
+      return !(before && m.sentByPlayer && textKey(before.from, before.text) === textKey(m.from, m.text));
+    });
     chat.messages = chat.messages.slice(-MAX_PHONE_MESSAGES);
     if (chat.members.length > 2 && !chat.isGroup) chat.isGroup = true;
     for (const id of messageIds) if (!chat.provenance.includes(id)) chat.provenance.push(id);
@@ -707,17 +713,69 @@ export function formatSystemsForStoryAI(index: StoryIndex | null, experiments: S
   return out.join("\n").trim();
 }
 
-/** The story turn posted when Lyra sends a text from the phone drawer. */
+/** The Director turn posted when Lyra sends a text from the phone drawer. */
 export function phoneTurnText(from: string, chat: Pick<StoryIndexPhoneChat, "name" | "members" | "isGroup">, body: string): string {
   const others = chat.members.filter((m) => !samePerson(m, from));
-  const to = chat.isGroup ? (chat.name ? `the ${chat.name} group chat` : `the group chat (${others.join(", ")})`) : others[0] ?? "someone";
-  return `${from} texts ${to}: "${body.trim()}"`;
+  const to = chat.isGroup ? (chat.name ? `the ${chat.name} group chat (${others.join(", ")})` : `the group chat (${others.join(", ")})`) : others[0] ?? "someone";
+  return `Director: *${from} texts ${to}: ("${body.trim()}")*`;
 }
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
 export function chatLabel(chat: Pick<StoryIndexPhoneChat, "name" | "members" | "isGroup">, viewer?: string): string {
   if (chat.isGroup && chat.name) return chat.name;
   const others = viewer ? chat.members.filter((m) => !samePerson(m, viewer)) : chat.members;
-  return others.join(", ") || chat.members.join(", ");
+  const list = others.length ? others : chat.members;
+  return list.length > 1 ? list.map(firstName).join(", ") : list.join(", ");
+}
+
+/** Texts are in the same text (same sender, same words). */
+export const sameText = (a: { from: string; text: string }, b: { from: string; text: string }) => textKey(a.from, a.text) === textKey(b.from, b.text);
+
+const TEXTING = /\b(texts?|texted|texting|messages?|messaged|messaging|group ?chat|chat thread|family thread|dms?|phone|typing|notification|speech bubble|buzz(?:es|ed|ing)?|vibrat\w*)\b/i;
+
+/** A turn or reply that might have texts in it (most don't, and skip the AI call). */
+export function mentionsTexting(text: string): boolean {
+  return TEXTING.test(text);
+}
+
+/** Small prompt that pulls the texts out of one exchange, so the phone updates straight away. */
+export function buildPhoneExtractionPrompt(params: {
+  playerName: string;
+  characterNames: string[];
+  chats: StoryIndexPhoneChat[];
+  turn: string;
+  reply: string;
+}): { system: string; user: string } {
+  const { chats } = params;
+  return {
+    system: "You pull text messages out of a story exchange. Return strict, valid JSON only.",
+    user: [
+      `Player character: ${params.playerName}.`,
+      params.characterNames.length ? `Characters: ${params.characterNames.join(", ")}.` : "",
+      "",
+      "### Existing chats",
+      chats.length
+        ? chats.map((c) => `- ID: ${c.id} | ${c.isGroup ? `Group${c.name ? ` "${c.name}"` : ""}` : "Chat"} | Members: [${c.members.join(", ")}] | Last texts: ${c.messages.slice(-3).map((m) => `${m.from}: "${m.text}"`).join(" / ") || "none"}`).join("\n")
+        : "None yet.",
+      "",
+      "### The player's turn",
+      params.turn || "(none)",
+      "",
+      "### The story's reply",
+      params.reply,
+      "",
+      "### Rules",
+      "- Record ONLY texts and messages sent by phone (texts, group chats, DMs), with the words as sent, one per message, in order. Not spoken dialogue, not phone calls.",
+      "- A Director line like 'Jamie texts Mac: (\"…\")' is a text Jamie sent with those words.",
+      "- Put each text in the chat it belongs to; use an existing chat's ID in matchedId when it matches. A reply in a group chat goes to that group chat.",
+      "- Use people's names, never IDs. If nothing was texted, return an empty list.",
+      "",
+      'Return: { "phone": [ { "matchedId": "Existing chat ID or omit", "name": "Group chat name, or omit", "members": ["Everyone in the chat"], "isGroup": false, "messages": [{ "from": "Sender", "text": "The text as sent" }] } ] }',
+    ]
+      .filter((line) => line !== "")
+      .join("\n"),
+  };
 }
 
 export function chatsFor(chats: StoryIndexPhoneChat[], person: string): StoryIndexPhoneChat[] {
@@ -775,4 +833,30 @@ export function formatSystemsForConnector(index: Pick<StoryIndex, "bets" | "scor
     }
   }
   return out;
+}
+
+/**
+ * Texts sent from the phone drawer belong to their Director turn: if the turn was
+ * deleted (or never made it in), the text comes off the phone too.
+ */
+export function reconcileSentTexts(chats: StoryIndexPhoneChat[], playerTurns: string[]): { chats: StoryIndexPhoneChat[]; changed: boolean } {
+  const turns = playerTurns.map(looseKey);
+  const used = new Map<string, number>();
+  let changed = false;
+  const next = chats.map((chat) => {
+    const messages = chat.messages.filter((message) => {
+      if (!message.sentByPlayer) return true;
+      const body = looseKey(message.text);
+      const available = turns.filter((turn) => turn.includes(body)).length;
+      const taken = used.get(body) ?? 0;
+      if (taken < available) {
+        used.set(body, taken + 1);
+        return true;
+      }
+      changed = true;
+      return false;
+    });
+    return messages.length === chat.messages.length ? chat : { ...chat, messages };
+  });
+  return { chats: changed ? next : chats, changed };
 }

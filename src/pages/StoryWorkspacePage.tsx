@@ -157,6 +157,7 @@ export function StoryWorkspacePage() {
     createBranch,
     regenerateLastAssistantMessage,
     sendChatMessage,
+    syncStoryPhone,
     setMessageDirectorIntent,
     updateMessage,
     restoreDeletedMessage,
@@ -725,6 +726,8 @@ export function StoryWorkspacePage() {
         );
       }
       if (!sentText) setChatInput(content);
+      // A text from the phone whose turn didn't go in comes back off the phone.
+      else void syncStoryPhone(activeStory.id);
     } finally {
       setIsGenerating(false);
       setGenerationAttempt(null);

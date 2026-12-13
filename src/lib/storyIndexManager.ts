@@ -12,6 +12,7 @@ import type { StoryEngineRepository } from "./repository";
 import type { AIProvider } from "./ai/types";
 import { processIndexingBatch } from "./ai/storyIndexingPipeline";
 import { buildIndexingSetupContext, resolveSetupSheets } from "./ai/indexingSetupContext";
+import { sameText } from "./storySystems";
 import { resolveIndexInheritanceParentId } from "./storyBranching";
 import { sortByTimestampAsc } from "./dates";
 import { createInheritedStoryIndex } from "./storyInheritance";
@@ -217,23 +218,29 @@ function carryPinnedLive<T extends PinnableEntry>(
   });
 }
 
-/** Texts sent from the phone drawer while an index run was going keep their place. */
+/**
+ * Texts that landed while an index run was going (sent from the phone drawer, or
+ * picked up live from a reply) keep their place.
+ */
 function carrySentTexts(staged: StoryIndex["phone"], latest: StoryIndex["phone"]): StoryIndex["phone"] {
-  const sent = (latest ?? []).filter((chat) => chat.messages.some((message) => message.sentByPlayer));
-  if (!sent.length) return staged;
+  if (!latest?.length) return staged;
   const chats = (staged ?? []).map((chat) => ({ ...chat, messages: [...chat.messages] }));
-  for (const chat of sent) {
+  let changed = false;
+  for (const chat of latest) {
     const target = chats.find((candidate) => candidate.id === chat.id);
-    const pending = chat.messages.filter((message) => message.sentByPlayer);
     if (!target) {
       chats.push(chat);
+      changed = true;
       continue;
     }
-    for (const message of pending) {
-      if (!target.messages.some((m) => m.id === message.id || (m.from === message.from && m.text === message.text))) target.messages.push(message);
+    for (const message of chat.messages) {
+      if (!target.messages.some((m) => m.id === message.id || sameText(m, message))) {
+        target.messages.push(message);
+        changed = true;
+      }
     }
   }
-  return chats;
+  return changed ? chats : staged;
 }
 
 export function carryPinnedLocations(

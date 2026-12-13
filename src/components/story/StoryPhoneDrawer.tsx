@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
 import { DRAWER_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "../../app/ui/motion";
 import { createEntityId } from "../../lib/ids";
-import { chatLabel, chatsFor, findChat, samePerson } from "../../lib/storySystems";
+import { chatLabel, chatsFor, findChat, phoneTurnText, samePerson } from "../../lib/storySystems";
 import type { StoryIndexPhoneChat } from "../../types/models";
 import { cn } from "../../utils/cn";
 import { Button } from "../ui/Button";
@@ -31,6 +31,7 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
   const [draft, setDraft] = useState("");
   const [newTo, setNewTo] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const sendingRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -66,7 +67,16 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
 
   const send = async () => {
     const body = draft.trim();
-    if (!body || sendDisabled) return;
+    if (!body || sendDisabled || sendingRef.current) return;
+    sendingRef.current = true;
+    try {
+      await sendNow(body);
+    } finally {
+      sendingRef.current = false;
+    }
+  };
+
+  const sendNow = async (body: string) => {
     setError(null);
     let target = chat;
     const next: StoryIndexPhoneChat[] = chats.map((c) => ({ ...c, messages: [...c.messages] }));
@@ -102,9 +112,7 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
       setError(err instanceof Error ? err.message : "Couldn't save the text.");
       return;
     }
-    const others = updated.members.filter((m) => !samePerson(m, playerName));
-    const to = updated.isGroup ? (updated.name ? `the ${updated.name} group chat` : `the group chat (${others.join(", ")})`) : others[0] ?? "someone";
-    onSendText(`${playerName} texts ${to}: "${body}"`);
+    onSendText(phoneTurnText(playerName, updated, body));
     setDraft("");
     setNewTo(null);
     setChatId(updated.id);

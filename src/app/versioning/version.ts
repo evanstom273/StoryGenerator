@@ -8,9 +8,22 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.2";
+export const APP_VERSION = "4.16.3";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.3": {
+    title: "Live Phone",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "The phone updates straight after each reply instead of waiting for the next index update. Only exchanges that mention texting, phones or messages get the extra (small) AI call; everything else is skipped",
+    ],
+    fixed: [
+      "Texts sent from the phone go into the story as a Director turn, like your other Director notes: Director: *Jamie texts the group chat (Amy Peralta, Jake Peralta): (\"…\")*",
+      "Deleting the turn a phone text was sent in (or a send that never went in) takes the text back off the phone",
+      "Chats without a group name are labelled by first names (Amy, Ellie, Jake, Mac)",
+    ],
+    knownIssues: [],
+  },
   "4.16.2": {
     title: "Health Wording",
     releasedAt: "2026-12-13T00:00:00+00:00",
