@@ -367,4 +367,31 @@ describe("story index locations", () => {
       expect(prompt).toContain('"knowledge": [');
     });
   });
+
+  it("turns character IDs the indexer copied into names, and drops duplicates", () => {
+    const pc = { ...player, id: "player-character-cdaba2b6-9cd0-468e-819e-69d63b0d4896", name: "Jamie Peralta" } as PlayerCharacter;
+    const next = applyExtractionToIndex({
+      extraction: {
+        threads: [{
+          name: "Mr. Henderson's weekend problem set",
+          status: "resolved",
+          involves: ["Jamie Peralta", "Tyler", "player-character-cdaba2b6-9cd0-468e-819e-69d63b0d4896", "char-9718944d-6075-410b-9cae-a87cc20a97fe", "char-unknown-af7d58e6-00e1"],
+        }],
+        knowledge: [{ name: "Ellie faked it", knownBy: ["char-9718944d-6075-410b-9cae-a87cc20a97fe", "Amy"], unknownTo: ["Mac"] }],
+      },
+      existingIndex: index({
+        characters: [
+          { id: "player-character-cdaba2b6-9cd0-468e-819e-69d63b0d4896", canonicalName: "Jamie Peralta", aliases: [], description: "", status: "", developments: [], provenance: [], updatedAt: now },
+          { id: "char-9718944d-6075-410b-9cae-a87cc20a97fe", canonicalName: "Mac Peralta", aliases: [], description: "", status: "", developments: [], provenance: [], updatedAt: now },
+        ],
+      }),
+      storyId: "s1",
+      chapterLabel: "Chapter I",
+      messageIds: ["m1"],
+      playerCharacter: pc,
+    });
+    expect(next.threads![0]!.involves).toEqual(["Jamie Peralta", "Tyler", "Mac Peralta"]);
+    // "Mac" is the same person as "Mac Peralta", so he can't also be in "doesn't know".
+    expect(next.knowledge![0]).toMatchObject({ knownBy: ["Mac Peralta", "Amy"], unknownTo: [] });
+  });
 });
