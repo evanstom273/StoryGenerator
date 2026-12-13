@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.14.0";
+export const APP_VERSION = "4.14.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.14.1": {
+    title: "Audiobooks Are ElevenLabs Only",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    removed: [
+      "Kokoro, the free on-device voice engine, is gone (it couldn't download on some phones). The book's Listen menu uses ElevenLabs with your own key, and the app no longer carries the 24 MB voice engine",
+    ],
+    fixed: ["Without an ElevenLabs key, the Listen menu explains where to add one instead of offering downloads that can't work; audio you've already downloaded still plays"],
+    knownIssues: [],
+  },
   "4.14.0": {
     title: "Belongings and Running Bits, Tuned",
     releasedAt: "2026-12-13T00:00:00+00:00",

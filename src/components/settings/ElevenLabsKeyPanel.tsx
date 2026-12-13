@@ -29,7 +29,7 @@ export function ElevenLabsKeyPanel() {
     <Panel variant="flat">
       <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Audiobook voices · ElevenLabs</div>
       <p className="mt-2 text-sm text-ink-muted">
-        Optional. The book's Listen menu uses Kokoro for free; add an ElevenLabs key to use your ElevenLabs credits for chapters you want to sound their best. The key stays on this device: it's never synced or backed up.
+        The book's Listen menu reads your stories aloud with ElevenLabs, using your own key and credits. The key stays on this device: it's never synced or backed up.
       </p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <input

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { assignCast, genderFromName, genderFromPronouns, KOKORO_VOICES } from "../voices";
+import { assignCast, genderFromName, genderFromPronouns, type VoiceOption } from "../voices";
 import { buildAudioScript, chapterSpeakers, scriptCharacters, scriptFingerprint, splitDialogue } from "../script";
-import { splitForKokoro } from "../kokoroEngine";
 import { assemble, encodeWav } from "../encode";
 import type { BookParagraph } from "../../book/bookParagraphs";
 
@@ -13,18 +12,29 @@ const paragraphs: BookParagraph[] = [
   { kind: "p", text: "“No way,” Ellie said. “The salted caramel ones?”", key: "c", speaker: "Ellie" },
 ];
 
+// A small stand-in for an ElevenLabs account's voices.
+const VOICES: VoiceOption[] = [
+  { id: "george", name: "George", gender: "male", accent: "British" },
+  { id: "sarah", name: "Sarah", gender: "female", accent: "American" },
+  { id: "brian", name: "Brian", gender: "male", accent: "American" },
+  { id: "lily", name: "Lily", gender: "female", accent: "British" },
+  { id: "daniel", name: "Daniel", gender: "male", accent: "British" },
+  { id: "jessica", name: "Jessica", gender: "female", accent: "American" },
+  { id: "will", name: "Will", gender: "male", accent: "American" },
+];
+
 describe("audiobook cast", () => {
   it("gives each speaker a voice that suits them, never the narrator's, and keeps choices", () => {
     const genders: Record<string, "male" | "female"> = { Mac: "male", Ellie: "female", Jamie: "male" };
-    const cast = assignCast(["Mac", "Ellie", "Jamie"], KOKORO_VOICES, { narrator: "af_heart", genderOf: (name) => genders[name] ?? "unknown" });
-    const gender = (id: string) => KOKORO_VOICES.find((voice) => voice.id === id)?.gender;
+    const cast = assignCast(["Mac", "Ellie", "Jamie"], VOICES, { narrator: "george", genderOf: (name) => genders[name] ?? "unknown" });
+    const gender = (id: string) => VOICES.find((voice) => voice.id === id)?.gender;
     expect(gender(cast.Mac!)).toBe("male");
     expect(gender(cast.Jamie!)).toBe("male");
     expect(gender(cast.Ellie!)).toBe("female");
-    expect(Object.values(cast)).not.toContain("af_heart");
+    expect(Object.values(cast)).not.toContain("george");
     expect(new Set(Object.values(cast)).size).toBe(3);
-    const again = assignCast(["Mac", "Ellie", "Jamie"], KOKORO_VOICES, { narrator: "af_heart", genderOf: () => "unknown", existing: { Mac: "bm_george" } });
-    expect(again.Mac).toBe("bm_george");
+    const again = assignCast(["Mac", "Ellie", "Jamie"], VOICES, { narrator: "george", genderOf: () => "unknown", existing: { Mac: "daniel" } });
+    expect(again.Mac).toBe("daniel");
   });
 
   it("guesses gender from a sheet's pronouns, or a common first name", () => {
@@ -47,42 +57,34 @@ describe("audiobook script", () => {
   });
 
   it("reads with a cast or one narrator", () => {
-    const cast = { Mac: "am_michael", Ellie: "af_bella" };
-    const lines = buildAudioScript(paragraphs, { mode: "cast", narrator: "af_heart", cast });
+    const cast = { Mac: "brian", Ellie: "sarah" };
+    const lines = buildAudioScript(paragraphs, { mode: "cast", narrator: "george", cast });
     expect(lines).toEqual([
-      { para: 0, voice: "af_heart", text: "Chapter I." },
-      { para: 1, voice: "af_heart", text: "The cafeteria is loud." },
-      { para: 2, voice: "af_heart", text: "Mac tosses a baby carrot." },
-      { para: 2, voice: "am_michael", text: "Tell me that had the arc." },
-      { para: 3, voice: "af_bella", text: "No way," },
-      { para: 3, voice: "af_heart", text: "Ellie said." },
-      { para: 3, voice: "af_bella", text: "The salted caramel ones?" },
+      { para: 0, voice: "george", text: "Chapter I." },
+      { para: 1, voice: "george", text: "The cafeteria is loud." },
+      { para: 2, voice: "george", text: "Mac tosses a baby carrot." },
+      { para: 2, voice: "brian", text: "Tell me that had the arc." },
+      { para: 3, voice: "sarah", text: "No way," },
+      { para: 3, voice: "george", text: "Ellie said." },
+      { para: 3, voice: "sarah", text: "The salted caramel ones?" },
     ]);
-    const solo = buildAudioScript(paragraphs, { mode: "narrator", narrator: "af_heart", cast });
-    expect(solo.every((line) => line.voice === "af_heart")).toBe(true);
+    const solo = buildAudioScript(paragraphs, { mode: "narrator", narrator: "george", cast });
+    expect(solo.every((line) => line.voice === "george")).toBe(true);
     expect(solo).toHaveLength(4);
     expect(chapterSpeakers(paragraphs)).toEqual(["Mac", "Ellie"]);
     expect(scriptCharacters(solo)).toBeGreaterThan(50);
   });
 
   it("changes its fingerprint when the words, voices or engine change", () => {
-    const lines = buildAudioScript(paragraphs, { mode: "narrator", narrator: "af_heart", cast: {} });
-    const base = scriptFingerprint("kokoro", lines);
-    expect(scriptFingerprint("kokoro", lines)).toBe(base);
-    expect(scriptFingerprint("elevenlabs", lines)).not.toBe(base);
-    expect(scriptFingerprint("kokoro", [{ ...lines[0]!, voice: "bf_emma" }, ...lines.slice(1)])).not.toBe(base);
+    const lines = buildAudioScript(paragraphs, { mode: "narrator", narrator: "george", cast: {} });
+    const base = scriptFingerprint("elevenlabs", lines, "eleven_v4");
+    expect(scriptFingerprint("elevenlabs", lines, "eleven_v4")).toBe(base);
+    expect(scriptFingerprint("elevenlabs", lines, "eleven_flash")).not.toBe(base);
+    expect(scriptFingerprint("elevenlabs", [{ ...lines[0]!, voice: "lily" }, ...lines.slice(1)], "eleven_v4")).not.toBe(base);
   });
 });
 
 describe("audio assembly", () => {
-  it("breaks long text into sentence-sized pieces for Kokoro", () => {
-    const long = Array.from({ length: 12 }, (_, i) => `This is sentence number ${i + 1}, which is reasonably long.`).join(" ");
-    const parts = splitForKokoro(long, 120);
-    expect(parts.length).toBeGreaterThan(3);
-    expect(parts.every((part) => part.length <= 125)).toBe(true);
-    expect(parts.join(" ").replace(/\s+/g, " ")).toBe(long);
-  });
-
   it("records when each paragraph starts and ends", () => {
     const rate = 1000;
     const { samples, timings } = assemble(

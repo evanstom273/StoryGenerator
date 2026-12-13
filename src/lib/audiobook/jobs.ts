@@ -1,6 +1,5 @@
 import { generateChapterAudio } from "./generate";
 import { saveChapterAudio, type ChapterAudioManifest } from "./audioStore";
-import { loadKokoro, onKokoroProgress, type ModelProgress } from "./kokoroEngine";
 import { scriptCharacters, type AudioLine } from "./script";
 import { elevenLabsCredits, recordUsage } from "./elevenLabs";
 import type { AudioEngine } from "./voices";
@@ -26,14 +25,12 @@ export type ChapterJob = {
 export type AudiobookJobState = {
   running: { storyId: string; chapterKey: string; chapterLabel: string; done: number; total: number } | null;
   queued: Array<{ storyId: string; chapterKey: string; chapterLabel: string }>;
-  /** First-time model download for Kokoro. */
-  model: { loading: boolean; percent: number | null } | null;
   error: string | null;
   /** Manifests finished during this session, newest last. */
   finished: ChapterAudioManifest[];
 };
 
-let state: AudiobookJobState = { running: null, queued: [], model: null, error: null, finished: [] };
+let state: AudiobookJobState = { running: null, queued: [], error: null, finished: [] };
 let queue: ChapterJob[] = [];
 let controller: AbortController | null = null;
 let working = false;
@@ -78,7 +75,6 @@ async function work() {
       });
       controller = new AbortController();
       try {
-        if (job.engine === "kokoro") await ensureKokoro();
         // Measure what ElevenLabs really charges, for better estimates next time.
         const before = job.eleven ? await elevenLabsCredits(job.eleven.key).catch(() => null) : null;
         const result = await generateChapterAudio({
@@ -121,24 +117,5 @@ async function work() {
     working = false;
     controller = null;
     set({ running: null, queued: [] });
-  }
-}
-
-let kokoroReady = false;
-async function ensureKokoro() {
-  if (kokoroReady) return;
-  const files = new Map<string, { loaded: number; total: number }>();
-  const stop = onKokoroProgress((progress: ModelProgress) => {
-    if (progress.file && progress.total) files.set(progress.file, { loaded: progress.loaded ?? 0, total: progress.total });
-    const totals = [...files.values()].reduce((sum, file) => ({ loaded: sum.loaded + file.loaded, total: sum.total + file.total }), { loaded: 0, total: 0 });
-    set({ model: { loading: true, percent: totals.total ? Math.round((totals.loaded / totals.total) * 100) : null } });
-  });
-  try {
-    set({ model: { loading: true, percent: null } });
-    await loadKokoro();
-    kokoroReady = true;
-  } finally {
-    stop();
-    set({ model: null });
   }
 }
