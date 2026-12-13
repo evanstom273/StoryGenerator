@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+	worker: { format: "es" },
 	plugins: [
 		react(),
 		VitePWA({
@@ -58,6 +59,8 @@ export default defineConfig({
 			},
 			workbox: {
 				globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+				// The audiobook voice engine only downloads when someone uses Listen.
+				globIgnores: ["**/kokoroWorker-*.js", "**/*.wasm"],
 				navigateFallback: "/index.html",
 				navigateFallbackDenylist: [/^\/api\//],
 				cleanupOutdatedCaches: true,

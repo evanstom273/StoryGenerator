@@ -8,9 +8,24 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.12.2";
+export const APP_VERSION = "4.13.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.13.0": {
+    title: "Audiobooks",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Listen to your stories in the book: tap the middle of a page, then Listen. Download a chapter or the whole book first, then play it; the book turns its pages and highlights each paragraph as it's read",
+      "Kokoro voices, free and unlimited: the voice model downloads once and runs on your device. On a phone with a capable graphics chip it uses that, otherwise the processor",
+      "ElevenLabs, with your own key (Settings → AI): uses your ElevenLabs credits, shows how many a chapter will cost and how many you have left before making anything. The key stays on this device and is never synced",
+      "A cast of voices or one narrator, switchable per story. With a cast, each character's lines are read in their own voice (picked to suit them from their character sheet, all changeable), and the narration and \"said\" tags in the narrator's",
+      "Audio is saved to your Cloudflare storage, so it plays on all your devices, and cached on the device once played for offline listening. A chapter you've edited since (or whose voices you've changed) is marked so you can download it again",
+      "The player: back or forward a paragraph, speed (0.85× to 1.5×), carries on into the next chapter if it's downloaded, and works from your phone's lock screen",
+    ],
+    knownIssues: [
+      "The first Kokoro download is large (roughly 90–330 MB depending on your device) and making a long chapter takes a few minutes on a phone",
+    ],
+  },
   "4.12.2": {
     title: "Ribbon in the Margin",
     releasedAt: "2026-12-13T00:00:00+00:00",

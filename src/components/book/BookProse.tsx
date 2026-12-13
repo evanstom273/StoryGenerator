@@ -1,64 +1,38 @@
-import type { ReactNode } from "react";
+import { useMemo } from "react";
 import type { StoryMessage } from "../../types/models";
-import { parseSceneBlocks } from "../../lib/storyText/parseSceneBlocks";
-import { normalizeSceneSpeakerLabel } from "../../lib/storyText/speakerLabels";
-import { isAuthorDirectiveMessage } from "../../lib/storyText/authorDirectives";
-import { isContinueMessage } from "../../lib/storyText/continueMode";
-import { isDirectorMessage, isDirectorSpeakerLabel } from "../../lib/storyText/directorMode";
-import { resolveMessageChapterBoundary } from "../../lib/storyText/chapterNavigation";
-import { novelizeNarration, novelizeSpeech } from "../../lib/book/novelize";
+import { bookParagraphs } from "../../lib/book/bookParagraphs";
 
 /**
- * A chapter typeset as a novel: indented paragraphs, dialogue in quotes with
- * "said" tags, actions as plain narration. Out-of-story entries (Director,
- * Continue and Author notes, system notes) are left out of the book.
+ * A chapter typeset as a novel. Paragraphs carry data-para so the audiobook
+ * can find the page it's reading and highlight the current paragraph.
  */
-export function BookProse({ messages, playerName }: { messages: StoryMessage[]; playerName: string }) {
-  const nodes: ReactNode[] = [];
-  let firstAfterHeading = true;
-  const paragraph = (key: string, text: string) => {
-    if (!text) return;
-    nodes.push(
-      <p key={key} className={firstAfterHeading ? "bk-p bk-first" : "bk-p"}>
-        {text}
-      </p>,
-    );
-    firstAfterHeading = false;
-  };
-
-  for (const message of messages) {
-    const boundary = resolveMessageChapterBoundary(message);
-    if (boundary?.kind === "start") {
-      nodes.push(
-        <div key={message.id} className="bk-chapter">
-          <span className="bk-chapter-label">{boundary.label}</span>
-        </div>,
-      );
-      firstAfterHeading = true;
-      continue;
-    }
-    if (boundary || message.role === "system") continue;
-
-    if (message.role === "user") {
-      if (isContinueMessage(message) || isDirectorMessage(message) || isAuthorDirectiveMessage(message)) continue;
-      message.content
-        .replace(/\r\n/g, "\n")
-        .split(/\n\s*\n/)
-        .forEach((chunk, index) => paragraph(`${message.id}-${index}`, novelizeSpeech(playerName, chunk)));
-      continue;
-    }
-
-    if (message.speakerType === "director" || isDirectorSpeakerLabel(message.speakerName)) continue;
-    parseSceneBlocks(message.content).forEach((block, blockIndex) => {
-      const isNarration = !block.speakerLabel || block.speakerLabel === "Narrator";
-      if (isNarration) {
-        novelizeNarration(block.text).forEach((text, index) => paragraph(`${message.id}-${blockIndex}-${index}`, text));
-        return;
-      }
-      const speaker = normalizeSceneSpeakerLabel(block.speakerLabel) || "";
-      paragraph(`${message.id}-${blockIndex}`, novelizeSpeech(speaker, block.text, { quoteBareSpeech: true }));
-    });
-  }
-
-  return <div className="bk-prose">{nodes}</div>;
+export function BookProse({
+  messages,
+  playerName,
+  activeParagraph,
+}: {
+  messages: StoryMessage[];
+  playerName: string;
+  activeParagraph?: number | null;
+}) {
+  const paragraphs = useMemo(() => bookParagraphs(messages, playerName), [messages, playerName]);
+  return (
+    <div className="bk-prose">
+      {paragraphs.map((paragraph, index) =>
+        paragraph.kind === "heading" ? (
+          <div key={paragraph.key} className="bk-chapter">
+            <span className="bk-chapter-label">{paragraph.text}</span>
+          </div>
+        ) : (
+          <p
+            key={paragraph.key}
+            data-para={index}
+            className={["bk-p", paragraph.first ? "bk-first" : "", activeParagraph === index ? "bk-reading" : ""].filter(Boolean).join(" ")}
+          >
+            {paragraph.text}
+          </p>
+        ),
+      )}
+    </div>
+  );
 }

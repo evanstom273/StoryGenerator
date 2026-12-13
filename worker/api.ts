@@ -4,6 +4,7 @@
  *   /api/sync/*     device-to-device sync of story data through D1 (SYNC_DB)
  *   /api/backups*   whole-workspace backup files in R2 (BACKUPS)
  *   /api/vault*     vaulted stories and characters in R2 (BACKUPS, under vault/), never rotated
+ *   /api/audio*     audiobook chapters in R2 (BACKUPS, under audio/<storyId>/)
  *
  * With no SYNC_TOKEN set, every API answers 503 "not_configured" and stores nothing.
  */
@@ -45,10 +46,11 @@ interface R2Object {
 	uploaded: Date;
 }
 interface R2ObjectBody extends R2Object {
+	body: ReadableStream;
 	text(): Promise<string>;
 }
 export interface R2Bucket {
-	put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+	put(key: string, value: string | ArrayBuffer | ReadableStream, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
 	get(key: string): Promise<R2ObjectBody | null>;
 	list(options?: { prefix?: string; cursor?: string; limit?: number }): Promise<{
 		objects: R2Object[];
@@ -318,6 +320,53 @@ async function handleVault(request: Request, url: URL, bucket: R2Bucket) {
 	return json({ error: "not_found" }, 404);
 }
 
+const AUDIO_PREFIX = "audio/";
+const AUDIO_MAX_BYTES = 90 * 1024 * 1024;
+const AUDIO_KEY = /^audio\/[A-Za-z0-9_-]{1,120}\/[A-Za-z0-9_.-]{1,200}\.(webm|wav|mp3|json)$/;
+const AUDIO_TYPES: Record<string, string> = { webm: "audio/webm", wav: "audio/wav", mp3: "audio/mpeg", json: "application/json" };
+
+/**
+ * Audiobook chapters: audio files and their small JSON manifests, kept per
+ * story under audio/<storyId>/. Never rotated; the app deletes them.
+ */
+async function handleAudio(request: Request, url: URL, bucket: R2Bucket) {
+	if (url.pathname === "/api/audio" && request.method === "GET") {
+		const storyId = url.searchParams.get("storyId") ?? "";
+		if (!/^[A-Za-z0-9_-]{1,120}$/.test(storyId)) return json({ error: "bad_request" }, 400);
+		const objects: R2Object[] = [];
+		let cursor: string | undefined;
+		do {
+			const page = await bucket.list({ prefix: `${AUDIO_PREFIX}${storyId}/`, cursor, limit: 1000 });
+			objects.push(...page.objects);
+			cursor = page.truncated ? page.cursor : undefined;
+		} while (cursor);
+		return json({ objects: objects.map((object) => ({ key: object.key, size: object.size, uploaded: object.uploaded.toISOString() })) });
+	}
+	if (url.pathname !== "/api/audio/item") return json({ error: "not_found" }, 404);
+	const key = url.searchParams.get("key") ?? "";
+	const match = AUDIO_KEY.exec(key);
+	if (!match) return json({ error: "bad_request", message: "That isn't an audiobook file." }, 400);
+	const contentType = AUDIO_TYPES[match[1]!]!;
+	if (request.method === "PUT") {
+		const length = Number(request.headers.get("content-length") ?? 0);
+		if (length > AUDIO_MAX_BYTES) return json({ error: "too_large", message: "That chapter's audio is too big to store." }, 413);
+		const body = await request.arrayBuffer();
+		if (!body.byteLength || body.byteLength > AUDIO_MAX_BYTES) return json({ error: "bad_request", message: "Empty or too large." }, 400);
+		await bucket.put(key, body, { httpMetadata: { contentType } });
+		return json({ key, size: body.byteLength });
+	}
+	if (request.method === "GET") {
+		const object = await bucket.get(key);
+		if (!object) return json({ error: "not_found" }, 404);
+		return new Response(object.body, { headers: { "content-type": contentType, "cache-control": "no-store" } });
+	}
+	if (request.method === "DELETE") {
+		await bucket.delete(key);
+		return json({ deleted: key });
+	}
+	return json({ error: "not_found" }, 404);
+}
+
 async function handleBackupUpload(request: Request, bucket: R2Bucket) {
 	const text = await request.text();
 	try {
@@ -367,6 +416,11 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
 		if (url.pathname === "/api/vault" || url.pathname.startsWith("/api/vault/")) {
 			if (!env.BACKUPS) return json({ error: "not_configured", message: "The cloud storage bucket is not connected." }, 503);
 			return await handleVault(request, url, env.BACKUPS);
+		}
+
+		if (url.pathname === "/api/audio" || url.pathname.startsWith("/api/audio/")) {
+			if (!env.BACKUPS) return json({ error: "not_configured", message: "The cloud storage bucket is not connected." }, 503);
+			return await handleAudio(request, url, env.BACKUPS);
 		}
 
 		if (url.pathname === "/api/backups" || url.pathname.startsWith("/api/backups/")) {

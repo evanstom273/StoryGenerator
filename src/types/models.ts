@@ -207,6 +207,8 @@ export interface Story {
   accentThemeCustom?: string;
   /** This story's own skin (see app/theming/skins.ts); absent = follow the app skin. */
   skinKey?: string;
+  /** Audiobook voices for this story (engine, cast or narrator, chosen voices). No keys. */
+  audiobook?: import("../lib/audiobook/script").StoryAudiobookSettings;
   importedCharacterIds?: EntityId[];
   /** Story lineage. Sequels inherit indexed continuity from their parent story. */
   parentStoryId?: EntityId;
@@ -778,6 +780,8 @@ export interface StoryDraft {
   accentThemeCustom?: string;
   /** This story's own skin (see app/theming/skins.ts); absent = follow the app skin. */
   skinKey?: string;
+  /** Audiobook voices for this story (engine, cast or narrator, chosen voices). No keys. */
+  audiobook?: import("../lib/audiobook/script").StoryAudiobookSettings;
   openingPrompt?: string;
   currentSummary: string;
   autoIndexMode?: "disabled" | "messages" | "chapter";
