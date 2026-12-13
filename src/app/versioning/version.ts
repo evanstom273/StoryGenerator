@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.11.2";
+export const APP_VERSION = "4.11.3";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.11.3": {
+    title: "Better Story Title Ideas",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "The story title generator no longer cycles through the same few suggestions. Each AI call now gives six ideas from different angles (a line someone might say, an object, a place, a twist on a saying, an episode-style title and more), and \"Another idea\" steps through them without another AI call",
+      "It remembers what it has suggested before, even on another day, and avoids the titles of your existing and vaulted stories",
+    ],
+    knownIssues: [],
+  },
   "4.11.2": {
     title: "Tea-Stained Manuscript",
     releasedAt: "2026-12-13T00:00:00+00:00",

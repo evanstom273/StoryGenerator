@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState } from "../components/EmptyState";
@@ -35,6 +35,9 @@ import {
   resolveNewStoryAdultContentMode,
 } from "../lib/ai/adultContentMode";
 import { getAdultContentProviderProfile } from "../lib/ai/providerCapabilities";
+import { loadRecentTitleSuggestions, rememberTitleSuggestions, titleContextKey } from "../lib/storyTitleSuggestions";
+import { listVault } from "../lib/vault";
+import { isCloudSyncEnabled } from "../lib/sync/syncConfig";
 
 const initialFormState = {
   title: "",
@@ -73,7 +76,7 @@ export function StoryCreatePage() {
     createSequel,
     generatePlayerCharacterDraft,
     generatePlayerCharacterConcept,
-    generateStoryTitle,
+    generateStoryTitles,
     getPlayerCharacterById,
     playerCharacters,
     getUniverseById,
@@ -99,6 +102,9 @@ export function StoryCreatePage() {
   const [isQuickGeneratingConcept, setIsQuickGeneratingConcept] = useState(false);
   const [isGeneratingTitle, setIsGeneratingTitle] = useState(false);
   const [storyTitleError, setStoryTitleError] = useState<string | null>(null);
+  // Title ideas from the last batch, handed out one per click without another AI call.
+  const [titleQueue, setTitleQueue] = useState<{ key: string; titles: string[] }>({ key: "", titles: [] });
+  const vaultTitlesRef = useRef<string[] | null>(null);
   const [storyProviderType, setStoryProviderType] = useState(() =>
     resolveVisibleProvider(aiSettings?.activeProviderType),
   );
@@ -323,23 +329,56 @@ export function StoryCreatePage() {
       return;
     }
 
-    setIsGeneratingTitle(true);
+    const universeIds =
+      formState.universeIds.length > 0
+        ? formState.universeIds
+        : formState.universeId
+          ? [formState.universeId]
+          : [];
+    const contextKey = titleContextKey({
+      universeIds,
+      playerCharacterName: playerCharacter.name,
+      importedCharacterIds: formState.importedCharacterIds,
+      openingPrompt: formState.openingPrompt,
+    });
+
     setStoryTitleError(null);
 
+    const queued = titleQueue.key === contextKey ? titleQueue.titles : [];
+    if (queued.length) {
+      const [next, ...rest] = queued;
+      setTitleQueue({ key: contextKey, titles: rest });
+      setFormState((currentState) => ({ ...currentState, title: next! }));
+      return;
+    }
+
+    setIsGeneratingTitle(true);
+
     try {
-      const title = await generateStoryTitle({
-        universeIds:
-          formState.universeIds.length > 0
-            ? formState.universeIds
-            : formState.universeId
-              ? [formState.universeId]
-              : [],
+      if (vaultTitlesRef.current === null) {
+        vaultTitlesRef.current = isCloudSyncEnabled()
+          ? await listVault()
+              .then((entries) => entries.filter((entry) => entry.kind === "story").map((entry) => entry.title))
+              .catch(() => [])
+          : [];
+      }
+      const avoidTitles = [
+        formState.title,
+        ...loadRecentTitleSuggestions(),
+        ...stories.map((story) => story.title),
+        ...vaultTitlesRef.current,
+      ].filter((title) => title.trim());
+      const titles = await generateStoryTitles({
+        universeIds,
         playerCharacter,
         importedCharacterIds: formState.importedCharacterIds,
         openingPrompt: formState.openingPrompt,
-        existingTitle: formState.title,
+        avoidTitles,
       });
-      setFormState((currentState) => ({ ...currentState, title }));
+      rememberTitleSuggestions(titles);
+      const [title, ...rest] = titles;
+      setTitleQueue({ key: contextKey, titles: rest });
+      setFormState((currentState) => ({ ...currentState, title: title! }));
     } catch (error) {
       setStoryTitleError(
         error instanceof Error ? error.message : "Unable to generate a story title.",
@@ -976,7 +1015,7 @@ export function StoryCreatePage() {
                   disabled={isGeneratingTitle || isSubmitting || !hasSelectedUniverses}
                 >
                   <SparklesIcon className="h-4 w-4" />
-                  {isGeneratingTitle ? "Generating..." : formState.title.trim() ? "Regenerate" : "Generate"}
+                  {isGeneratingTitle ? "Generating..." : formState.title.trim() ? "Another idea" : "Generate"}
                 </Button>
               }
             >
