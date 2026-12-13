@@ -2715,7 +2715,14 @@ export function StoryEngineProvider({
       const now = new Date().toISOString();
       const existing = await repository.getStoryIndex(storyId);
       const next: StoryIndex = existing
-        ? { ...existing, locations, updatedAt: now }
+        ? {
+            ...existing,
+            locations,
+            // Older indexes predate lastIndexedAt; pin it to the last real index run
+            // before updatedAt moves, so "Last indexed" doesn't jump on a hand edit.
+            lastIndexedAt: existing.lastIndexedAt ?? (existing.indexedMessageCount > 0 ? existing.updatedAt : undefined),
+            updatedAt: now,
+          }
         : {
             id: `story-index:${storyId}`,
             storyId,

@@ -296,8 +296,9 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
               )}
             </div>
             <div className="text-[10px] leading-snug text-ink-muted">
-              {index?.updatedAt
-                ? `Last indexed ${formatDateTime(index.updatedAt)} · ${index.indexedMessageCount} messages`
+              {/* lastIndexedAt only moves when the indexer runs; updatedAt also moves on hand edits (e.g. saving a place). */}
+              {index && (index.lastIndexedAt || index.indexedMessageCount > 0)
+                ? `Last indexed ${formatDateTime(index.lastIndexedAt ?? index.updatedAt)} · ${index.indexedMessageCount} messages`
                 : "No index built yet for this story."}
             </div>
           </div>
