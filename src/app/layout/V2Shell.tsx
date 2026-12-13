@@ -192,7 +192,7 @@ export function V2Shell() {
         setStorySettingsOpen,
       }}
     >
-      <div className={cn("min-w-0 overflow-x-clip bg-app text-ink", isMetaChat ? "h-[100dvh] overflow-hidden" : "min-h-screen")}>
+      <div className={cn("se-shell-surface min-w-0 overflow-x-clip bg-app text-ink", isMetaChat ? "h-[100dvh] overflow-hidden" : "min-h-screen")}>
         <div className={cn("mx-auto min-w-0 max-w-[1800px]", isMetaChat ? "flex h-full flex-col overflow-hidden" : "min-h-screen")}>
           <header className="se-topbar sticky top-0 z-40 flex h-14 min-w-0 shrink-0 items-center gap-1.5 overflow-hidden border-b border-divider bg-app/80 px-2 backdrop-blur-xl sm:px-3">
             <BrandMark mobileHeader />
