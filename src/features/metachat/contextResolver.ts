@@ -413,8 +413,13 @@ export async function resolveContext(
       )
       .slice(0, intent === "review" ? 4 : 2);
     add(
-      "Relevant semantic memory (characters, relationships, earlier events with provenance)",
-      JSON.stringify({ characters, relationships, summaries }),
+      "Relevant semantic memory (characters, relationships, established places, earlier events with provenance)",
+      JSON.stringify({
+        characters,
+        relationships,
+        locations: (index?.locations ?? []).map(({ provenance: _provenance, ...place }) => place),
+        summaries,
+      }),
       Math.min(6500, perStoryBudget / 4),
     );
     if (chapterMatch) {

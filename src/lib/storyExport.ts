@@ -198,6 +198,27 @@ function toMarkdown(bundle: StoryExportBundle) {
         lines.push("");
       }
     }
+
+    lines.push("### Locations");
+    lines.push("");
+    const locations = idx.locations ?? [];
+    if (locations.length === 0) {
+      lines.push("*No locations indexed.*");
+      lines.push("");
+    } else {
+      for (const place of locations) {
+        const tags = [place.kind, place.status === "former" ? "former" : "", place.pinned ? "pinned" : ""].filter(Boolean).join(", ");
+        lines.push(`#### ${place.name}${tags ? ` (${tags})` : ""}`);
+        if (place.aliases.length) lines.push(`- **Also called:** ${place.aliases.join(", ")}`);
+        if (place.associations.length) lines.push(`- **Who:** ${place.associations.join("; ")}`);
+        if (place.description) lines.push(`- **Details:** ${place.description}`);
+        if (place.developments.length) {
+          lines.push("- **Changes:**");
+          for (const dev of place.developments) lines.push(`  - ${dev}`);
+        }
+        lines.push("");
+      }
+    }
   }
 
   lines.push("## Transcript");
@@ -262,6 +283,9 @@ ${idx.relationships.length ? idx.relationships.map((r) => {
   const nameB = charMap.get(r.characterIdB) || r.characterIdB;
   return `- ${nameA} & ${nameB}${r.state ? ` (${r.state})` : ""}\n  Nature: ${r.nature}\n  Developments: ${r.developments.join("; ") || "None"}\n  Provenance: ${r.provenance.length} messages`;
 }).join("\n\n") : "No relationships indexed."}
+
+Locations:
+${(idx.locations ?? []).length ? (idx.locations ?? []).map((l) => `- ${l.name}${l.kind ? ` [${l.kind}]` : ""}${l.status === "former" ? " (former)" : ""}\n  Also called: ${l.aliases.join(", ") || "None"}\n  Who: ${l.associations.join("; ") || "None"}\n  Details: ${l.description || "None"}\n  Changes: ${l.developments.join("; ") || "None"}`).join("\n\n") : "No locations indexed."}
 `;
   }
 

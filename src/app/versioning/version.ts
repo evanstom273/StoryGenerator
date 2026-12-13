@@ -8,9 +8,23 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.5.0";
+export const APP_VERSION = "4.6.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.6.0": {
+    title: "The Brownstone Stays",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Locations in the Story Index: homes, workplaces, schools and regular haunts, with who lives or goes there, what they're like and how they've changed. The indexer picks them up as you play",
+      "Add or edit a place yourself under Locations. Places you save are pinned, so the indexer won't rewrite them, and they survive a Full Re-index",
+      "Sequels inherit their parent story's places, and exports and the AI connection include them",
+    ],
+    fixed: [
+      "Things a story establishes no longer drift back to show canon once they scroll out of the recent messages. If the Peraltas live in a brownstone in your story, they stay in the brownstone instead of moving back to the show's apartment. Places now go first in the story memory, and that memory outranks the show's canon (the recent transcript still outranks everything)",
+      "The Story State drawer scrolls as one page again. Characters, Relationships and Chapter Summaries were each their own small scroll box, which trapped scrolling and made chapters hard to reach, especially on a phone",
+    ],
+    knownIssues: [],
+  },
   "4.5.0": {
     title: "Which Jamie?",
     releasedAt: "2026-12-12T00:00:00+00:00",

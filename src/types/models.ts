@@ -467,12 +467,37 @@ export interface StoryIndexRelationship {
   updatedAt: Timestamp;
 }
 
+/**
+ * A place the story has established: a home, workplace, hangout or recurring setting.
+ * Story-established places outrank universe/show canon (e.g. a family that lives in a
+ * brownstone in this story, even though the show had them in an apartment).
+ */
+export interface StoryIndexLocation {
+  id: EntityId;
+  name: string;
+  aliases: string[];
+  /** Short kind label, e.g. "home", "workplace", "school", "hangout". */
+  kind?: string;
+  description: string;
+  /** Who lives at, owns, works at or regularly uses the place, and how. */
+  associations: string[];
+  /** "current" for places still in use; "former" once the story moves on (a move, a sale). */
+  status: "current" | "former";
+  developments: string[];
+  provenance: EntityId[];
+  /** True when Lyra added or edited the entry by hand; the indexer won't overwrite its text. */
+  pinned?: boolean;
+  updatedAt: Timestamp;
+}
+
 export interface StoryIndex {
   id?: EntityId;
   storyId: EntityId;
   chapterSummaries: StoryIndexChapterSummary[];
   characters: StoryIndexCharacter[];
   relationships: StoryIndexRelationship[];
+  /** Optional for indexes created before locations were tracked. */
+  locations?: StoryIndexLocation[];
   lastIndexedMessageId?: EntityId;
   lastIndexedAt?: Timestamp;
   indexedMessageCount: number;
