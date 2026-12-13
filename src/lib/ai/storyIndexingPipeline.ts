@@ -104,7 +104,9 @@ export interface IndexingExtractionItem {
 export interface IndexingExtractionRunningBit {
   name: string;
   matchedId?: string;
-  kind?: "verbal" | "situational";
+  kind?: "verbal" | "situational" | "topic";
+  /** Topic bits: how many times it was the punchline in these messages. */
+  jokeCount?: number;
   owner?: string;
   usedBy?: string[];
   examples?: string[];
@@ -449,7 +451,8 @@ export function parseAndValidateIndexingExtraction(
       .map((b) => ({
         name: typeof b.name === "string" ? b.name.trim() : "",
         matchedId: typeof b.matchedId === "string" && b.matchedId.trim() ? b.matchedId.trim() : undefined,
-        kind: b.kind === "situational" ? "situational" as const : b.kind === "verbal" ? "verbal" as const : undefined,
+        kind: b.kind === "situational" ? "situational" as const : b.kind === "verbal" ? "verbal" as const : b.kind === "topic" ? "topic" as const : undefined,
+        ...(typeof b.jokeCount === "number" && b.jokeCount > 0 ? { jokeCount: Math.round(b.jokeCount) } : {}),
         owner: typeof b.owner === "string" && b.owner.trim() ? b.owner.trim() : undefined,
         usedBy: stringList(b.usedBy),
         examples: stringList(b.examples),
@@ -648,10 +651,13 @@ export function buildIndexingPrompt(params: {
     "- ROOMS BELONG TO BUILDINGS: a room, classroom, office or floor inside a larger place (\"Room 304\", \"the nurse's office\", \"Jamie's bedroom\") is part of that place. Record it in the building's description, aliases or developments, not as its own location, unless the story treats it as a separate destination in its own right.",
     "",
     "### Belongings Extraction Guidance (Important):",
-    "- Record MEANINGFUL objects: personal possessions with meaning (a ring, dog tags, a phone), medical devices (a CGM, an inhaler, an insulin pump), vehicles, weapons, keys, heirlooms, evidence, anything a character keeps, loses, lends, breaks or fights over.",
-    "- MEANING, NOT DURABILITY: an object counts when the story gives it meaning, even if it's small, cheap, edible or short-lived. Gifts and treats bought for someone (four rare chocolate bars Jamie spends his allowance on for Ellie), something saved up for, a souvenir, a shared snack that marks a moment, a sacrifice or a gesture. Record who it's for and who carried it. When it's eaten, used up or given, keep the entry: mark it \"gone\" (or update whereabouts if it was handed over) and record what happened as a development, because the gesture is memory worth keeping.",
+    "- Lean towards recording: a longer belongings list is fine. Record personal possessions (a ring, dog tags, a phone), medical devices (a CGM, an inhaler, an insulin pump), weapons, keys, heirlooms, evidence, anything a character keeps, loses, lends, breaks or fights over.",
+    "- VEHICLES FROM THE FIRST MENTION: any car, bike, scooter or ship the story establishes, even in passing (\"Mac drove Jamie to school\" means there is a car Mac drives). Name it by who uses it (\"the car Mac drives\") unless the story says whose it is.",
+    "- GIFTS AND TREATS, ALWAYS, ONE PER ITEM: anything a character buys, makes or fetches for someone else gets its own entry, however small, cheap or quickly finished (a round of vending-machine drinks is one entry per drink: \"Ginger beer Jamie bought Mac\", \"Lime seltzer Jamie bought Sarah\"). Also a souvenir, something saved up for, a shared snack that marks a moment, a sacrifice or a gesture. Record who it's for and who bought it. When it's eaten, drunk, used up or given, keep the entry: mark it \"gone\" and record what happened as a development, because the gesture is memory worth keeping.",
+    "- EVERYDAY THINGS FROM THE SECOND MENTION: ordinary things a character carries or uses (a mechanical pencil, a notebook, a backpack, a phone) get an entry once they've come up twice in the story (in these messages, or once here and once in an earlier chapter summary or entry). A single passing mention stays out. Once something does something in the story (lost, lent, broken, fought over), record it straight away.",
+    "- MONEY ISN'T A BELONGING: cash, notes, coins and balances are tracked by the money system, so never record them. A bank card gets an entry only when the story does something with it (lost, frozen, lent, confiscated), not for paying.",
     "- SUPPLIES AND KITS COUNT: things a character habitually carries or relies on are belongings even when they look ordinary: medical supplies (dextrose/glucose tabs, an EpiPen, medication), a go-bag, a first-aid kit, tools of their trade. Record where they're kept (\"front pouch of Jamie's backpack, behind the calculator\"), because that detail recurs and is easy to contradict.",
-    "- Skip only incidental props the story attaches no meaning to: a pen picked up once, a napkin, a sandwich eaten in passing, a juice box drunk to treat a low with nothing more made of it.",
+    "- Skip only incidental props mentioned once with nothing made of them: a pen picked up once, a napkin, a character's own sandwich eaten in passing, a juice box drunk to treat a low.",
     "- owner is who it belongs to (for a gift: \"bought by Jamie for Ellie\"). For a vehicle, whereabouts is where it's normally kept (\"kept at the Peralta brownstone\"), not who drove it in the last scene. whereabouts is where it normally is or who has it now, in terms that stay true between scenes (\"on Jamie's arm\", \"in Jamie's backpack\", \"lent to Mac\", \"left at P.S. 118\"). Don't tie it to the current scene's location (not \"on Jamie's arm at school\") unless the object was actually left there.",
     "- developments are changes TO the object or who has it: bought, lent, lost, found, broken, repaired, replaced, refilled, running low, confiscated, a setting changed. They are NOT each time it was used or what it showed: a CGM's individual readings, a phone call made, a text read. Those events belong in the chapter summary.",
     "- status is \"current\" while it exists and is in play. Use \"gone\" when the transcript establishes it was eaten, used up, lost, destroyed, sold or given away for good, and record what happened as a development. Gone entries stay in the index.",
@@ -671,11 +677,12 @@ export function buildIndexingPrompt(params: {
     "- due is when it's due if the story says. involves lists who it concerns. When the transcript resolves it, set status \"resolved\" and record what happened as a development. Never mark it resolved because it hasn't come up lately.",
     "",
     "### Running Bits (Important):",
-    "- A running bit is anything comic that recurs across replies or chapters. Two kinds:",
+    "- A running bit is anything comic that recurs across replies or chapters. Three kinds:",
     "  - verbal: a catchphrase, joke, comic framing or jargon register (e.g. Jake's tactical/cop-ops banter: \"perimeter\", \"asset protection\", \"field expenses\"). Record it when it appears in two or more replies, or when one character's bit starts coming out of other characters' mouths.",
     "  - situational: a recurring setup, cutaway, contrast or sight gag, even with no repeated words (e.g. the squad discussing Alex, usually unkindly, while Alex is shown calmly doing something mundane like eating or reading). Record it when the same setup happens twice or more.",
+    "  - topic: a story subject that keeps being made the punchline (e.g. Mac failing physics: \"basic projectile motion\", \"study tips\", \"he's never going to let the physics thing go\"). Record it once the subject has been the punchline THREE or more times across the story (count earlier chapters' summaries and the existing bits too), and set jokeCount to how many times it was the punchline in these messages. The owner is the character it's about (\"Mac\"), whoever makes the jokes. The subject itself can also be an open thread or a fact about the character; record it there as well, a topic bit only tracks the joking.",
     "- owner is whose bit it is: who started it or whose character it genuinely fits; for a situational gag, the character it's built around, or \"the story\". usedBy (verbal only) lists everyone who used it in these messages. examples are 2-4 short phrases or one-line descriptions of instances.",
-    "- Not a running bit: personality traits, story topics (a character's illness, a job), facts, or a one-off joke. If matching an existing bit listed above, put its ID in matchedId.",
+    "- Not a running bit: personality traits, facts, a story topic that is only discussed (not joked about), or a one-off joke. If matching an existing bit listed above, put its ID in matchedId.",
     "",
     "### Required Output JSON Format:",
     "Return a single JSON object with EXACTLY this structure (no markdown fences, no explanatory preamble):",
@@ -754,7 +761,8 @@ export function buildIndexingPrompt(params: {
     "    {",
     '      "matchedId": "Existing running bit ID if this matches one listed above, or omit",',
     '      "name": "Short label for the bit, e.g. Tactical/cop-ops banter",',
-    '      "kind": "verbal or situational",',
+    '      "kind": "verbal, situational or topic",',
+    '      "jokeCount": "Topic bits only: how many times the subject was the punchline in these messages",',
     '      "owner": "Whose bit it is",',
     '      "usedBy": ["Verbal bits: everyone who used it in these messages"],',
     '      "examples": ["2-4 short phrases from the transcript"]',
@@ -1070,7 +1078,7 @@ export function applyExtractionToIndex(params: {
     ...item,
     ...(item.owner ? { owner: resolvePersonText(item.owner, nameFor) } : {}),
   }));
-  const runningBits = mergeExtractedRunningBits(existingIndex?.runningBits ?? [], extraction.runningBits ?? [], messageIds, now).map((bit) => {
+  const runningBits = mergeExtractedRunningBits(existingIndex?.runningBits ?? [], extraction.runningBits ?? [], messageIds, now, chapterSummaries.length).map((bit) => {
     const owner = bit.owner ? resolvePersonText(bit.owner, nameFor) : bit.owner;
     return {
       ...bit,
@@ -1321,11 +1329,18 @@ export function mergeExtractedThreads(
   return threads;
 }
 
+/** A rest set by StoryEngine (not by Lyra) ends after this many chapters, so a good bit isn't buried for good. */
+export const RUNNING_BIT_REST_CHAPTERS = 2;
+/** A topic becomes a resting bit once it's been the punchline this many times. */
+export const TOPIC_BIT_JOKES = 3;
+
 export function mergeExtractedRunningBits(
   existing: StoryIndexRunningBit[],
   extracted: IndexingExtractionRunningBit[],
   messageIds: EntityId[],
   now: string,
+  /** Chapters indexed so far, for timing automatic rests. */
+  chapterCount = 0,
 ): StoryIndexRunningBit[] {
   const bits: StoryIndexRunningBit[] = existing.map((b) => ({
     ...b,
@@ -1354,9 +1369,14 @@ export function mergeExtractedRunningBits(
         if (!(match.owner && sameName(name, match.owner)) && !match.spreadTo.some((s) => sameName(s, name))) match.spreadTo.push(name);
       }
       // Lyra's own choice (hand edits pin the entry) is never overridden. Otherwise a
-      // noted verbal bit that starts spreading gets rested.
-      if (!match.pinned && (match.status === "noted" || match.status === "retired") && match.spreadTo.length > spreadBefore) {
+      // noted verbal bit that starts spreading gets rested, and so does a topic that's
+      // being made the punchline again after its last rest ended.
+      const resting = match.status === "noted" || match.status === "retired";
+      const spreading = match.spreadTo.length > spreadBefore;
+      const overworkedTopic = kind === "topic" && (bit.jokeCount ?? 0) >= TOPIC_BIT_JOKES;
+      if (!match.pinned && resting && (spreading || overworkedTopic)) {
         match.status = "rest";
+        match.restedAtChapter = chapterCount;
       }
       if (!match.pinned && bit.examples?.length) {
         const situational = kind === "situational";
@@ -1376,13 +1396,27 @@ export function mergeExtractedRunningBits(
         kind,
         spreadTo: Array.from(new Set(users)),
         description: (kind === "situational" ? bit.examples ?? [] : quote(bit.examples ?? [])).slice(0, 4).join(kind === "situational" ? "; " : ", "),
-        // Only a verbal bit that's already spreading is rested automatically; everything
-        // else waits for Lyra to choose keep or rest.
-        status: users.length ? "rest" : "noted",
+        // A verbal bit that's already spreading is rested automatically, and so is a topic
+        // (it's only recorded once it's been the punchline three times). Everything else
+        // waits for Lyra to choose keep or rest.
+        status: users.length || kind === "topic" ? "rest" : "noted",
+        ...(users.length || kind === "topic" ? { restedAtChapter: chapterCount } : {}),
         developments: [],
         provenance: [...messageIds],
         updatedAt: now,
       });
+    }
+  }
+  // Automatic rests end after two chapters (Lyra's pinned choices stay as she set them).
+  for (const bit of bits) {
+    if (bit.pinned || (bit.status !== "rest" && bit.status !== "active")) continue;
+    if (bit.restedAtChapter === undefined) {
+      bit.restedAtChapter = chapterCount;
+    } else if (chapterCount - bit.restedAtChapter >= RUNNING_BIT_REST_CHAPTERS) {
+      bit.status = "noted";
+      delete bit.restedAtChapter;
+      bit.developments.push(`Rest ended after ${RUNNING_BIT_REST_CHAPTERS} chapters`);
+      bit.updatedAt = now;
     }
   }
   return bits;

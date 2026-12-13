@@ -8,9 +8,22 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.13.2";
+export const APP_VERSION = "4.14.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.14.0": {
+    title: "Belongings and Running Bits, Tuned",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Topic running bits: when a story subject keeps being the punchline (Mac failing physics), it's recorded as a running bit once it's been joked about three times, owned by the character it's about. Resting it eases off the jokes, not the subject: Mac can still have physics, panic about sixth period and need help",
+      "Automatic rests end after two chapters, so a good bit isn't buried for good. Bits you've set yourself stay as you set them",
+    ],
+    fixed: [
+      "Belongings tracks more: gifts and treats bought for someone get one entry per item (each drink in a vending-machine round), marked gone once finished; everyday things (a pencil, a notebook, a phone) from the second time they come up; vehicles from their first mention, even in passing",
+      "Cash and balances stay with the money system, and bank cards only get an entry when the story does something with them",
+    ],
+    knownIssues: ["Earlier chapters were indexed under the old rules; run a full rebuild in Story State to apply the new ones"],
+  },
   "4.13.2": {
     title: "Smarter Audiobook Estimates",
     releasedAt: "2026-12-13T00:00:00+00:00",

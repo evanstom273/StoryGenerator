@@ -191,6 +191,12 @@ export function formatRunningBitsNudge(detected: DetectedRunningBit[], indexed: 
     restLines.push(`- ${bit.label} as a joke: in ${bit.replies} of the last ${bit.windowSize} replies (${who}; e.g. ${examples}). Rest it. ${owner}`);
   }
   for (const bit of rest.filter((candidate) => !covered.has(candidate.id)).slice(0, 4)) {
+    if (bit.kind === "topic") {
+      restLines.push(
+        `- ${bit.name}${bit.owner ? ` (about ${bit.owner})` : ""}${bit.description ? `: ${bit.description}` : ""}. Stop making it the punchline. The subject itself can still come up and matter in the story; just don't joke about it for now.`,
+      );
+      continue;
+    }
     const spread = bit.spreadTo.filter((name) => name && name.toLowerCase() !== (bit.owner ?? "").toLowerCase());
     restLines.push(
       `- ${bit.name}${bit.owner ? `: ${bit.owner}'s bit` : ""}${spread.length ? `, already picked up by ${spread.join(", ")}` : ""}${bit.description ? ` (${bit.description})` : ""}. Don't spread it further or lean on it.`,

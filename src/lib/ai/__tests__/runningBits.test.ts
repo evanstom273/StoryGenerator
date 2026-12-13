@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detectRunningBits, extractSpokenLines, formatRunningBitsNudge } from "../runningBits";
 import type { StoryMessage } from "../../../types/models";
+import { mergeExtractedRunningBits } from "../storyIndexingPipeline";
 
 let minute = 0;
 const reply = (content: string): StoryMessage => ({
@@ -104,5 +105,51 @@ Jake: "Copy that. Warrant comes through at six."`),
     // A kept verbal bit isn't rested even when the word scan sees it everywhere.
     const keptBanter = { ...alexGag, id: "g2", name: "Tactical/cop-ops banter", owner: "Jake", kind: "verbal" as const, description: '"perimeter"' };
     expect(formatRunningBitsNudge(detectRunningBits(skippedAGrade), [keptBanter])).not.toContain("tactical / military-ops jargon as a joke");
+  });
+});
+
+describe("topic running bits", () => {
+  const now = "2026-12-13T17:00:00.000Z";
+
+  it("records a topic that keeps being the punchline as a resting bit owned by who it's about", () => {
+    const bits = mergeExtractedRunningBits(
+      [],
+      [{ name: "Mac failing physics", kind: "topic", owner: "Mac Peralta", jokeCount: 4, usedBy: ["Jamie", "Sarah"], examples: ["basic projectile motion", "study tips"] }],
+      ["m1"],
+      now,
+      2,
+    );
+    expect(bits).toHaveLength(1);
+    expect(bits[0]).toMatchObject({ kind: "topic", owner: "Mac Peralta", status: "rest", restedAtChapter: 2, spreadTo: [] });
+  });
+
+  it("ends an automatic rest after two chapters, but never one Lyra pinned", () => {
+    const base = { aliases: [], spreadTo: [], description: "", developments: [], provenance: [], updatedAt: now };
+    const existing = [
+      { ...base, id: "a", name: "Mac failing physics", kind: "topic" as const, status: "rest" as const, restedAtChapter: 2 },
+      { ...base, id: "b", name: "Sibling ranking", kind: "verbal" as const, status: "rest" as const, restedAtChapter: 2, pinned: true },
+    ];
+    const stillResting = mergeExtractedRunningBits(existing, [], ["m2"], now, 3);
+    expect(stillResting.find((bit) => bit.id === "a")?.status).toBe("rest");
+    const after = mergeExtractedRunningBits(existing, [], ["m3"], now, 4);
+    expect(after.find((bit) => bit.id === "a")).toMatchObject({ status: "noted", developments: ["Rest ended after 2 chapters"] });
+    expect(after.find((bit) => bit.id === "a")?.restedAtChapter).toBeUndefined();
+    expect(after.find((bit) => bit.id === "b")?.status).toBe("rest");
+  });
+
+  it("rests a topic again if it's overworked after its rest ended", () => {
+    const existing = [{ id: "a", name: "Mac failing physics", aliases: [], spreadTo: [], description: "", developments: [], provenance: [], updatedAt: now, kind: "topic" as const, status: "noted" as const }];
+    const lightly = mergeExtractedRunningBits(existing, [{ name: "Mac failing physics", matchedId: "a", kind: "topic", jokeCount: 1, examples: ["physics again"] }], ["m4"], now, 5);
+    expect(lightly[0]?.status).toBe("noted");
+    const again = mergeExtractedRunningBits(existing, [{ name: "Mac failing physics", matchedId: "a", kind: "topic", jokeCount: 3, examples: ["physics again"] }], ["m4"], now, 5);
+    expect(again[0]).toMatchObject({ status: "rest", restedAtChapter: 5 });
+  });
+
+  it("tells the story to stop the jokes, not the subject", () => {
+    const note = formatRunningBitsNudge([], [
+      { id: "a", name: "Mac failing physics", aliases: [], spreadTo: [], description: "\"study tips\"", developments: [], provenance: [], updatedAt: now, kind: "topic", owner: "Mac Peralta", status: "rest" },
+    ]);
+    expect(note).toContain("Mac failing physics (about Mac Peralta)");
+    expect(note).toContain("Stop making it the punchline. The subject itself can still come up");
   });
 });
