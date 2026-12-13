@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.9.0";
+export const APP_VERSION = "4.9.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.9.1": {
+    title: "Names, Not Numbers",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "Open threads, who knows, running bits and belongings no longer show internal character IDs (\"player-character-cdab…\") where a name belongs. They're turned back into names, and duplicates are removed",
+      "\"Mac\" and \"Mac Peralta\" count as the same person, so nobody ends up both knowing and not knowing the same secret",
+      "Older index entries get cleaned up on the next index update",
+    ],
+    knownIssues: [],
+  },
   "4.9.0": {
     title: "Ames, El and Little Brother",
     releasedAt: "2026-12-13T00:00:00+00:00",

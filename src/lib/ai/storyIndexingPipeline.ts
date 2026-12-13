@@ -664,6 +664,8 @@ export function buildIndexingPrompt(params: {
     "- Record a fact under knowledge ONLY when who knows it matters to the story: a secret, a surprise being planned, a lie, a confession, something some characters saw and others didn't. Not general knowledge everyone in the scene shares.",
     "- knownBy lists who knows it; unknownTo lists the characters the transcript shows (or clearly implies) don't. Update them as people find out. When it's common knowledge, set status \"out\" and record how it came out as a development.",
     "",
+    "- In knownBy, unknownTo, involves, usedBy, owner and similar lists, write people's NAMES, never the IDs from the lists above.",
+    "",
     "### Open Threads:",
     "- A thread is unfinished business the story has set up: a promise (\"one bar after dinner\"), a plan, an upcoming event (\"Ellie's recorder recital next Tuesday\"), a debt, an unanswered question, an unresolved conflict, a deadline. Include ones characters set up in passing, not just big plot.",
     "- due is when it's due if the story says. involves lists who it concerns. When the transcript resolves it, set status \"resolved\" and record what happened as a development. Never mark it resolved because it hasn't come up lately.",
@@ -1060,10 +1062,34 @@ export function applyExtractionToIndex(params: {
     now,
   );
 
-  const items = mergeExtractedItems(existingIndex?.items ?? [], extraction.items ?? [], messageIds, now);
-  const runningBits = mergeExtractedRunningBits(existingIndex?.runningBits ?? [], extraction.runningBits ?? [], messageIds, now);
-  const knowledge = mergeExtractedKnowledge(existingIndex?.knowledge ?? [], extraction.knowledge ?? [], messageIds, now);
-  const threads = mergeExtractedThreads(existingIndex?.threads ?? [], extraction.threads ?? [], messageIds, now);
+  // The indexer sees character IDs in its reference list and sometimes copies an ID
+  // where a name belongs ("involves: player-character-cdab…"). Swap IDs back to names
+  // and drop duplicates on every list of people. This also cleans older entries.
+  const nameFor = buildCharacterNameResolver(characters);
+  const items = mergeExtractedItems(existingIndex?.items ?? [], extraction.items ?? [], messageIds, now).map((item) => ({
+    ...item,
+    ...(item.owner ? { owner: resolvePersonText(item.owner, nameFor) } : {}),
+  }));
+  const runningBits = mergeExtractedRunningBits(existingIndex?.runningBits ?? [], extraction.runningBits ?? [], messageIds, now).map((bit) => {
+    const owner = bit.owner ? resolvePersonText(bit.owner, nameFor) : bit.owner;
+    return {
+      ...bit,
+      owner,
+      spreadTo: resolvePeople(bit.spreadTo, nameFor).filter((name) => !owner || normalizeNameKey(name) !== normalizeNameKey(owner)),
+    };
+  });
+  const knowledge = mergeExtractedKnowledge(existingIndex?.knowledge ?? [], extraction.knowledge ?? [], messageIds, now).map((fact) => {
+    const knownBy = resolvePeople(fact.knownBy, nameFor);
+    return {
+      ...fact,
+      knownBy,
+      unknownTo: resolvePeople(fact.unknownTo, nameFor).filter((name) => !knownBy.some((k) => normalizeNameKey(k) === normalizeNameKey(name))),
+    };
+  });
+  const threads = mergeExtractedThreads(existingIndex?.threads ?? [], extraction.threads ?? [], messageIds, now).map((thread) => ({
+    ...thread,
+    involves: resolvePeople(thread.involves, nameFor),
+  }));
 
   // 5. Calculate total unique indexed messages
   const allIndexedMessageIds = new Set<string>();
@@ -1155,6 +1181,49 @@ export function mergeExtractedLocations(
   }
 
   return locations;
+}
+
+/** Internal record IDs ("char-…", "player-character-…") that should never be shown as a name. */
+const INTERNAL_ID_PATTERN = /^(?:char|char-player|player-character|story-message|story-index|loc|item|bit|know|thread)-[0-9a-z][0-9a-z-]{5,}$/i;
+
+export function buildCharacterNameResolver(characters: StoryIndexCharacter[]): (value: string) => string | null {
+  const byId = new Map(characters.map((character) => [character.id, character.canonicalName]));
+  // Aliases and unambiguous first names point at the canonical name, so "Mac" and
+  // "Mac Peralta" are one person (and can't be in "knows" and "doesn't know" at once).
+  const byName = new Map<string, string>();
+  const firstNameCounts = new Map<string, number>();
+  for (const character of characters) {
+    const first = normalizeNameKey(character.canonicalName).split(" ")[0] ?? "";
+    if (first) firstNameCounts.set(first, (firstNameCounts.get(first) ?? 0) + 1);
+  }
+  for (const character of characters) {
+    byName.set(normalizeNameKey(character.canonicalName), character.canonicalName);
+    for (const alias of character.aliases) byName.set(normalizeNameKey(alias), character.canonicalName);
+    const first = normalizeNameKey(character.canonicalName).split(" ")[0] ?? "";
+    if (first && firstNameCounts.get(first) === 1 && !byName.has(first)) byName.set(first, character.canonicalName);
+  }
+  return (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const known = byId.get(trimmed) ?? byName.get(normalizeNameKey(trimmed));
+    if (known) return known;
+    return INTERNAL_ID_PATTERN.test(trimmed) ? null : trimmed;
+  };
+}
+
+/** Swaps character IDs for names, drops unknown IDs and duplicates. */
+export function resolvePeople(values: string[], nameFor: (value: string) => string | null): string[] {
+  const out: string[] = [];
+  for (const value of values) {
+    const name = nameFor(value);
+    if (name && !out.some((existing) => normalizeNameKey(existing) === normalizeNameKey(name))) out.push(name);
+  }
+  return out;
+}
+
+/** Same, for a single free-text field (an owner): IDs become names; unknown IDs are dropped. */
+function resolvePersonText(value: string, nameFor: (value: string) => string | null): string | undefined {
+  return nameFor(value) ?? undefined;
 }
 
 function sameKey(a: string, b: string) {
