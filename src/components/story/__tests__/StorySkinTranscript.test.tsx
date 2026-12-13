@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { StoryMessage } from "../../../types/models";
 import { StorySkinTranscript, chapterNumberFromLabel, narrationTagFor } from "../StorySkinTranscript";
 import { isSkinKey, resolveEffectiveSkin, skins, SKIN_KEYS, googleFontsHref } from "../../../app/theming/skins";
-import { buildThemeCssVariables } from "../../../app/theming/ThemeContext";
+import { buildThemeCssVariables, readableAccentOn, resolveAccentHex } from "../../../app/theming/ThemeContext";
 
 const messages: StoryMessage[] = [
   { id: "c4", storyId: "s", role: "system", content: "Chapter IV", chapterBoundary: { kind: "start", label: "Chapter IV" }, timestamp: "2026-12-01T18:40:00.000Z" },
@@ -85,5 +85,21 @@ describe("StorySkinTranscript", () => {
     expect(html).not.toContain("Narrator:");
     expect(html).toContain('id="story-message-a1"');
     expect(html).toContain('id="story-chapter-start-c4"');
+  });
+});
+
+describe("skins with your accent theme", () => {
+  it("keeps the skin's own accent unless asked", () => {
+    const own = buildThemeCssVariables({ themeKey: "copper", customAccent: "#000000", skinKey: "neon" });
+    expect(own["--accent-rgb"]).toBe("255 62 165");
+    const mine = buildThemeCssVariables({ themeKey: "copper", customAccent: "#000000", skinKey: "neon", useThemeAccent: true });
+    expect(mine["--accent-rgb"]).toBe("196 122 44");
+    expect(mine["--app-rgb"]).toBe("11 7 22");
+  });
+
+  it("darkens a pale accent on paper so it stays readable", () => {
+    expect(resolveAccentHex({ themeKey: "topaz", customAccent: "#000000", skinKey: "manuscript", useThemeAccent: true })).not.toBe("#F59E0B");
+    expect(readableAccentOn("#7A2E2E", "#F4ECD8", "light")).toBe("#7A2E2E");
+    expect(resolveAccentHex({ themeKey: "custom", customAccent: "#123456", skinKey: "default", useThemeAccent: true })).toBe("#123456");
   });
 });
