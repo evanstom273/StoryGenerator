@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.4";
+export const APP_VERSION = "4.16.5";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.5": {
+    title: "Whose Phone",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "Each person's things are their own belongings: Jamie's phone and Mac's phone are no longer merged into one entry owned by whoever was holding it",
+    ],
+    knownIssues: ["Delete the merged phone in Story State (or rebuild) to clear an entry that's already mixed up"],
+  },
   "4.16.4": {
     title: "Texts In Order",
     releasedAt: "2026-12-13T00:00:00+00:00",
