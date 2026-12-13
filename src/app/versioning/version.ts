@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.7.0";
+export const APP_VERSION = "4.7.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.7.1": {
+    title: "Front Pouch, Behind the Calculator",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "Belongings now include things characters carry and rely on, like dextrose tabs, an EpiPen or a first-aid kit, along with where they're kept",
+      "A belonging's Changes list only records things that happen to it (lent, lost, replaced, running low), not every time it's used. A CGM no longer collects every blood sugar reading",
+      "\"Where it is now\" stays true between scenes (\"on Jamie's arm\") instead of naming wherever the scene happened to be",
+      "Run a Full Re-index to tidy belongings indexed before this",
+    ],
+    knownIssues: [],
+  },
   "4.7.0": {
     title: "Pocket Money",
     releasedAt: "2026-12-13T00:00:00+00:00",
