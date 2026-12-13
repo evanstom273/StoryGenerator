@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { assignCast, genderFromName, genderFromPronouns, KOKORO_VOICES } from "../voices";
 import { buildAudioScript, chapterSpeakers, scriptCharacters, scriptFingerprint, splitDialogue } from "../script";
@@ -98,5 +99,19 @@ describe("audio assembly", () => {
       { para: 1, start: 1.5, end: 2.6 },
     ]);
     expect(encodeWav(new Float32Array(10), 24000).byteLength).toBe(64);
+  });
+});
+
+describe("learned ElevenLabs cost", () => {
+  it("measures credits per character from real downloads and averages them", async () => {
+    const { learnedRate, recordUsage } = await import("../elevenLabs");
+    localStorage.removeItem("story-engine:elevenlabs:rates");
+    expect(learnedRate("eleven_v4")).toBeNull();
+    recordUsage("eleven_v4", 3166, 349);
+    expect(learnedRate("eleven_v4")).toBeCloseTo(349 / 3166, 5);
+    recordUsage("eleven_v4", 1000, 200);
+    expect(learnedRate("eleven_v4")).toBeCloseTo(549 / 4166, 5);
+    recordUsage("eleven_v4", 1000, 0);
+    expect(learnedRate("eleven_v4")).toBeCloseTo(549 / 4166, 5);
   });
 });

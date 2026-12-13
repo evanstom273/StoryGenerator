@@ -91,3 +91,40 @@ export function defaultElevenModel(models: ElevenModel[]): string | undefined {
   const sorted = [...english].sort((a, b) => a.costPerCharacter - b.costPerCharacter);
   return (sorted.find((model) => /flash|turbo/i.test(model.id)) ?? sorted[0])?.id;
 }
+
+/*
+ * What each model really costs. ElevenLabs' API doesn't reliably say, so
+ * StoryEngine measures it: credits before and after a download, divided by
+ * the characters sent. Kept on this device, per model.
+ */
+const RATES_KEY = "story-engine:elevenlabs:rates";
+
+type LearnedRate = { rate: number; chars: number };
+
+function readRates(): Record<string, LearnedRate> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RATES_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Credits per character for a model, from your own downloads; null until measured. */
+export function learnedRate(modelId: string): number | null {
+  const entry = readRates()[modelId];
+  return entry && entry.rate > 0 ? entry.rate : null;
+}
+
+/** Records a download's real cost, averaged with earlier ones (weighted by length). */
+export function recordUsage(modelId: string, chars: number, creditsUsed: number) {
+  if (!(chars > 0) || !(creditsUsed > 0)) return;
+  const rates = readRates();
+  const previous = rates[modelId];
+  const total = (previous?.chars ?? 0) + chars;
+  const rate = previous ? (previous.rate * previous.chars + creditsUsed) / total : creditsUsed / chars;
+  rates[modelId] = { rate, chars: Math.min(total, 200_000) };
+  try {
+    localStorage.setItem(RATES_KEY, JSON.stringify(rates));
+  } catch {}
+}

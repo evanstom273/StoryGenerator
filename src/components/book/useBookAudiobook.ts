@@ -16,6 +16,7 @@ import {
   elevenLabsCredits,
   elevenLabsModels,
   elevenLabsVoices,
+  learnedRate,
   readElevenLabsKey,
   type ElevenModel,
 } from "../../lib/audiobook/elevenLabs";
@@ -125,15 +126,18 @@ export function useBookAudiobook(options: {
 
   const currentChapter = chapters.find((chapter) => chapter.key === currentSectionKey) ?? null;
   const pendingChapters = chapters.filter((chapter) => statusOf(chapter.key) !== "ready");
-  const costPerChar = elevenModels.find((model) => model.id === elevenModel)?.costPerCharacter ?? 1;
+  // Prefer what this model has actually cost you; otherwise assume full price (never under-estimate).
+  const measuredRate = elevenModel ? learnedRate(elevenModel) : null;
+  const costPerChar = measuredRate ?? elevenModels.find((model) => model.id === elevenModel)?.costPerCharacter ?? 1;
   const estimate = useMemo(() => {
     if (settings.engine !== "elevenlabs") return null;
     const chars = (key: string) => Math.ceil(scriptCharacters(scriptFor(key).lines) * costPerChar);
     return {
       chapter: currentChapter ? chars(currentChapter.key) : 0,
       book: pendingChapters.reduce((sum, chapter) => sum + chars(chapter.key), 0),
+      measured: measuredRate !== null,
     };
-  }, [costPerChar, currentChapter, pendingChapters, scriptFor, settings.engine]);
+  }, [costPerChar, currentChapter, measuredRate, pendingChapters, scriptFor, settings.engine]);
 
   const [panelError, setPanelError] = useState<string | null>(null);
   const download = useCallback(
