@@ -192,6 +192,50 @@ function carryManualNicknames(staged: StoryIndex, latest: StoryIndex | null): St
  * produced. Re-applies the latest saved pinned entries onto an index built from an
  * older snapshot, so a background index run (or full rebuild) never undoes a manual edit.
  */
+/**
+ * Pinned entries whose live fields come from the story (scores, readings, texts,
+ * a bet's result): Lyra's wording is kept, the indexer's live state is laid over it.
+ * A rebuild recounts live state from the transcript, so seeding clears it.
+ */
+function carryPinnedLive<T extends PinnableEntry>(
+  staged: T[] | undefined,
+  latest: T[] | undefined,
+  mode: CarryPinnedMode,
+  live: Array<keyof T>,
+  clear: (entry: T) => Partial<T> = () => ({}),
+): T[] | undefined {
+  const carried = carryPinned(staged, latest, mode);
+  if (!carried || carried === staged) return carried;
+  return carried.map((entry) => {
+    if (!entry.pinned) return entry;
+    if (mode === "seed") return { ...entry, ...clear(entry) };
+    const found = (staged ?? []).find((candidate) => candidate.id === entry.id);
+    if (!found) return entry;
+    const overlay: Partial<T> = {};
+    for (const key of live) if (found[key] !== undefined) overlay[key] = found[key];
+    return { ...entry, ...overlay };
+  });
+}
+
+/** Texts sent from the phone drawer while an index run was going keep their place. */
+function carrySentTexts(staged: StoryIndex["phone"], latest: StoryIndex["phone"]): StoryIndex["phone"] {
+  const sent = (latest ?? []).filter((chat) => chat.messages.some((message) => message.sentByPlayer));
+  if (!sent.length) return staged;
+  const chats = (staged ?? []).map((chat) => ({ ...chat, messages: [...chat.messages] }));
+  for (const chat of sent) {
+    const target = chats.find((candidate) => candidate.id === chat.id);
+    const pending = chat.messages.filter((message) => message.sentByPlayer);
+    if (!target) {
+      chats.push(chat);
+      continue;
+    }
+    for (const message of pending) {
+      if (!target.messages.some((m) => m.id === message.id || (m.from === message.from && m.text === message.text))) target.messages.push(message);
+    }
+  }
+  return chats;
+}
+
 export function carryPinnedLocations(
   staged: StoryIndex,
   latest: StoryIndex | null,
@@ -203,13 +247,25 @@ export function carryPinnedLocations(
   const knowledge = carryPinned(staged.knowledge, latest?.knowledge, mode);
   const threads = carryPinned(staged.threads, latest?.threads, mode);
   const relationships = carryManualNicknames(staged, latest);
+  const bets = carryPinnedLive(staged.bets, latest?.bets, mode, ["status", "winner", "loser", "parties"]);
+  const scoreboards = carryPinnedLive(staged.scoreboards, latest?.scoreboards, mode, ["scores", "history"], (board) => ({
+    history: [],
+    scores: board.scores.map((score) => ({ ...score, points: 0 })),
+  }));
+  const health = carryPinnedLive(staged.health, latest?.health, mode, ["readings", "status", "due"], () => ({ readings: [] }));
+  const phoneCarried = carryPinnedLive(staged.phone, latest?.phone, mode, ["messages", "members"], () => ({ messages: [] }));
+  const phone = mode === "update" ? carrySentTexts(phoneCarried, latest?.phone) : phoneCarried;
   if (
     relationships === staged.relationships &&
     locations === staged.locations &&
     items === staged.items &&
     runningBits === staged.runningBits &&
     knowledge === staged.knowledge &&
-    threads === staged.threads
+    threads === staged.threads &&
+    bets === staged.bets &&
+    scoreboards === staged.scoreboards &&
+    health === staged.health &&
+    phone === staged.phone
   ) {
     return staged;
   }
@@ -221,6 +277,10 @@ export function carryPinnedLocations(
     ...(runningBits ? { runningBits } : {}),
     ...(knowledge ? { knowledge } : {}),
     ...(threads ? { threads } : {}),
+    ...(bets ? { bets } : {}),
+    ...(scoreboards ? { scoreboards } : {}),
+    ...(health ? { health } : {}),
+    ...(phone ? { phone } : {}),
   };
 }
 

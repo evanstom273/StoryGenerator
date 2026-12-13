@@ -8,9 +8,24 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.15.1";
+export const APP_VERSION = "4.16.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.16.0": {
+    title: "Bets, Scoreboards, Health and the Phone",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Four new experimental systems, each with its own switch in Story Settings → Experimental. They're filled in by the story index as it updates, so they don't cost extra AI calls, and the story AI knows about all of them",
+      "Bets: real wagers with agreed stakes, in Story State. When a money bet is settled and Money is on, it pays out between the wallets (once, and you can undo it). Other stakes (a week of washing up) become an open thread for the loser until they're paid",
+      "Scoreboards: your bets record (won · lost), recurring contests StoryEngine spots (heists, game nights, prank wars), and boards you make yourself with a rule for what earns a point. Nudge points with − and +",
+      "Health: conditions and how they're managed, readings over time (blood sugar, oxygen, temperature), meds and supplies linked to belongings, injuries, illnesses and appointments, for anyone with something going on. Appointments also become open threads",
+      "Phone: a phone button on the bottom bar with every character's texts and group chats. Read anyone's phone; texts you send from your own go into the story as a turn (\"Jamie texts Mac: …\") and the story replies",
+      "Texts are private: the story AI is told only the people in a chat know what was said in it, unless the story shows it being passed on",
+      "Anything you add or edit in these is pinned and survives rebuilds, with new scores, readings and texts still coming in from the story",
+      "ChatGPT and Claude see bets, scoreboards, health and texts through the AI connection",
+    ],
+    knownIssues: ["They start from the next index update; run a full rebuild in Story State to fill them in from chapters already indexed"],
+  },
   "4.15.1": {
     title: "Rooms From Your Descriptions",
     releasedAt: "2026-12-13T00:00:00+00:00",

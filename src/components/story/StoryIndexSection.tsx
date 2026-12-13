@@ -7,7 +7,16 @@ import { OVERLAY_BACKDROP_CLASS } from "../../app/ui/motion";
 import { cn } from "../../utils/cn";
 import { formatDateTime } from "../../lib/dates";
 import { calculatePendingMessages } from "../../lib/storyIndexManager";
-import { StoryIndexBelongings, StoryIndexKnowledgeSection, StoryIndexLocations, StoryIndexRunningBits, StoryIndexThreadsSection } from "./StoryIndexLocations";
+import {
+  StoryIndexBelongings,
+  StoryIndexBetsSection,
+  StoryIndexHealthSection,
+  StoryIndexKnowledgeSection,
+  StoryIndexLocations,
+  StoryIndexRunningBits,
+  StoryIndexThreadsSection,
+} from "./StoryIndexLocations";
+import { StoryScoreboards } from "./StoryScoreboards";
 import { RelationshipNicknames } from "./RelationshipNicknames";
 import { applyNicknameEdit } from "../../lib/relationshipNicknames";
 import type {
@@ -59,7 +68,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   const [localIndex, setLocalIndex] = useState<StoryIndex | null>(null);
   const index = providerIndex ?? localIndex;
 
-  type SectionKey = "characters" | "relationships" | "locations" | "items" | "knowledge" | "threads" | "bits" | "chapters";
+  type SectionKey = "characters" | "relationships" | "locations" | "items" | "knowledge" | "threads" | "bits" | "bets" | "scoreboards" | "health" | "chapters";
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     characters: false,
     relationships: false,
@@ -68,6 +77,9 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
     knowledge: false,
     threads: false,
     bits: false,
+    bets: false,
+    scoreboards: false,
+    health: false,
     chapters: false,
   });
 
@@ -78,6 +90,9 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   const bitsSectionRef = useRef<HTMLDivElement>(null);
   const knowledgeSectionRef = useRef<HTMLDivElement>(null);
   const threadsSectionRef = useRef<HTMLDivElement>(null);
+  const betsSectionRef = useRef<HTMLDivElement>(null);
+  const scoreboardsSectionRef = useRef<HTMLDivElement>(null);
+  const healthSectionRef = useRef<HTMLDivElement>(null);
   const chaptersSectionRef = useRef<HTMLDivElement>(null);
 
   const sectionRefs = {
@@ -88,6 +103,9 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
     bits: bitsSectionRef,
     knowledge: knowledgeSectionRef,
     threads: threadsSectionRef,
+    bets: betsSectionRef,
+    scoreboards: scoreboardsSectionRef,
+    health: healthSectionRef,
     chapters: chaptersSectionRef,
   };
 
@@ -142,6 +160,9 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
       bits: next,
       knowledge: next,
       threads: next,
+      bets: next,
+      scoreboards: next,
+      health: next,
       chapters: next,
     });
   };
@@ -724,6 +745,48 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
             setLocalIndex(saved);
           }}
         />
+
+        {story?.experiments?.health ? (
+          <StoryIndexHealthSection
+            ref={healthSectionRef}
+            entries={index?.health ?? []}
+            open={openSections.health}
+            onToggle={() => toggleSection("health")}
+            onRecordOpen={(record) => onSectionOpen?.(record)}
+            onSave={async (next) => {
+              const saved = await saveStoryIndexEntries(storyId, { health: next });
+              setLocalIndex(saved);
+            }}
+          />
+        ) : null}
+
+        {story?.experiments?.bets ? (
+          <StoryIndexBetsSection
+            ref={betsSectionRef}
+            entries={index?.bets ?? []}
+            open={openSections.bets}
+            onToggle={() => toggleSection("bets")}
+            onRecordOpen={(record) => onSectionOpen?.(record)}
+            onSave={async (next) => {
+              const saved = await saveStoryIndexEntries(storyId, { bets: next });
+              setLocalIndex(saved);
+            }}
+          />
+        ) : null}
+
+        {story?.experiments?.scoreboards ? (
+          <StoryScoreboards
+            ref={scoreboardsSectionRef}
+            entries={index?.scoreboards ?? []}
+            bets={story.experiments.bets ? index?.bets ?? [] : undefined}
+            open={openSections.scoreboards}
+            onToggle={() => toggleSection("scoreboards")}
+            onSave={async (next) => {
+              const saved = await saveStoryIndexEntries(storyId, { scoreboards: next });
+              setLocalIndex(saved);
+            }}
+          />
+        ) : null}
 
         {/* Running Bits Section */}
         <StoryIndexRunningBits

@@ -24,6 +24,7 @@ import { formatFreshBeatReminder, formatNarrativeCraftGuidance } from "../storyP
 import { formatStoryImportedCharactersForPrompt } from "../storyImportedCharacters";
 import { buildDirectorIndexedMemory } from "./storyIndexRetrieval";
 import { formatMoneyForPrompt } from "../storyMoney";
+import { formatSystemsForStoryAI } from "../storySystems";
 import { detectRunningBits, formatRunningBitsNudge } from "./runningBits";
 import {
   formatAuthorDirectiveStateForPrompt,
@@ -321,6 +322,11 @@ export function buildStoryChatContext({
     : null;
 
   const moneyBlock = story.money?.enabled ? formatMoneyForPrompt(story.money) : "";
+  const systemsBlock = formatSystemsForStoryAI(
+    storyIndex ?? null,
+    story.experiments,
+    recentMessages.slice(-6).map((message) => message.content).join("\n"),
+  );
 
   const authorDirectiveBlock = formatAuthorDirectiveStateForPrompt(
     storyState?.stateJson?.trim()
@@ -631,6 +637,9 @@ export function buildStoryChatContext({
       : []),
     ...(moneyBlock
       ? [{ role: "system" as const, content: `Money (tracked by StoryEngine)\n\n${moneyBlock}` }]
+      : []),
+    ...(systemsBlock
+      ? [{ role: "system" as const, content: `Story Systems (tracked by StoryEngine)\n\n${systemsBlock}` }]
       : []),
     ...(directorIntentBlock
       ? [{ role: "system" as const, content: `Director Intent\n\n${directorIntentBlock}` }]
