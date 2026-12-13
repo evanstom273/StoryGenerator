@@ -112,6 +112,7 @@ function toMarkdown(bundle: StoryExportBundle) {
   lines.push(`- **Pronouns:** ${bundle.playerCharacter.pronouns || "Not specified"}`);
   lines.push(`- **Appearance:** ${bundle.playerCharacter.appearance || "Not specified"}`);
   lines.push(`- **Personality:** ${bundle.playerCharacter.personality || "Not specified"}`);
+  if (bundle.playerCharacter.speechStyle?.trim()) lines.push(`- **How they talk:** ${bundle.playerCharacter.speechStyle.trim()}`);
   lines.push(`- **Background:** ${bundle.playerCharacter.background || "Not specified"}`);
   lines.push(`- **Goals:** ${bundle.playerCharacter.goals || "Not specified"}`);
   const aliases = normalizePlayerCharacterAliases(bundle.playerCharacter.aliases);
@@ -218,6 +219,16 @@ function toMarkdown(bundle: StoryExportBundle) {
         }
         lines.push("");
       }
+    }
+
+    const bits = idx.runningBits ?? [];
+    if (bits.length) {
+      lines.push("### Running bits");
+      lines.push("");
+      for (const bit of bits) {
+        lines.push(`- **${bit.name}**${bit.owner ? ` (${bit.owner}'s)` : ""}${bit.status === "retired" ? " (retired)" : ""}${bit.spreadTo.length ? ` · picked up by ${bit.spreadTo.join(", ")}` : ""}${bit.description ? ` · ${bit.description}` : ""}`);
+      }
+      lines.push("");
     }
 
     lines.push("### Belongings");

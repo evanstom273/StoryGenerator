@@ -135,6 +135,7 @@ function buildAssistUniverseInfo({
         ? `Player Concept/Role: ${playerCharacter.characterConcept.trim()}`
         : "",
       playerCharacter.background.trim() ? `Player Background: ${playerCharacter.background.trim()}` : "",
+      playerCharacter.speechStyle?.trim() ? `Player Voice (how they talk): ${playerCharacter.speechStyle.trim()}` : "",
       playerCharacter.notes.trim() ? `Player Notes: ${playerCharacter.notes.trim()}` : "",
     ]
       .filter(Boolean)

@@ -61,6 +61,9 @@ export default defineConfig({
 				navigateFallback: "/index.html",
 				navigateFallbackDenylist: [/^\/api\//],
 				cleanupOutdatedCaches: true,
+				// The main bundle passed workbox's 2 MiB default; without this it isn't
+				// precached for offline use and the PWA plugin fails the build.
+				maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
 			},
 			devOptions: {
 				enabled: true,

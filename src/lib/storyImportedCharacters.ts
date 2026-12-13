@@ -208,6 +208,7 @@ function formatImportedCharacterProfile(
 		aliases.length ? `Aliases: ${aliases.join(", ")}` : "",
 		character.appearance.trim() ? `Appearance: ${character.appearance.trim()}` : "",
 		character.personality.trim() ? `Personality: ${character.personality.trim()}` : "",
+		character.speechStyle?.trim() ? `How they talk: ${character.speechStyle.trim()}` : "",
 		character.background.trim() ? `Background: ${character.background.trim()}` : "",
 		character.notes.trim() ? `Notes: ${character.notes.trim()}` : "",
 		knownTies,

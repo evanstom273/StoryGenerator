@@ -24,6 +24,7 @@ import { formatFreshBeatReminder, formatNarrativeCraftGuidance } from "../storyP
 import { formatStoryImportedCharactersForPrompt } from "../storyImportedCharacters";
 import { buildDirectorIndexedMemory } from "./storyIndexRetrieval";
 import { formatMoneyForPrompt } from "../storyMoney";
+import { detectRunningBits, formatRunningBitsNudge } from "./runningBits";
 import {
   formatAuthorDirectiveStateForPrompt,
   isAuthorDirectiveMessage,
@@ -288,6 +289,7 @@ export function buildStoryChatContext({
         ? `Player Concept/Role: ${playerCharacter.characterConcept.trim()}`
         : "",
       playerCharacter.background.trim() ? `Player Background: ${playerCharacter.background.trim()}` : "",
+      playerCharacter.speechStyle?.trim() ? `Player Voice (how they talk): ${playerCharacter.speechStyle.trim()}` : "",
       playerCharacter.notes.trim() ? `Player Notes: ${playerCharacter.notes.trim()}` : "",
     ]
       .filter(Boolean)
@@ -598,6 +600,14 @@ export function buildStoryChatContext({
 
   const playerWritingStyleBlock = buildPlayerWritingStyleBlock(recentMessages);
 
+  // Name the specific joke that's taking over the cast; the general "don't reuse jokes"
+  // rule alone loses to a transcript full of examples.
+  const runningBitsText = formatRunningBitsNudge(
+    detectRunningBits(sortByTimestampAsc(recentMessages)),
+    storyIndex?.runningBits ?? [],
+  );
+  const runningBitsNote = runningBitsText ? `\n\n${runningBitsText}` : "";
+
   const chatHistory = sortByTimestampAsc(recentMessages)
     .slice(-MAX_RECENT_MESSAGES)
     .map((message) =>
@@ -643,11 +653,11 @@ export function buildStoryChatContext({
       role: "user",
       content: directorStagingNote?.trim()
         ? normalizeWhitespace(
-            `Director note for the next scene only:\n${directorStagingNote.trim()}\n\n${formatFreshBeatReminder({ directorNote: true })}`,
+            `Director note for the next scene only:\n${directorStagingNote.trim()}\n\n${formatFreshBeatReminder({ directorNote: true })}${runningBitsNote}`,
           )
         : latestMessageIsDirectorNote
         ? normalizeWhitespace(
-            `Director note for the next scene only:\n${latestUserMessage}\n\n${formatFreshBeatReminder({ directorNote: true })}`,
+            `Director note for the next scene only:\n${latestUserMessage}\n\n${formatFreshBeatReminder({ directorNote: true })}${runningBitsNote}`,
           )
         : latestMessageIsContinueNote
           ? normalizeWhitespace(
@@ -656,13 +666,13 @@ export function buildStoryChatContext({
                 "Continue the scene naturally from the immediate next beat.",
                 "Do not require fresh player dialogue or action before advancing.",
                 "Let the moment breathe until a natural pause is reached.",
-                formatFreshBeatReminder({ directorNote: false }),
+                formatFreshBeatReminder({ directorNote: false }) + runningBitsNote,
               ].join("\n"),
             )
           : normalizeWhitespace(
               [
                 `Player (${latestPlayerSpeakerName}) turn:`,
-                formatFreshBeatReminder({ directorNote: false }),
+                formatFreshBeatReminder({ directorNote: false }) + runningBitsNote,
                 "AUTHORITATIVE LATEST TURN: Everything below is already canon and is the exact current scene state. Continue from its immediate next beat only; do not replace, reinterpret, skip past, or fast-forward beyond it.",
                 "SCENE HANDOFF RULE: Treat the final physical position, location, activity, possessions, and sensory state explicitly established in this player turn as binding at the instant your reply begins. Do not relocate characters, complete a pending transition, equip/use an item, start travel, or assume an intermediate action happened unless this player turn already established it.",
                 "If earlier Director-controlled prose was moving toward a future beat, that future beat is not permission to jump there after the player resumes control. The newest player turn supersedes that momentum. React to what the player just did first and advance only the immediate surrounding beat.",

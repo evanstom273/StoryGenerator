@@ -278,6 +278,7 @@ import type {
   StoryIndex,
   StoryIndexItem,
   StoryIndexLocation,
+  StoryIndexRunningBit,
   StoryMoneyState,
   StoryExportBundle,
   StoryChapter,
@@ -480,6 +481,8 @@ interface StoryEngineContextValue {
   saveStoryIndexLocations: (storyId: string, locations: StoryIndexLocation[]) => Promise<StoryIndex>;
   /** Replaces a story's Belongings list (hand edits). */
   saveStoryIndexItems: (storyId: string, items: StoryIndexItem[]) => Promise<StoryIndex>;
+  /** Replaces a story's Running bits list (hand edits). */
+  saveStoryIndexRunningBits: (storyId: string, runningBits: StoryIndexRunningBit[]) => Promise<StoryIndex>;
   /** Experimental money: change a story's money state (null switches it off and clears it). */
   updateStoryMoney: (storyId: string, update: (current: StoryMoneyState | undefined) => StoryMoneyState | null) => Promise<Story | null>;
   /** Pays a regular payment now and writes a "Money:" note into the transcript. */
@@ -2006,6 +2009,7 @@ function mergePlayerCharacterFillEmpty(
     characterConcept: isBlank(winner.characterConcept) ? candidate.characterConcept : winner.characterConcept,
     appearance: isBlank(winner.appearance) ? candidate.appearance : winner.appearance,
     personality: isBlank(winner.personality) ? candidate.personality : winner.personality,
+    speechStyle: isBlank(winner.speechStyle) ? candidate.speechStyle : winner.speechStyle,
     background: isBlank(winner.background) ? candidate.background : winner.background,
     aliases: (() => {
       const winnerAliases = normalizePlayerCharacterAliases(winner.aliases);
@@ -2735,7 +2739,7 @@ export function StoryEngineProvider({
   );
 
   const saveStoryIndexEntries = useCallback(
-    async (storyId: string, patch: Pick<StoryIndex, "locations" | "items">) => {
+    async (storyId: string, patch: Pick<StoryIndex, "locations" | "items" | "runningBits">) => {
       const now = new Date().toISOString();
       const existing = await repository.getStoryIndex(storyId);
       const next: StoryIndex = existing
@@ -2769,6 +2773,10 @@ export function StoryEngineProvider({
   );
   const saveStoryIndexItems = useCallback(
     (storyId: string, items: StoryIndexItem[]) => saveStoryIndexEntries(storyId, { items }),
+    [saveStoryIndexEntries],
+  );
+  const saveStoryIndexRunningBits = useCallback(
+    (storyId: string, runningBits: StoryIndexRunningBit[]) => saveStoryIndexEntries(storyId, { runningBits }),
     [saveStoryIndexEntries],
   );
 
@@ -5797,6 +5805,7 @@ export function StoryEngineProvider({
       clearStoryIndex,
       saveStoryIndexLocations,
       saveStoryIndexItems,
+      saveStoryIndexRunningBits,
       updateStoryMoney,
       payStoryRecurring,
       syncStoryMoney,
@@ -6076,6 +6085,7 @@ export function StoryEngineProvider({
           "pronouns",
           "appearance",
           "personality",
+          "speechStyle",
           "background",
           "notes",
         ];
@@ -6202,6 +6212,7 @@ export function StoryEngineProvider({
           characterConcept: character.characterConcept,
           appearance: character.appearance,
           personality: character.personality,
+          speechStyle: character.speechStyle,
           background: character.background,
           goals: character.goals,
           notes: character.notes,
@@ -7389,6 +7400,7 @@ export function StoryEngineProvider({
     clearStoryIndex,
     saveStoryIndexLocations,
     saveStoryIndexItems,
+    saveStoryIndexRunningBits,
     updateStoryMoney,
     payStoryRecurring,
     syncStoryMoney,

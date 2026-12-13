@@ -8,6 +8,7 @@ import type {
   StoryIndexItem,
   StoryIndexLocation,
   StoryIndexRelationship,
+  StoryIndexRunningBit,
   StoryMessage,
 } from "../../types/models";
 import type { AIProvider } from "./types";
@@ -76,12 +77,21 @@ export interface IndexingExtractionItem {
   developments?: string[];
 }
 
+export interface IndexingExtractionRunningBit {
+  name: string;
+  matchedId?: string;
+  owner?: string;
+  usedBy?: string[];
+  examples?: string[];
+}
+
 export interface IndexingExtractionResponse {
   chapterSummary?: string;
   characters?: IndexingExtractionCharacter[];
   relationships?: IndexingExtractionRelationship[];
   locations?: IndexingExtractionLocation[];
   items?: IndexingExtractionItem[];
+  runningBits?: IndexingExtractionRunningBit[];
 }
 
 export interface ProcessIndexingBatchParams {
@@ -374,6 +384,19 @@ export function parseAndValidateIndexingExtraction(
       .filter((i) => Boolean(i.name));
   }
 
+  if (Array.isArray(obj.runningBits)) {
+    result.runningBits = obj.runningBits
+      .filter((b): b is Record<string, unknown> => Boolean(b && typeof b === "object"))
+      .map((b) => ({
+        name: typeof b.name === "string" ? b.name.trim() : "",
+        matchedId: typeof b.matchedId === "string" && b.matchedId.trim() ? b.matchedId.trim() : undefined,
+        owner: typeof b.owner === "string" && b.owner.trim() ? b.owner.trim() : undefined,
+        usedBy: stringList(b.usedBy),
+        examples: stringList(b.examples),
+      }))
+      .filter((b) => Boolean(b.name));
+  }
+
   return result;
 }
 
@@ -386,6 +409,7 @@ export function buildIndexingPrompt(params: {
   existingRelationships: StoryIndexRelationship[];
   existingLocations?: StoryIndexLocation[];
   existingItems?: StoryIndexItem[];
+  existingRunningBits?: StoryIndexRunningBit[];
   newMessages: StoryMessage[];
   setupContext?: string | null;
 }): string {
@@ -398,6 +422,7 @@ export function buildIndexingPrompt(params: {
     existingRelationships,
     existingLocations = [],
     existingItems = [],
+    existingRunningBits = [],
     newMessages,
     setupContext,
   } = params;
@@ -436,6 +461,12 @@ export function buildIndexingPrompt(params: {
           (i) =>
             `- ID: ${i.id} | Name: "${i.name}" | Aliases: [${i.aliases.map((a) => `"${a}"`).join(", ")}] | Owner: ${i.owner || "Unknown"} | Where: ${i.whereabouts || "Unknown"} | Status: ${i.status} | Info: ${i.description || "None"} | Existing developments: [${i.developments.map((d) => `"${d}"`).join(", ")}]`,
         )
+        .join("\n")
+    : "None recorded yet.";
+
+  const runningBitsList = existingRunningBits.length
+    ? existingRunningBits
+        .map((b) => `- ID: ${b.id} | Bit: "${b.name}" | Owner: ${b.owner || "Unknown"} | Also used by: [${b.spreadTo.join(", ")}] | Examples: ${b.description || "None"}`)
         .join("\n")
     : "None recorded yet.";
 
@@ -489,10 +520,14 @@ export function buildIndexingPrompt(params: {
     "### Existing Belongings:",
     itemsList,
     "",
+    "### Existing Running Bits:",
+    runningBitsList,
+    "",
     "### New Story Messages to Index:",
     transcriptText,
     "",
     "### Evidence & Canon Precision (Strict):",
+    "- PLAIN WORDS, NOT THE JOKES: record what happened, not the banter used to say it. Never quote or echo characters' catchphrases, joke framings or comic jargon in descriptions, statuses, developments or relationship states. Write \"Jake reimbursed Jamie $10\", not \"Jake reimbursed Jamie under precinct protocol\"; \"Mac carried the bag home\", not \"Mac provided armed transport\". Jokes are tracked separately under runningBits.",
     "- UNDERSTAND FREELY; CANONIZE CONSERVATIVELY. Use semantic understanding to connect events and preserve narrative meaning, but store the least assumptive accurate wording supported by the transcript.",
     "- Distinguish OBSERVED/EXPLICIT FACT from INTERPRETATION. Do not promote a plausible interpretation into established canon merely because it fits the scene.",
     "- Preserve uncertainty, attribution, and provisional language. Suspicions, theories, beliefs, guesses, fears, plans, and accusations remain attributed or uncertain until the transcript establishes them as fact.",
@@ -539,6 +574,11 @@ export function buildIndexingPrompt(params: {
     "- developments are changes TO the object or who has it: bought, lent, lost, found, broken, repaired, replaced, refilled, running low, confiscated, a setting changed. They are NOT each time it was used or what it showed: a CGM's individual readings, a phone call made, a text read. Those events belong in the chapter summary.",
     "- status is \"current\" while it exists and is in play. Use \"gone\" when the transcript establishes it was eaten, used up, lost, destroyed, sold or given away for good, and record what happened as a development. Gone entries stay in the index.",
     "- If matching an existing belonging listed above, put its ID in matchedId. Same delta-only rule: developments are only materially new facts about the object.",
+    "",
+    "### Running Bits (Important):",
+    "- A running bit is a joke, catchphrase, comic framing or jargon register that recurs across replies (e.g. Jake's tactical/cop-ops banter: \"perimeter\", \"asset protection\", \"field expenses\"). Record it when it appears in two or more replies, or when one character's bit starts coming out of other characters' mouths.",
+    "- owner is whose bit it is: who started it or whose character it genuinely fits. usedBy lists everyone who has used it in these messages. examples are 2-4 short phrases from the transcript.",
+    "- Not a running bit: personality traits, story topics (a character's illness, a job), facts, or a one-off joke. If matching an existing bit listed above, put its ID in matchedId.",
     "",
     "### Required Output JSON Format:",
     "Return a single JSON object with EXACTLY this structure (no markdown fences, no explanatory preamble):",
@@ -587,6 +627,15 @@ export function buildIndexingPrompt(params: {
     '      "whereabouts": "Where it normally is or who has it now, in terms that stay true between scenes",',
     '      "status": "current or gone",',
     '      "developments": ["Only materially new changes to the object or who has it (not uses or readings)"]',
+    "    }",
+    "  ],",
+    '  "runningBits": [',
+    "    {",
+    '      "matchedId": "Existing running bit ID if this matches one listed above, or omit",',
+    '      "name": "Short label for the bit, e.g. Tactical/cop-ops banter",',
+    '      "owner": "Whose bit it is",',
+    '      "usedBy": ["Everyone who used it in these messages"],',
+    '      "examples": ["2-4 short phrases from the transcript"]',
     "    }",
     "  ]",
     "}",
@@ -886,6 +935,7 @@ export function applyExtractionToIndex(params: {
   );
 
   const items = mergeExtractedItems(existingIndex?.items ?? [], extraction.items ?? [], messageIds, now);
+  const runningBits = mergeExtractedRunningBits(existingIndex?.runningBits ?? [], extraction.runningBits ?? [], messageIds, now);
 
   // 5. Calculate total unique indexed messages
   const allIndexedMessageIds = new Set<string>();
@@ -906,6 +956,7 @@ export function applyExtractionToIndex(params: {
     relationships,
     locations,
     items,
+    runningBits,
     lastIndexedMessageId: lastMessageId ?? existingIndex?.lastIndexedMessageId,
     lastIndexedAt: now,
     indexedMessageCount: allIndexedMessageIds.size,
@@ -974,6 +1025,58 @@ export function mergeExtractedLocations(
   }
 
   return locations;
+}
+
+export function mergeExtractedRunningBits(
+  existing: StoryIndexRunningBit[],
+  extracted: IndexingExtractionRunningBit[],
+  messageIds: EntityId[],
+  now: string,
+): StoryIndexRunningBit[] {
+  const bits: StoryIndexRunningBit[] = existing.map((b) => ({
+    ...b,
+    aliases: [...b.aliases],
+    spreadTo: [...b.spreadTo],
+    developments: [...b.developments],
+    provenance: [...b.provenance],
+  }));
+  const sameName = (a: string, b: string) => normalizeNameKey(a) === normalizeNameKey(b);
+  const quote = (examples: string[]) => examples.map((e) => `"${e.replace(/^["“]|["”]$/g, "")}"`);
+
+  for (const bit of extracted) {
+    let match = bit.matchedId ? bits.find((b) => b.id === bit.matchedId) : undefined;
+    if (!match) match = bits.find((b) => sameName(b.name, bit.name) || b.aliases.some((a) => sameName(a, bit.name)));
+    const owner = bit.owner?.trim();
+    const users = (bit.usedBy ?? []).filter((name) => !owner || !sameName(name, owner));
+    if (match) {
+      // Whose bit it is doesn't flip just because someone else used it more this chapter.
+      if (!match.owner && owner) match.owner = owner;
+      for (const name of users) {
+        if (!(match.owner && sameName(name, match.owner)) && !match.spreadTo.some((s) => sameName(s, name))) match.spreadTo.push(name);
+      }
+      if (!match.pinned && bit.examples?.length) {
+        const merged = Array.from(new Set([...quote(bit.examples), ...(match.description ? match.description.split(/,\s*(?=")/) : [])]));
+        match.description = merged.slice(0, 5).join(", ");
+      }
+      if (!sameName(bit.name, match.name) && !match.aliases.some((a) => sameName(a, bit.name))) match.aliases.push(bit.name);
+      for (const mid of messageIds) if (!match.provenance.includes(mid)) match.provenance.push(mid);
+      match.updatedAt = now;
+    } else {
+      bits.push({
+        id: createEntityId("bit"),
+        name: bit.name,
+        aliases: [],
+        owner,
+        spreadTo: Array.from(new Set(users)),
+        description: quote(bit.examples ?? []).slice(0, 4).join(", "),
+        status: "active",
+        developments: [],
+        provenance: [...messageIds],
+        updatedAt: now,
+      });
+    }
+  }
+  return bits;
 }
 
 export function mergeExtractedItems(
@@ -1086,6 +1189,7 @@ export async function processIndexingBatch(
     existingRelationships: existingIndex?.relationships ?? [],
     existingLocations: existingIndex?.locations ?? [],
     existingItems: existingIndex?.items ?? [],
+    existingRunningBits: existingIndex?.runningBits ?? [],
     newMessages: messages,
     setupContext: params.setupContext,
   });

@@ -1,7 +1,7 @@
 import type { PlayerCharacter, PlayerCharacterDraft } from "../../types/models";
 
 /** The fields Generate character details fills, plus identity fields when left blank. */
-const DETAIL_FIELDS = ["appearance", "personality", "background", "notes"] as const;
+const DETAIL_FIELDS = ["appearance", "personality", "speechStyle", "background", "notes"] as const;
 const IDENTITY_FIELDS = ["age", "gender", "pronouns", "species"] as const;
 
 /** After a failed attempt, wait this long before trying again. */

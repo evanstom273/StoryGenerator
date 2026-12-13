@@ -8,9 +8,22 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.7.4";
+export const APP_VERSION = "4.8.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.8.0": {
+    title: "Everyone Has Their Own Voice",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "\"How they talk\" on character sheets: their rhythm, vocabulary, humour and verbal habits, so they sound like themselves instead of picking up whoever's funniest in the scene. Generate character details fills it in for new sheets",
+      "Running bits in the Story Index: recurring jokes and catchphrases, whose they are, and who's started copying them. Edit, retire or delete them like places and belongings",
+    ],
+    fixed: [
+      "When one character's joke starts spreading through the cast (like Jake's cop-ops banter coming out of Mac, Amy and Ellie), StoryEngine spots it in the last few replies and tells the AI to rest it and keep it to its owner. It's free, no extra AI call, and it ignores scenes that are literally about that (an actual stakeout)",
+      "The Story Index records what happened in plain words instead of repeating the jokes (\"Jake reimbursed Jamie\", not \"under precinct protocol\"), so old bits don't keep getting fed back to the AI",
+    ],
+    knownIssues: [],
+  },
   "4.7.4": {
     title: "Clean Slate",
     releasedAt: "2026-12-13T00:00:00+00:00",

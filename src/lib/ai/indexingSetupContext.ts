@@ -18,6 +18,7 @@ function sheetLines(character: PlayerCharacter) {
 			.replace(/^(.+)$/, "Identity: $1"),
 		character.characterConcept?.trim() ? `Concept: ${character.characterConcept.trim()}` : "",
 		character.personality?.trim() ? `Personality: ${character.personality?.trim()}` : "",
+		character.speechStyle?.trim() ? `How they talk: ${character.speechStyle.trim()}` : "",
 		character.background?.trim() ? `Background: ${character.background?.trim()}` : "",
 		character.notes?.trim() ? `Notes: ${character.notes?.trim()}` : "",
 		formatPlayerCharacterKnownTiesForPrompt(character) ?? "",
