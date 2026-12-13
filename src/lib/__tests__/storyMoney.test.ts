@@ -20,6 +20,7 @@ import {
   reconcileMoneyWithMessages,
   remapMoneyForBranch,
   setWalletBalance,
+  turnMentionsAmount,
   undoEntry,
 } from "../storyMoney";
 import type { StoryMessage, StoryMoneyState } from "../../types/models";
@@ -240,6 +241,44 @@ describe("story money", () => {
       const prompt = buildMoneyExtractionPrompt(state, { message: msg("a1", "assistant", "x", 1), turnText: "" }, new Set());
       expect(prompt.user).toContain("1 Galleon = 17 Sickles; 1 Sickle = 29 Knuts");
       expect(prompt.user).toContain('e.g. "−2 Galleons, 5 Sickles"');
+    });
+  });
+
+  describe("payday amounts", () => {
+    const run = (turnText: string, amount?: number) => {
+      const state = baseState();
+      const messages = [msg("u1", "user", turnText, 1), msg("a1", "assistant", 'Mac: "Twenty-five standard?" Jake: "Full disbursement."', 2)];
+      return jamie(
+        applyMoneyExtraction(
+          state,
+          { transactions: [], pending: [], settlePending: [], dropPending: [], paydays: [{ recurringId: "r-allowance", amount }] },
+          { message: messages[1]!, turnText },
+          messages,
+        ),
+      ).balance;
+    };
+
+    it("ignores an amount the story AI invented in its reply", () => {
+      expect(run("Director: It's Friday, Jake sends the kids their allowance.", 25)).toBe(60);
+    });
+
+    it("uses a different amount when Lyra's own turn says it", () => {
+      expect(run("Director: Jake sends the boys $25 this week as a bonus.", 25)).toBe(65);
+      expect(run("Director: Jake gives Jamie twenty-five this week.", 25)).toBe(65);
+    });
+
+    it("matches amounts in digits, words and coins", () => {
+      expect(turnMentionsAmount("an extra 12.50", 12.5, { currencySymbol: "£" })).toBe(true);
+      expect(turnMentionsAmount("a hundred and five", 105, { currencySymbol: "£" })).toBe(true);
+      expect(turnMentionsAmount("one hundred and five quid", 105, { currencySymbol: "£" })).toBe(true);
+      expect(turnMentionsAmount("125 dollars", 25, { currencySymbol: "$" })).toBe(false);
+      const wizard = { currencySymbol: "", denominations: CURRENCY_PRESETS[0]!.denominations };
+      expect(turnMentionsAmount("Gran sends 2 Galleons and 5 Sickles", 2 * 493 + 5 * 29, wizard)).toBe(true);
+      expect(turnMentionsAmount("Gran sends 2 Galleons", 2 * 493 + 5 * 29, wizard)).toBe(false);
+    });
+
+    it("tells the story model the regular payment amounts", () => {
+      expect(formatMoneyForPrompt(baseState())).toContain("- Allowance: +£20 for Jamie");
     });
   });
 });

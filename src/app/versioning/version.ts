@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.7.1";
+export const APP_VERSION = "4.7.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.7.2": {
+    title: "Twenty-Five Standard",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "The story now knows your regular payments (Allowance +$10 for Jamie…), so it stops inventing its own amounts",
+      "A payday the story mentions pays the amount you set up. A different amount only counts if your own turn or Director note says it, not if the AI's reply made one up",
+    ],
+    knownIssues: [],
+  },
   "4.7.1": {
     title: "Front Pouch, Behind the Calculator",
     releasedAt: "2026-12-13T00:00:00+00:00",

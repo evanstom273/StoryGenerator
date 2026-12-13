@@ -428,7 +428,7 @@ export function buildMoneyExtractionPrompt(
     "- A transaction is money that actually moved for one of the wallets listed: paying for something, being given or lent cash, wages received, a refund. Amounts are signed: negative leaves the wallet, positive comes in.",
     "- Use the exact amount the story states (\"eight-fifty\" = 8.5). If money clearly moved but no amount is said, estimate a realistic amount for the setting and its currency.",
     "- A price that's quoted but not paid yet goes in pending, not transactions. When a listed pending charge is paid, put its id in settlePending (and add the transaction). If the purchase is abandoned, put its id in dropPending.",
-    "- If the story says a listed regular payment has arrived or gone out (\"my allowance has gone in\", \"three days later, payday\", \"rent came out\"), add it to paydays with its id. Only include amount if the story states a different amount from the listed one. Never pay one marked ALREADY PAID.",
+    "- If the story says a listed regular payment has arrived or gone out (\"my allowance has gone in\", \"three days later, payday\", \"rent came out\"), add it to paydays with its id. Leave amount out to pay the listed amount. Only include a different amount when the TURN (the player's or Director's own words) states it; a different figure that appears only in the Reply is not authoritative, so ignore it. Never pay one marked ALREADY PAID.",
     "- Wallet names must match the list. Ignore money that only other characters (not listed) spend, hypotheticals, prices people merely talk about, and anything already reflected in the balances.",
     "- Usually nothing changes: then return empty arrays.",
     'Return exactly: {"transactions":[{"wallet":"","amount":0,"reason":""}],"pending":[{"wallet":"","description":"","amount":0}],"settlePending":[],"dropPending":[],"paydays":[{"recurringId":"","amount":0}]}',
@@ -513,6 +513,51 @@ function findWallet(state: StoryMoneyState, name: string): StoryWallet | undefin
   );
 }
 
+const SMALL_NUMBER_WORDS = [
+  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+];
+const TENS_WORDS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+
+function numberWords(n: number): string[] {
+  if (!Number.isInteger(n) || n < 0 || n >= 1000) return [];
+  if (n < 20) return [SMALL_NUMBER_WORDS[n]!];
+  if (n < 100) {
+    const tens = TENS_WORDS[Math.floor(n / 10)]!;
+    const unit = n % 10;
+    return unit ? [`${tens}-${SMALL_NUMBER_WORDS[unit]}`, `${tens} ${SMALL_NUMBER_WORDS[unit]}`] : [tens];
+  }
+  const hundreds = `${SMALL_NUMBER_WORDS[Math.floor(n / 100)]} hundred`;
+  const rest = n % 100;
+  if (!rest) return n < 200 ? [hundreds, "a hundred"] : [hundreds];
+  const forms = numberWords(rest).flatMap((words) => [`${hundreds} and ${words}`, `${hundreds} ${words}`]);
+  return n < 200 ? [...forms, ...forms.map((form) => form.replace(/^one hundred/, "a hundred"))] : forms;
+}
+
+/** Whether the player's/Director's own turn states this amount (as digits or words). */
+export function turnMentionsAmount(turnText: string, amount: number, currency: MoneyCurrency): boolean {
+  const text = turnText.toLowerCase();
+  if (!text.trim()) return false;
+  const coins = activeDenominations(currency);
+  const counts = coins
+    ? (() => {
+        const values = denominationValues(coins);
+        let remaining = Math.abs(Math.round(amount));
+        return values.map((value) => {
+          const count = Math.floor(remaining / value);
+          remaining -= count * value;
+          return count;
+        }).filter(Boolean);
+      })()
+    : [Math.abs(amount)];
+  return counts.every((count) => {
+    const digits = Number.isInteger(count) ? String(count) : count.toFixed(2);
+    if (new RegExp(`(^|[^0-9.])${digits.replace(".", "\\.")}([^0-9]|$)`).test(text)) return true;
+    if (Number.isInteger(count) && count >= 1000 && text.includes(count.toLocaleString("en-GB"))) return true;
+    return numberWords(Math.round(count)).some((words) => new RegExp(`\\b${words}\\b`).test(text));
+  });
+}
+
 export function applyMoneyExtraction(
   state: StoryMoneyState,
   extraction: MoneyExtraction,
@@ -532,7 +577,13 @@ export function applyMoneyExtraction(
   for (const payday of extraction.paydays) {
     const recurring = next.recurring.find((candidateRecurring) => candidateRecurring.id === payday.recurringId);
     if (!recurring || paidRecently(recurring, messages, messageId)) continue;
-    next = payRecurring(next, recurring.id, { source: "story", messageId, amount: payday.amount, now });
+    // Lyra sets the regular amounts. A different figure only counts when her own turn
+    // says it; one the story AI made up in its reply ("twenty-five standard") doesn't.
+    const override =
+      typeof payday.amount === "number" && payday.amount !== recurring.amount && turnMentionsAmount(candidate.turnText, payday.amount, next)
+        ? payday.amount
+        : undefined;
+    next = payRecurring(next, recurring.id, { source: "story", messageId, amount: override, now });
   }
 
   const remove = new Set([...extraction.settlePending, ...extraction.dropPending]);
@@ -556,8 +607,14 @@ export function formatMoneyForPrompt(state: StoryMoneyState): string {
     ...state.wallets.map((wallet) => `- ${wallet.name}${wallet.isPlayer ? " (player character)" : ""}: ${formatMoney(wallet.balance, sym)}`),
     ...state.pending.map((charge) => `- Quoted, not paid yet: ${charge.description} ${formatMoney(charge.amount, sym)}`),
   ];
+  const regular = state.recurring.map(
+    (r) => `- ${r.label}: ${formatMoney(r.amount, sym, { signed: true })} for ${state.wallets.find((w) => w.id === r.walletId)?.name ?? "?"}`,
+  );
   return [
     ...lines,
+    ...(regular.length
+      ? ["Regular payments (these are the amounts; don't change them unless the player says so):", ...regular]
+      : []),
     "These are the real balances. Characters can't spend money they don't have: a card can decline, someone can come up short or ask to borrow. Don't announce balances unless it's natural to the scene.",
   ].join("\n");
 }
