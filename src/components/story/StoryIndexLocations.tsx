@@ -46,7 +46,8 @@ interface SectionConfig<T extends PinnableEntry> {
   namePlaceholder: string;
   aliasPlaceholder: string;
   descriptionPlaceholder: string;
-  statuses: readonly [T["status"], T["status"]];
+  /** First one is the default for entries added by hand. */
+  statuses: readonly T["status"][];
   inactiveStatus: T["status"];
   inactiveBadge: string;
   pinnedNote: string;
@@ -482,18 +483,19 @@ const RUNNING_BIT_CONFIG: SectionConfig<StoryIndexRunningBit> = {
       <path d="M8 10h.01M12 10h.01M16 10h.01" />
     </svg>
   ),
-  emptyText: "No running bits yet. When a joke or catchphrase keeps coming back, it shows up here with whose it is, so it doesn't spread to the whole cast.",
+  emptyText: "No running bits yet. Recurring jokes, catchphrases and gags show up here. Mark the ones you love Keep and the AI uses them when a scene fits; mark the tired ones Rest.",
   addLabel: "+ Add a running bit",
   saveLabel: "Save bit",
-  namePlaceholder: "Tactical/cop-ops banter",
+  namePlaceholder: "The squad discusses Alex while he does something mundane",
   aliasPlaceholder: "cop jokes, mission talk",
-  descriptionPlaceholder: "\"perimeter\", \"asset protection\", \"field expenses\"",
-  statuses: ["active", "retired"],
-  inactiveStatus: "retired",
-  inactiveBadge: "retired",
-  pinnedNote: "Active bits are kept to their owner and used lightly. Retire a bit to stop tracking it, or delete it if it's fine for anyone to use.",
+  descriptionPlaceholder: "Squad slag him off in the bullpen; cut to Alex calmly eating a sandwich",
+  statuses: ["keep", "rest", "noted"],
+  inactiveStatus: "noted",
+  inactiveBadge: "noted",
+  pinnedNote: "Keep: a gag you like, used when a scene fits. Rest: spreading or stale, kept to its owner and used lightly. Noted: just recorded. The indexer never changes your choice.",
+  tag: (entry) => (entry.status === "keep" ? "keep" : entry.status === "rest" || entry.status === "active" ? "rest" : undefined),
   fields: [
-    { key: "owner", label: "Whose bit", kind: "text", summary: true, placeholder: "Jake" },
+    { key: "owner", label: "Whose bit", kind: "text", summary: true, placeholder: "Alex, or the story" },
     { key: "spreadTo", label: "Also picked up by (one per line)", kind: "list", multiline: true, summary: true, placeholder: "Mac" },
   ],
 };

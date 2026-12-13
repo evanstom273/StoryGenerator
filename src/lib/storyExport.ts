@@ -226,7 +226,7 @@ function toMarkdown(bundle: StoryExportBundle) {
       lines.push("### Running bits");
       lines.push("");
       for (const bit of bits) {
-        lines.push(`- **${bit.name}**${bit.owner ? ` (${bit.owner}'s)` : ""}${bit.status === "retired" ? " (retired)" : ""}${bit.spreadTo.length ? ` · picked up by ${bit.spreadTo.join(", ")}` : ""}${bit.description ? ` · ${bit.description}` : ""}`);
+        lines.push(`- **${bit.name}**${bit.owner ? ` (${bit.owner}'s)` : ""}${bit.status === "keep" ? " · keep" : bit.status === "rest" || bit.status === "active" ? " · rest" : ""}${bit.spreadTo.length ? ` · picked up by ${bit.spreadTo.join(", ")}` : ""}${bit.description ? ` · ${bit.description}` : ""}`);
       }
       lines.push("");
     }

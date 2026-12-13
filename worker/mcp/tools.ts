@@ -461,7 +461,7 @@ export function createStoryEngineTools(options: {
 									"## Running bits (recurring jokes and whose they are)",
 									...(index.runningBits ?? []).map(
 										(bit) =>
-											`- ${bit.name}${bit.owner ? ` (${bit.owner}'s)` : ""}${bit.status === "retired" ? " (retired)" : ""}${bit.spreadTo?.length ? `; picked up by ${bit.spreadTo.join(", ")}` : ""}${bit.description ? `: ${bit.description}` : ""}`,
+											`- ${bit.name}${bit.owner ? ` (${bit.owner}'s)` : ""}${bit.status === "keep" ? " [keep: Lyra likes this one]" : bit.status === "rest" || bit.status === "active" ? " [rest]" : ""}${bit.spreadTo?.length ? `; picked up by ${bit.spreadTo.join(", ")}` : ""}${bit.description ? `: ${bit.description}` : ""}`,
 									),
 								]
 							: []),

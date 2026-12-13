@@ -148,10 +148,6 @@ export function detectRunningBits(messages: StoryMessage[], windowSize = RECENT_
   return found.sort((a, b) => b.replies - a.replies);
 }
 
-/**
- * The short, specific note placed in the final turn. Combines what's piling up right
- * now with the bits the index has recorded across the story.
- */
 function distinctTerms(terms: string[]): string[] {
   // "operation" and "the operation" are the same word to a reader.
   return terms.filter((term, index) => !terms.some((other, otherIndex) => otherIndex !== index && other !== term && term.includes(other)));
@@ -165,34 +161,63 @@ function matchIndexedBit(bit: DetectedRunningBit, indexed: StoryIndexRunningBit[
   });
 }
 
+/** Indexes from 4.8.0 used "active"/"retired"; map them onto rest/noted. */
+export function runningBitStatus(bit: Pick<StoryIndexRunningBit, "status">): "keep" | "rest" | "noted" {
+  if (bit.status === "keep") return "keep";
+  if (bit.status === "rest" || bit.status === "active") return "rest";
+  return "noted";
+}
+
 /**
  * The short, specific note placed in the final turn. Combines what's piling up right
- * now with the bits the index has recorded across the story.
+ * now with the bits the index has recorded across the story: gags Lyra wants kept,
+ * and bits that should be rested.
  */
 export function formatRunningBitsNudge(detected: DetectedRunningBit[], indexed: StoryIndexRunningBit[] = []): string {
-  const active = indexed.filter((bit) => bit.status !== "retired");
+  const keep = indexed.filter((bit) => runningBitStatus(bit) === "keep");
+  const rest = indexed.filter((bit) => runningBitStatus(bit) === "rest");
   const covered = new Set<string>();
-  const lines: string[] = [];
+  const restLines: string[] = [];
   for (const bit of detected.slice(0, 3)) {
-    const match = matchIndexedBit(bit, active);
+    const match = matchIndexedBit(bit, indexed);
+    // A gag Lyra has marked "keep" is never rested, however often it comes up.
+    if (match && runningBitStatus(match) === "keep") continue;
     if (match) covered.add(match.id);
     const who = bit.speakers.map((s) => `${s.name} ${s.replies}×`).join(", ");
     const examples = distinctTerms(bit.terms).slice(0, 6).map((t) => `"${t}"`).join(", ");
     const owner = match?.owner
       ? `If it comes back at all, it's ${match.owner}'s, used lightly; nobody else picks it up.`
       : "If it comes back at all, keep it to the one person it genuinely suits, used lightly.";
-    lines.push(`- ${bit.label} as a joke: in ${bit.replies} of the last ${bit.windowSize} replies (${who}; e.g. ${examples}). Rest it. ${owner}`);
+    restLines.push(`- ${bit.label} as a joke: in ${bit.replies} of the last ${bit.windowSize} replies (${who}; e.g. ${examples}). Rest it. ${owner}`);
   }
-  for (const bit of active.filter((candidate) => !covered.has(candidate.id)).slice(0, 4)) {
+  for (const bit of rest.filter((candidate) => !covered.has(candidate.id)).slice(0, 4)) {
     const spread = bit.spreadTo.filter((name) => name && name.toLowerCase() !== (bit.owner ?? "").toLowerCase());
-    lines.push(
+    restLines.push(
       `- ${bit.name}${bit.owner ? `: ${bit.owner}'s bit` : ""}${spread.length ? `, already picked up by ${spread.join(", ")}` : ""}${bit.description ? ` (${bit.description})` : ""}. Don't spread it further or lean on it.`,
     );
   }
-  if (!lines.length) return "";
-  return [
-    "Running bits to rest (a joke is spreading through the cast):",
-    ...lines,
-    "Give each person their own kind of humour, or none. If the scene is literally about this (a real operation, a real case), ignore this note.",
-  ].join("\n");
+  const keepLines = keep.slice(0, 4).map(
+    (bit) => `- ${bit.name}${bit.owner && bit.owner.toLowerCase() !== "the story" ? ` (${bit.owner}'s)` : ""}${bit.description ? `: ${bit.description}` : ""}`,
+  );
+
+  const sections: string[] = [];
+  if (keepLines.length) {
+    sections.push(
+      [
+        "Running gags worth keeping (the author likes these):",
+        ...keepLines,
+        "Use one when a scene naturally sets it up; vary the details each time and don't force it into every scene.",
+      ].join("\n"),
+    );
+  }
+  if (restLines.length) {
+    sections.push(
+      [
+        "Running bits to rest (a joke is spreading through the cast):",
+        ...restLines,
+        "Give each person their own kind of humour, or none. If the scene is literally about this (a real operation, a real case), ignore this note.",
+      ].join("\n"),
+    );
+  }
+  return sections.join("\n\n");
 }

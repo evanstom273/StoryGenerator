@@ -8,9 +8,22 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.8.0";
+export const APP_VERSION = "4.8.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.8.1": {
+    title: "Alex Eats a Sandwich",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Running bits are now Keep, Rest or Noted. Keep gags you love (like the squad slagging Alex off while he calmly eats) and the AI uses them when a scene sets one up, varying the details. Rest the ones that are spreading or stale. Noted just records them",
+      "The indexer now spots situational gags as well as catchphrases: recurring setups, cutaways and sight gags, even when no words repeat",
+      "Add a running bit yourself in Story State, so a gag counts from the start",
+    ],
+    fixed: [
+      "Running bits no longer all get told to stop. New ones are just noted until you choose, except a catchphrase that's clearly spreading through the cast, which is rested. The indexer never overrides your choice",
+    ],
+    knownIssues: [],
+  },
   "4.8.0": {
     title: "Everyone Has Their Own Voice",
     releasedAt: "2026-12-13T00:00:00+00:00",
