@@ -1,4 +1,5 @@
 import { isSkinKey } from "../theming/skins";
+import { freshTitles, parseTitleCandidates, pickTitleAngles } from "../../lib/storyTitleSuggestions";
 import {
   createUniverseRecord,
   updateUniverseRecord,
@@ -589,13 +590,15 @@ interface StoryEngineContextValue {
     universeId?: string,
     existing?: Partial<PlayerCharacterDraft>,
   ) => Promise<string>;
-  generateStoryTitle: (input: {
+  /** A batch of different title ideas for a new story, none of them in avoidTitles. */
+  generateStoryTitles: (input: {
     universeIds: string[];
     playerCharacter: Partial<PlayerCharacter>;
     importedCharacterIds?: string[];
     openingPrompt?: string;
-    existingTitle?: string;
-  }) => Promise<string>;
+    /** Titles already suggested or already used in the library. */
+    avoidTitles?: string[];
+  }) => Promise<string[]>;
   sendChatMessage: (storyId: string, content: string, opts?: { directorIntentOverride?: DirectorIntent; skipAssistantResponse?: boolean; signal?: AbortSignal; guidedGenerationInternal?: boolean; directorStagingNote?: string; guidedDirectedScene?: boolean; guidedChapterContext?: { overallDirection?: string; chapterOverview?: string; chapterLabel?: string; sceneOverview?: string; continuityNotes?: string; previousChapterContext?: string }; onChunk?: (chunk: string) => void; onChunkReset?: () => void; onGenerationAttempt?: (attempt: number, maxAttempts: number) => void }) => Promise<{ message: StoryMessage | null }>;
   editAssistantMessage: (messageId: string, content: string) => Promise<StoryMessage | null>;
   selectAssistantMessageCandidate: (
@@ -6337,7 +6340,7 @@ export function StoryEngineProvider({
 
         return draft;
       },
-      async generateStoryTitle(input) {
+      async generateStoryTitles(input) {
         const settings = await getNormalizedAISettings();
         if (!settings) {
           throw new Error("Configure an AI provider in Settings before generating a story title.");
@@ -6392,8 +6395,9 @@ export function StoryEngineProvider({
             .filter((character): character is PlayerCharacter => Boolean(character))
             .map(characterForPrompt),
           openingSetup: input.openingPrompt?.trim() || undefined,
-          previousSuggestion: input.existingTitle?.trim() || undefined,
         };
+        const avoidTitles = Array.from(new Set((input.avoidTitles ?? []).map((title) => title.trim()).filter(Boolean))).slice(0, 150);
+        const angles = pickTitleAngles(6);
 
         let response: GenerateResponseResult;
         try {
@@ -6407,22 +6411,24 @@ export function StoryEngineProvider({
                 role: "system",
                 content: [
                   "You generate titles for interactive fiction stories.",
-                  "Return exactly one title and nothing else: no quotation marks, labels, explanation, markdown, or alternatives.",
-                  "Use the supplied universe, protagonist sheet, supporting characters, and opening setup to make the title feel specific to this story.",
+                  `Return exactly ${angles.length} titles, one per line, and nothing else: no numbering, quotation marks, labels, explanation or markdown.`,
+                  "Each title must come from a different angle, in this order:",
+                  ...angles.map((angle, index) => `${index + 1}. ${angle}`),
+                  "Use the supplied universe, protagonist sheet, supporting characters and opening setup so the titles feel specific to this story, but don't lean on the same detail twice.",
                   "Match the source universe's naming and tonal conventions where appropriate.",
-                  "Prefer concise, memorable, natural titles. Episode-like titles are welcome when they fit the universe.",
-                  "Avoid generic AI-title cliches such as 'Shadows of Destiny', 'Echoes of the Past', 'Threads of Fate', and similarly vague constructions.",
+                  "Prefer concise, memorable, natural titles that sound like a real episode, book or fic title.",
+                  "Avoid generic AI-title cliches such as 'Shadows of Destiny', 'Echoes of the Past', 'Threads of Fate', 'A New Beginning', and similarly vague constructions.",
                   "Do not simply use the protagonist's name unless that is unusually fitting.",
-                  "If previousSuggestion is present, produce a meaningfully different title.",
+                  "Every title in avoidTitles has been suggested before or is already used. Do not repeat any of them, reword them, or reuse their main idea.",
                 ].join("\n"),
               },
               {
                 role: "user",
-                content: `Generate a story title from this context:\n${JSON.stringify(promptContext, null, 2)}`,
+                content: `Generate ${angles.length} story titles from this context:\n${JSON.stringify({ ...promptContext, avoidTitles }, null, 2)}`,
               },
             ],
-            maxTokens: 80,
-            temperature: 0.95,
+            maxTokens: 400,
+            temperature: 1,
             thinking:
               resolveProviderThinkingSettings(providerType, model, "minimal"),
             timeoutMs: 30_000,
@@ -6432,18 +6438,13 @@ export function StoryEngineProvider({
           rethrowUserFacingGenerationError(error, providerType);
         }
 
-        const title = response.content
-          .trim()
-          .split(/\r?\n/)[0]
-          ?.replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
-          .replace(/^title\s*:\s*/i, "")
-          .trim();
-
-        if (!title) {
-          throw new Error("The AI returned an empty story title. Try again.");
+        const candidates = parseTitleCandidates(response.content);
+        if (!candidates.length) {
+          throw new Error("The AI returned no story titles. Try again.");
         }
-
-        return title.slice(0, 120);
+        // Prefer genuinely new ideas; if the model only repeated itself, still give it something.
+        const fresh = freshTitles(candidates, avoidTitles);
+        return fresh.length ? fresh : candidates;
       },
 
       async generatePlayerCharacterConcept(universeId, existing) {
