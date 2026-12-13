@@ -1,3 +1,4 @@
+import { remapMoneyForBranch } from "./storyMoney";
 import type { EntityId, Story, StoryChapter, StoryMessage } from "../types/models";
 import { sortByTimestampAsc } from "./dates";
 import { createEntityId } from "./ids";
@@ -76,6 +77,7 @@ export function buildBranchRecords(params: {
 			isArchived: false,
 			isFavorite: false,
 			guidedGenerationMeta: undefined,
+			...(story.money ? { money: remapMoneyForBranch(story.money, idMap, now) } : {}),
 			createdAt: now,
 			updatedAt: now,
 		},

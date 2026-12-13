@@ -12,6 +12,7 @@ import {
 import { ImportedCharactersPicker } from "../../components/story/ImportedCharactersPicker";
 import { StoryPlayerCharacterSwitcher } from "../../components/story/StoryPlayerCharacterSwitcher";
 import { StoryDeletedMessagesBin } from "../../components/story/StoryDeletedMessagesBin";
+import { StoryExperimentalSettings } from "../../components/story/StoryExperimentalSettings";
 import { getProviderDefaultModel, getProviderModels } from "../../lib/ai/models";
 import { providerSupportsThinkingLevel } from "../../lib/ai/geminiThinking";
 import { getInheritedThinkingLevelLabel, isThinkingLevelPreference, THINKING_LEVEL_OPTIONS } from "../../lib/ai/storyThinking";
@@ -40,6 +41,7 @@ type SettingsSectionIcon =
   | "ai"
   | "export"
   | "sequel"
+  | "experimental"
   | "actions";
 
 function SettingsSectionIcon({ name }: { name: SettingsSectionIcon }) {
@@ -71,6 +73,8 @@ function SettingsSectionIcon({ name }: { name: SettingsSectionIcon }) {
       return <svg {...commonProps}><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>;
     case "sequel":
       return <svg {...commonProps}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" /><path d="M11 9h5M13.5 6.5V11.5" /></svg>;
+    case "experimental":
+      return <svg {...commonProps}><path d="M9 3h6" /><path d="M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3" /><path d="M7.5 15h9" /></svg>;
     case "actions":
       return <svg {...commonProps}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2.83 2.83-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21h-4v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06-2.83-2.83.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3v-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06 2.83-2.83.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3h4v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06 2.83 2.83-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21v4h-.09a1.65 1.65 0 0 0-1.51 1Z" /></svg>;
   }
@@ -388,6 +392,9 @@ export function StorySettingsDrawer({ storyId }: { storyId?: string }) {
               <input className="w-full rounded-[8px] border border-divider bg-panel-muted/50 px-3 py-2.5 text-sm text-ink" value={sequelTitle} onChange={(e) => setSequelTitle(e.target.value)} placeholder="Name the sequel" />
               <Button className="w-full" onClick={() => void createStorySequel()} disabled={creatingSequel || !sequelTitle.trim()}>{creatingSequel ? "Creating…" : "Create Sequel"}</Button>
             </div>
+          </Section>
+          <Section title="Experimental" description="Money and other features being tried out" icon="experimental" onOpen={scrollSectionIntoView}>
+            <StoryExperimentalSettings story={story} playerName={playerCharacter?.name ?? "Player"} />
           </Section>
           <Section title="Story actions" description="Favourite, archive and maintenance" icon="actions" onOpen={scrollSectionIntoView}>
             <div className="grid gap-2">

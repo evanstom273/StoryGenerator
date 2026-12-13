@@ -5,6 +5,7 @@ import type {
   StoryIndex,
   StoryIndexChapterSummary,
   StoryIndexCharacter,
+  StoryIndexItem,
   StoryIndexLocation,
   StoryIndexRelationship,
   StoryMessage,
@@ -64,11 +65,23 @@ export interface IndexingExtractionLocation {
   developments?: string[];
 }
 
+export interface IndexingExtractionItem {
+  name: string;
+  matchedId?: string;
+  aliases?: string[];
+  owner?: string;
+  description?: string;
+  whereabouts?: string;
+  status?: "current" | "gone";
+  developments?: string[];
+}
+
 export interface IndexingExtractionResponse {
   chapterSummary?: string;
   characters?: IndexingExtractionCharacter[];
   relationships?: IndexingExtractionRelationship[];
   locations?: IndexingExtractionLocation[];
+  items?: IndexingExtractionItem[];
 }
 
 export interface ProcessIndexingBatchParams {
@@ -131,6 +144,18 @@ export function matchExistingLocation(
     if (location.id === name.trim()) return location;
     if (locationKey(location.name) === key) return location;
     if (location.aliases.some((alias) => locationKey(alias) === key)) return location;
+  }
+  return null;
+}
+
+/** Same name/alias matching for belongings ("the ring" == "Ring"). */
+export function matchExistingItem(name: string, items: StoryIndexItem[]): StoryIndexItem | null {
+  const key = locationKey(name);
+  if (!key) return null;
+  for (const item of items) {
+    if (item.id === name.trim()) return item;
+    if (locationKey(item.name) === key) return item;
+    if (item.aliases.some((alias) => locationKey(alias) === key)) return item;
   }
   return null;
 }
@@ -329,6 +354,26 @@ export function parseAndValidateIndexingExtraction(
       .filter((l) => Boolean(l.name));
   }
 
+  if (Array.isArray(obj.items)) {
+    result.items = obj.items
+      .filter((i): i is Record<string, unknown> => Boolean(i && typeof i === "object"))
+      .map((i) => {
+        const status = typeof i.status === "string" ? i.status.trim().toLowerCase() : "";
+        const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+        return {
+          name: text(i.name) ?? "",
+          matchedId: text(i.matchedId),
+          aliases: stringList(i.aliases),
+          owner: text(i.owner),
+          description: text(i.description) ?? "",
+          whereabouts: text(i.whereabouts),
+          status: status === "gone" ? "gone" as const : status === "current" ? "current" as const : undefined,
+          developments: stringList(i.developments),
+        };
+      })
+      .filter((i) => Boolean(i.name));
+  }
+
   return result;
 }
 
@@ -340,6 +385,7 @@ export function buildIndexingPrompt(params: {
   existingCharacters: StoryIndexCharacter[];
   existingRelationships: StoryIndexRelationship[];
   existingLocations?: StoryIndexLocation[];
+  existingItems?: StoryIndexItem[];
   newMessages: StoryMessage[];
   setupContext?: string | null;
 }): string {
@@ -351,6 +397,7 @@ export function buildIndexingPrompt(params: {
     existingCharacters,
     existingRelationships,
     existingLocations = [],
+    existingItems = [],
     newMessages,
     setupContext,
   } = params;
@@ -379,6 +426,15 @@ export function buildIndexingPrompt(params: {
         .map(
           (l) =>
             `- ID: ${l.id} | Name: "${l.name}" | Aliases: [${l.aliases.map((a) => `"${a}"`).join(", ")}] | Kind: ${l.kind || "Unknown"} | Status: ${l.status} | Info: ${l.description || "None"} | Who: [${l.associations.map((a) => `"${a}"`).join(", ")}] | Existing developments: [${l.developments.map((d) => `"${d}"`).join(", ")}]`,
+        )
+        .join("\n")
+    : "None recorded yet.";
+
+  const itemsList = existingItems.length
+    ? existingItems
+        .map(
+          (i) =>
+            `- ID: ${i.id} | Name: "${i.name}" | Aliases: [${i.aliases.map((a) => `"${a}"`).join(", ")}] | Owner: ${i.owner || "Unknown"} | Where: ${i.whereabouts || "Unknown"} | Status: ${i.status} | Info: ${i.description || "None"} | Existing developments: [${i.developments.map((d) => `"${d}"`).join(", ")}]`,
         )
         .join("\n")
     : "None recorded yet.";
@@ -430,6 +486,9 @@ export function buildIndexingPrompt(params: {
     "### Existing Locations:",
     locationsList,
     "",
+    "### Existing Belongings:",
+    itemsList,
+    "",
     "### New Story Messages to Index:",
     transcriptText,
     "",
@@ -470,6 +529,12 @@ export function buildIndexingPrompt(params: {
     "- UNNAMED PLACES: a recurring place the story never names still counts. Record it under a plain descriptive name built from who uses it (e.g. \"Jamie and Mac's high school\", \"the Peralta family car\"), never an invented proper name. If a later message names it, return the real name with the existing ID in matchedId and keep the descriptive name as an alias.",
     "- ROOMS BELONG TO BUILDINGS: a room, classroom, office or floor inside a larger place (\"Room 304\", \"the nurse's office\", \"Jamie's bedroom\") is part of that place. Record it in the building's description, aliases or developments, not as its own location, unless the story treats it as a separate destination in its own right.",
     "",
+    "### Belongings Extraction Guidance (Important):",
+    "- Record objects that are likely to matter again: personal possessions with meaning (a ring, dog tags, a phone), medical devices (a CGM, an inhaler, an insulin pump), vehicles, weapons, keys, gifts, heirlooms, evidence, anything a character keeps, loses, lends, breaks or fights over. Skip incidental props (a sandwich, a napkin, a pen used once).",
+    "- owner is who it belongs to; whereabouts is where it is or who has it right now (\"with Jamie\", \"lent to Mac\", \"left at P.S. 118\").",
+    "- status is \"current\" while it exists and is in play. Use \"gone\" only when the transcript establishes it was lost, destroyed, used up, sold or given away for good, and record what happened as a development.",
+    "- If matching an existing belonging listed above, put its ID in matchedId. Same delta-only rule: developments are only materially new facts about the object.",
+    "",
     "### Required Output JSON Format:",
     "Return a single JSON object with EXACTLY this structure (no markdown fences, no explanatory preamble):",
     "{",
@@ -505,6 +570,18 @@ export function buildIndexingPrompt(params: {
     '      "associations": ["Who lives at, owns, works at or uses it"],',
     '      "status": "current or former",',
     '      "developments": ["Only materially new facts about the place from these new messages"]',
+    "    }",
+    "  ],",
+    '  "items": [',
+    "    {",
+    '      "matchedId": "Existing belonging ID if this matches one listed above, or omit for a new object",',
+    '      "name": "What the object is, as the story calls it (e.g. Jamie\'s CGM)",',
+    '      "aliases": ["other names used for it"],',
+    '      "owner": "Who it belongs to",',
+    '      "description": "What it is like, as established in this story",',
+    '      "whereabouts": "Where it is or who has it right now",',
+    '      "status": "current or gone",',
+    '      "developments": ["Only materially new facts about the object from these new messages"]',
     "    }",
     "  ]",
     "}",
@@ -803,6 +880,8 @@ export function applyExtractionToIndex(params: {
     now,
   );
 
+  const items = mergeExtractedItems(existingIndex?.items ?? [], extraction.items ?? [], messageIds, now);
+
   // 5. Calculate total unique indexed messages
   const allIndexedMessageIds = new Set<string>();
   for (const cs of chapterSummaries) {
@@ -821,6 +900,7 @@ export function applyExtractionToIndex(params: {
     characters,
     relationships,
     locations,
+    items,
     lastIndexedMessageId: lastMessageId ?? existingIndex?.lastIndexedMessageId,
     lastIndexedAt: now,
     indexedMessageCount: allIndexedMessageIds.size,
@@ -891,6 +971,67 @@ export function mergeExtractedLocations(
   return locations;
 }
 
+export function mergeExtractedItems(
+  existing: StoryIndexItem[],
+  extracted: IndexingExtractionItem[],
+  messageIds: EntityId[],
+  now: string,
+): StoryIndexItem[] {
+  const items: StoryIndexItem[] = existing.map((i) => ({
+    ...i,
+    aliases: [...i.aliases],
+    developments: [...i.developments],
+    provenance: [...i.provenance],
+  }));
+  const addUnique = (list: string[], values: string[] | undefined, keyOf = normalizeNameKey) => {
+    for (const value of values ?? []) {
+      if (value.trim() && !list.some((entry) => keyOf(entry) === keyOf(value))) list.push(value.trim());
+    }
+  };
+
+  for (const thing of extracted) {
+    if (!thing.name) continue;
+    let match: StoryIndexItem | null = null;
+    if (thing.matchedId) match = items.find((i) => i.id === thing.matchedId) ?? null;
+    if (!match) match = matchExistingItem(thing.name, items);
+    if (!match) {
+      for (const alias of thing.aliases ?? []) {
+        match = matchExistingItem(alias, items);
+        if (match) break;
+      }
+    }
+
+    if (match) {
+      if (!match.pinned) {
+        if (thing.description && thing.description.length > match.description.length) match.description = thing.description;
+        if (thing.owner) match.owner = thing.owner;
+        if (thing.status) match.status = thing.status;
+      }
+      // Whereabouts is live state (who has it now), so it updates even on pinned entries.
+      if (thing.whereabouts) match.whereabouts = thing.whereabouts;
+      if (locationKey(thing.name) !== locationKey(match.name)) addUnique(match.aliases, [thing.name], locationKey);
+      addUnique(match.aliases, thing.aliases, locationKey);
+      addUnique(match.developments, thing.developments);
+      for (const mid of messageIds) if (!match.provenance.includes(mid)) match.provenance.push(mid);
+      match.updatedAt = now;
+    } else {
+      items.push({
+        id: createEntityId("item"),
+        name: thing.name,
+        aliases: (thing.aliases ?? []).filter((alias) => locationKey(alias) !== locationKey(thing.name)),
+        owner: thing.owner,
+        description: thing.description ?? "",
+        whereabouts: thing.whereabouts,
+        status: thing.status ?? "current",
+        developments: thing.developments ?? [],
+        provenance: [...messageIds],
+        updatedAt: now,
+      });
+    }
+  }
+  return items;
+}
+
 /**
  * Orchestrates a single coherent extraction call through the provider and updates the index.
  */
@@ -939,6 +1080,7 @@ export async function processIndexingBatch(
     existingCharacters: existingIndex?.characters ?? [],
     existingRelationships: existingIndex?.relationships ?? [],
     existingLocations: existingIndex?.locations ?? [],
+    existingItems: existingIndex?.items ?? [],
     newMessages: messages,
     setupContext: params.setupContext,
   });

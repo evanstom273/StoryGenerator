@@ -45,6 +45,12 @@ export function createInheritedStoryIndex(params: {
       developments: [...location.developments],
       provenance: [...location.provenance],
     })),
+    items: (parentIndex.items ?? []).map((item) => ({
+      ...item,
+      aliases: [...item.aliases],
+      developments: [...item.developments],
+      provenance: [...item.provenance],
+    })),
     indexedMessageCount: 0,
     inheritedFromStoryId: parentStoryId,
     inheritedAt,

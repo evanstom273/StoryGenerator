@@ -11,6 +11,8 @@ import { UndoDeleteToast } from "../components/story/UndoDeleteToast";
 import { GuidedChapterPlanModal } from "../components/story/GuidedChapterPlanModal";
 import { GenerationFailureModal } from "../components/story/GenerationFailureModal";
 import { StoryIndexDrawer } from "../components/story/StoryIndexDrawer";
+import { StoryMoneyBar } from "../components/story/StoryMoneyBar";
+import { StoryMoneyDrawer } from "../components/story/StoryMoneyDrawer";
 import { Button, buttonClasses } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
 import { useStoryEngine } from "../app/providers/StoryEngineProvider";
@@ -339,6 +341,7 @@ export function StoryWorkspacePage() {
   const [assistantEditError, setAssistantEditError] = useState<string | null>(null);
   const [isAssistantEditSaving, setIsAssistantEditSaving] = useState(false);
   const [storyIndexOpen, setStoryIndexOpen] = useState(false);
+  const [moneyOpen, setMoneyOpen] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const workspaceMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -1288,10 +1291,18 @@ export function StoryWorkspacePage() {
             readerMode ? "left-0" : "left-0 lg:left-[266px]",
           ].join(" ")}
         >
-          <div className="flex min-w-0 items-center gap-3 overflow-hidden">
+          <div className="flex min-w-0 items-center gap-3">
             <span className="shrink-0 text-[11px] text-white/30">
               {messages.length} {messages.length === 1 ? "entry" : "entries"}
             </span>
+            <StoryMoneyBar
+              story={activeStory}
+              disabled={isGenerating}
+              onOpen={() => {
+                setWorkspaceMenuOpen(false);
+                setMoneyOpen(true);
+              }}
+            />
           </div>
           <div className="flex items-center gap-0.5">
             <WorkspaceIconBtn
@@ -1799,11 +1810,14 @@ export function StoryWorkspacePage() {
       ) : null}
 
       {storyId ? (
-        <StoryIndexDrawer
-          open={storyIndexOpen}
-          storyId={storyId}
-          onClose={() => setStoryIndexOpen(false)}
-        />
+        <>
+          <StoryMoneyDrawer open={moneyOpen} onClose={() => setMoneyOpen(false)} storyId={storyId} />
+          <StoryIndexDrawer
+            open={storyIndexOpen}
+            storyId={storyId}
+            onClose={() => setStoryIndexOpen(false)}
+          />
+        </>
       ) : null}
 
       {showLatestChapterJumpButton ? (

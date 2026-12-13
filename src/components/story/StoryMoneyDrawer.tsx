@@ -1,0 +1,460 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
+import { Button } from "../ui/Button";
+import { Badge } from "../ui/Badge";
+import { DRAWER_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "../../app/ui/motion";
+import { cn } from "../../utils/cn";
+import { createEntityId } from "../../lib/ids";
+import { formatDateTime } from "../../lib/dates";
+import { activeDenominations, applyEntry, currencyLabel, formatMoney, parseMoneyAmount, setWalletBalance, undoEntry } from "../../lib/storyMoney";
+import type { StoryMoneyState, StoryRecurringPayment, StoryWallet } from "../../types/models";
+
+interface StoryMoneyDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  storyId: string;
+}
+
+const inputClass =
+  "w-full rounded-[7px] border border-divider/60 bg-panel px-2.5 py-2 text-[13px] text-ink placeholder:text-ink-muted/60 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent";
+
+
+function InOutToggle({ value, onChange }: { value: "in" | "out"; onChange: (value: "in" | "out") => void }) {
+  return (
+    <div className="flex shrink-0 overflow-hidden rounded-[7px] border border-divider/60 text-[12px]">
+      {(["in", "out"] as const).map((option) => (
+        <button
+          key={option}
+          type="button"
+          onClick={() => onChange(option)}
+          className={cn(
+            "px-3 py-2 transition",
+            value === option ? (option === "in" ? "bg-emerald-500/20 text-emerald-200" : "bg-rose-500/20 text-rose-200") : "text-ink-muted hover:bg-panel-muted/40",
+          )}
+        >
+          {option === "in" ? "In" : "Out"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Card({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="rounded-[12px] border border-divider/[0.35] bg-app-elevated">
+      <div className="flex items-center justify-between gap-2 border-b border-divider/[0.25] px-3.5 py-2.5">
+        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-muted">{title}</span>
+        {action}
+      </div>
+      <div className="p-3">{children}</div>
+    </div>
+  );
+}
+
+export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerProps) {
+  const { stories, updateStoryMoney, payStoryRecurring } = useStoryEngine();
+  const story = useMemo(() => stories.find((s) => s.id === storyId), [stories, storyId]);
+  const money = story?.money;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Wallet editing
+  const [walletEdit, setWalletEdit] = useState<{ id?: string; name: string; balance: string } | null>(null);
+  // Quick transaction
+  const [tx, setTx] = useState({ walletId: "", amount: "", direction: "out" as "in" | "out", reason: "" });
+  // Regular payment editing
+  const [recurringEdit, setRecurringEdit] = useState<{ id?: string; label: string; amount: string; direction: "in" | "out"; walletId: string } | null>(null);
+  const [showUndone, setShowUndone] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const original = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    scrollRef.current?.scrollTo({ top: 0 });
+    return () => {
+      document.body.style.overflow = original;
+    };
+  }, [open]);
+
+  const update = async (fn: (current: StoryMoneyState) => StoryMoneyState) => {
+    setError(null);
+    try {
+      await updateStoryMoney(storyId, (current) => (current ? fn(current) : null));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save.");
+    }
+  };
+
+  if (!money) {
+    return null;
+  }
+
+  const sym = money;
+  const parseAmount = (text: string) => parseMoneyAmount(text, money);
+  const coins = activeDenominations(money);
+  // Plain number keypad for £/$; a normal keyboard when amounts are typed in coins.
+  const amountInputMode = coins ? "text" : "decimal";
+  const amountHint = coins ? `e.g. 2 ${coins[0]!.name} 5 ${coins[1]!.name}` : currencyLabel(sym);
+  const walletName = (id: string) => money.wallets.find((w) => w.id === id)?.name ?? "Unknown wallet";
+  const defaultWalletId = money.wallets.find((w) => w.isPlayer)?.id ?? money.wallets[0]?.id ?? "";
+  const ledger = money.ledger.filter((entry) => showUndone || !entry.undoneAt);
+
+  const saveWallet = async () => {
+    if (!walletEdit || !walletEdit.name.trim()) return;
+    const balance = parseAmount(walletEdit.balance);
+    await update((current) => {
+      if (walletEdit.id) {
+        let next: StoryMoneyState = {
+          ...current,
+          wallets: current.wallets.map((w) => (w.id === walletEdit.id ? { ...w, name: walletEdit.name.trim() } : w)),
+        };
+        const wallet = next.wallets.find((w) => w.id === walletEdit.id);
+        if (wallet && balance !== null && balance !== wallet.balance) next = setWalletBalance(next, wallet.id, balance);
+        return next;
+      }
+      const wallet: StoryWallet = { id: createEntityId("wallet"), name: walletEdit.name.trim(), balance: 0 };
+      let next: StoryMoneyState = { ...current, wallets: [...current.wallets, wallet] };
+      if (balance) next = setWalletBalance(next, wallet.id, balance);
+      return next;
+    });
+    setWalletEdit(null);
+  };
+
+  const addTransaction = async () => {
+    const amount = parseAmount(tx.amount);
+    const walletId = tx.walletId || defaultWalletId;
+    if (!amount || !walletId) return;
+    await update((current) =>
+      applyEntry(current, {
+        walletId,
+        amount: tx.direction === "in" ? Math.abs(amount) : -Math.abs(amount),
+        reason: tx.reason.trim() || (tx.direction === "in" ? "Money in" : "Money out"),
+        source: "manual",
+      }),
+    );
+    setTx({ walletId, amount: "", direction: tx.direction, reason: "" });
+  };
+
+  const saveRecurring = async () => {
+    if (!recurringEdit || !recurringEdit.label.trim()) return;
+    const amount = parseAmount(recurringEdit.amount);
+    if (!amount) return;
+    const signed = recurringEdit.direction === "in" ? Math.abs(amount) : -Math.abs(amount);
+    const walletId = recurringEdit.walletId || defaultWalletId;
+    await update((current) => {
+      if (recurringEdit.id) {
+        return {
+          ...current,
+          recurring: current.recurring.map((r) => (r.id === recurringEdit.id ? { ...r, label: recurringEdit.label.trim(), amount: signed, walletId } : r)),
+        };
+      }
+      const entry: StoryRecurringPayment = { id: createEntityId("recurring"), label: recurringEdit.label.trim(), amount: signed, walletId };
+      return { ...current, recurring: [...current.recurring, entry] };
+    });
+    setRecurringEdit(null);
+  };
+
+  return (
+    <div
+      className={cn(
+        OVERLAY_BACKDROP_CLASS,
+        "fixed inset-x-0 bottom-0 top-14 z-[70] flex justify-end lg:inset-0",
+        open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+      )}
+      aria-hidden={!open}
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Money"
+        className={cn(
+          DRAWER_PANEL_CLASS,
+          "flex h-full w-full max-w-lg flex-col overflow-hidden bg-app-elevated shadow-hero",
+          open ? "translate-x-0" : "translate-x-full",
+        )}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-divider bg-app/95 px-5 py-4 backdrop-blur">
+          <div className="min-w-0">
+            <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Money · experimental</div>
+            <div className="mt-1 truncate text-xl font-bold text-ink">{story?.title}</div>
+          </div>
+          <Button variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+
+        <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+          {!money.enabled ? (
+            <div className="rounded-[10px] border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[12px] text-amber-100">
+              Money is switched off for this story. Turn it back on in Story Settings → Experimental.
+            </div>
+          ) : null}
+          {error ? <div className="rounded-[10px] border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">{error}</div> : null}
+
+          {/* Wallets */}
+          <Card
+            title="Wallets"
+            action={
+              <button type="button" className="text-[11px] font-medium text-accent-soft hover:text-accent" onClick={() => setWalletEdit({ name: "", balance: "" })}>
+                + Add wallet
+              </button>
+            }
+          >
+            <div className="space-y-1.5">
+              {money.wallets.map((wallet) =>
+                walletEdit?.id === wallet.id ? null : (
+                  <button
+                    key={wallet.id}
+                    type="button"
+                    onClick={() => setWalletEdit({ id: wallet.id, name: wallet.name, balance: coins ? formatMoney(wallet.balance, money) : String(wallet.balance) })}
+                    className="flex w-full items-center justify-between gap-3 rounded-[8px] px-2 py-2 text-left transition hover:bg-panel-muted/30"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-[14px] font-semibold text-ink">{wallet.name}</span>
+                      {wallet.isPlayer ? <Badge variant="accent">on bar</Badge> : null}
+                    </span>
+                    <span className={cn("shrink-0 text-[16px] font-bold tabular-nums", wallet.balance < 0 ? "text-rose-300" : "text-ink")}>
+                      {formatMoney(wallet.balance, sym)}
+                    </span>
+                  </button>
+                ),
+              )}
+              {walletEdit ? (
+                <div className="space-y-2 rounded-[8px] border border-divider/40 bg-panel-muted/20 p-2.5">
+                  <input autoFocus className={inputClass} placeholder="Whose money? e.g. Family joint account" value={walletEdit.name} onChange={(e) => setWalletEdit({ ...walletEdit, name: e.target.value })} />
+                  <input className={inputClass} inputMode={amountInputMode} placeholder={`Balance (${amountHint})`} value={walletEdit.balance} onChange={(e) => setWalletEdit({ ...walletEdit, balance: e.target.value })} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {walletEdit.id && !money.wallets.find((w) => w.id === walletEdit.id)?.isPlayer ? (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            void update((current) => ({ ...current, wallets: current.wallets.map((w) => ({ ...w, isPlayer: w.id === walletEdit.id })) }));
+                            setWalletEdit(null);
+                          }}
+                        >
+                          Show on bar
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="text-rose-400 hover:text-rose-300"
+                          onClick={() => {
+                            void update((current) => ({
+                              ...current,
+                              wallets: current.wallets.filter((w) => w.id !== walletEdit.id),
+                              recurring: current.recurring.filter((r) => r.walletId !== walletEdit.id),
+                              pending: current.pending.filter((p) => p.walletId !== walletEdit.id),
+                            }));
+                            setWalletEdit(null);
+                          }}
+                        >
+                          Delete wallet
+                        </Button>
+                      </>
+                    ) : null}
+                    <div className="ml-auto flex gap-2">
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setWalletEdit(null)}>
+                        Cancel
+                      </Button>
+                      <Button type="button" size="sm" onClick={() => void saveWallet()} disabled={!walletEdit.name.trim()}>
+                        Save
+                      </Button>
+                    </div>
+                  </div>
+                  {walletEdit.id ? <p className="text-[10px] text-ink-muted">Changing the balance records a "Balance set by hand" entry you can undo.</p> : null}
+                </div>
+              ) : null}
+            </div>
+          </Card>
+
+          {/* Quick transaction */}
+          <Card title="Add or take money">
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <InOutToggle value={tx.direction} onChange={(direction) => setTx({ ...tx, direction })} />
+                <input className={inputClass} inputMode={amountInputMode} placeholder={`Amount (${amountHint})`} value={tx.amount} onChange={(e) => setTx({ ...tx, amount: e.target.value })} />
+              </div>
+              <input className={inputClass} placeholder="What for? e.g. Pizza with Mac" value={tx.reason} onChange={(e) => setTx({ ...tx, reason: e.target.value })} />
+              <div className="flex gap-2">
+                {money.wallets.length > 1 ? (
+                  <select className={inputClass} value={tx.walletId || defaultWalletId} onChange={(e) => setTx({ ...tx, walletId: e.target.value })}>
+                    {money.wallets.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                <Button type="button" className="ml-auto shrink-0" onClick={() => void addTransaction()} disabled={!parseAmount(tx.amount)}>
+                  Add
+                </Button>
+              </div>
+            </div>
+          </Card>
+
+          {/* Regular payments */}
+          <Card
+            title="Regular payments"
+            action={
+              <button
+                type="button"
+                className="text-[11px] font-medium text-accent-soft hover:text-accent"
+                onClick={() => setRecurringEdit({ label: "", amount: "", direction: "in", walletId: defaultWalletId })}
+              >
+                + Add
+              </button>
+            }
+          >
+            <div className="space-y-1.5">
+              {money.recurring.length === 0 && !recurringEdit ? (
+                <p className="text-[12px] leading-snug text-ink-muted">
+                  Set up things like pocket money, wages or rent. Pay them with the payday button on the bottom bar, or just say so in the story ("my allowance has gone in").
+                </p>
+              ) : null}
+              {money.recurring.map((recurring) =>
+                recurringEdit?.id === recurring.id ? null : (
+                  <div key={recurring.id} className="flex items-center gap-2 rounded-[8px] px-2 py-1.5">
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 text-left"
+                      onClick={() =>
+                        setRecurringEdit({
+                          id: recurring.id,
+                          label: recurring.label,
+                          amount: coins ? formatMoney(Math.abs(recurring.amount), money) : String(Math.abs(recurring.amount)),
+                          direction: recurring.amount >= 0 ? "in" : "out",
+                          walletId: recurring.walletId,
+                        })
+                      }
+                    >
+                      <div className="truncate text-[13px] font-semibold text-ink">{recurring.label}</div>
+                      <div className="truncate text-[11px] text-ink-muted">
+                        {walletName(recurring.walletId)}
+                        {recurring.lastPaidAt ? ` · last paid ${formatDateTime(recurring.lastPaidAt)}` : " · not paid yet"}
+                      </div>
+                    </button>
+                    <span className={cn("shrink-0 text-[13px] font-semibold tabular-nums", recurring.amount >= 0 ? "text-emerald-300" : "text-rose-300")}>
+                      {formatMoney(recurring.amount, sym, { signed: true })}
+                    </span>
+                    <Button type="button" size="sm" variant="secondary" disabled={!money.enabled} onClick={() => void payStoryRecurring(storyId, recurring.id)}>
+                      Pay now
+                    </Button>
+                  </div>
+                ),
+              )}
+              {recurringEdit ? (
+                <div className="space-y-2 rounded-[8px] border border-divider/40 bg-panel-muted/20 p-2.5">
+                  <input autoFocus className={inputClass} placeholder="e.g. Allowance" value={recurringEdit.label} onChange={(e) => setRecurringEdit({ ...recurringEdit, label: e.target.value })} />
+                  <div className="flex gap-2">
+                    <InOutToggle value={recurringEdit.direction} onChange={(direction) => setRecurringEdit({ ...recurringEdit, direction })} />
+                    <input className={inputClass} inputMode={amountInputMode} placeholder={`Amount (${amountHint})`} value={recurringEdit.amount} onChange={(e) => setRecurringEdit({ ...recurringEdit, amount: e.target.value })} />
+                  </div>
+                  {money.wallets.length > 1 ? (
+                    <select className={inputClass} value={recurringEdit.walletId} onChange={(e) => setRecurringEdit({ ...recurringEdit, walletId: e.target.value })}>
+                      {money.wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <div className="flex items-center gap-2">
+                    {recurringEdit.id ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="text-rose-400 hover:text-rose-300"
+                        onClick={() => {
+                          void update((current) => ({ ...current, recurring: current.recurring.filter((r) => r.id !== recurringEdit.id) }));
+                          setRecurringEdit(null);
+                        }}
+                      >
+                        Delete
+                      </Button>
+                    ) : null}
+                    <div className="ml-auto flex gap-2">
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setRecurringEdit(null)}>
+                        Cancel
+                      </Button>
+                      <Button type="button" size="sm" onClick={() => void saveRecurring()} disabled={!recurringEdit.label.trim() || !parseAmount(recurringEdit.amount)}>
+                        Save
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </Card>
+
+          {/* Pending */}
+          {money.pending.length ? (
+            <Card title="Quoted, not paid yet">
+              <div className="space-y-1">
+                {money.pending.map((charge) => (
+                  <div key={charge.id} className="flex items-center gap-2 px-2 py-1.5 text-[12px]">
+                    <span className="min-w-0 flex-1 truncate text-ink">
+                      {charge.description} <span className="text-ink-muted">· {walletName(charge.walletId)}</span>
+                    </span>
+                    <span className="tabular-nums text-ink-soft">{formatMoney(charge.amount, sym)}</span>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => void update((current) => ({ ...current, pending: current.pending.filter((p) => p.id !== charge.id) }))}>
+                      Dismiss
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ) : null}
+
+          {/* History */}
+          <Card
+            title="History"
+            action={
+              money.ledger.some((entry) => entry.undoneAt) ? (
+                <button type="button" className="text-[11px] text-ink-muted hover:text-ink" onClick={() => setShowUndone((v) => !v)}>
+                  {showUndone ? "Hide undone" : "Show undone"}
+                </button>
+              ) : undefined
+            }
+          >
+            {ledger.length === 0 ? (
+              <p className="text-[12px] text-ink-muted">Nothing yet. Money the story spends or earns shows up here, and you can undo anything it got wrong.</p>
+            ) : (
+              <div className="divide-y divide-divider/[0.18]">
+                {ledger.map((entry) => (
+                  <div key={entry.id} className={cn("flex items-start gap-2 py-2", entry.undoneAt && "opacity-50")}>
+                    <div className="min-w-0 flex-1">
+                      <div className={cn("truncate text-[13px] text-ink", entry.undoneAt && "line-through")}>{entry.reason}</div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-ink-muted">
+                        <span>{formatDateTime(entry.at)}</span>
+                        {money.wallets.length > 1 ? <span>· {walletName(entry.walletId)}</span> : null}
+                        <Badge variant={entry.source === "story" ? "accent" : "neutral"}>{entry.source === "story" ? "from story" : entry.source === "payday" ? "payday" : "by you"}</Badge>
+                        {entry.undoneAt ? <span>· undone</span> : null}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className={cn("text-[13px] font-semibold tabular-nums", entry.amount >= 0 ? "text-emerald-300" : "text-rose-300")}>
+                        {formatMoney(entry.amount, sym, { signed: true })}
+                      </div>
+                      {!entry.undoneAt ? (
+                        <button type="button" className="text-[10px] text-ink-muted hover:text-ink" onClick={() => void update((current) => undoEntry(current, entry.id))}>
+                          Undo
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

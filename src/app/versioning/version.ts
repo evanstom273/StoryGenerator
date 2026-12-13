@@ -8,9 +8,23 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.6.1";
+export const APP_VERSION = "4.7.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.7.0": {
+    title: "Pocket Money",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "Belongings in the Story Index: phones, rings, keys, a CGM, the car, anything that matters later, with who owns it and who has it right now. The indexer keeps track as things get lent, lost or broken, and you can add, edit and pin them like places",
+      "Experimental: Money, switched on per story in Story Settings → Experimental. The player's balance sits on the bottom bar; tap it for every wallet (Jamie's money, the family account…), the history and quick edits",
+      "StoryEngine notices money changing hands in the story: paying for pizza, borrowing a tenner, a price that's quoted and then paid. Only turns that actually mention money cost an extra (small) AI call, and you can undo anything it gets wrong",
+      "Regular payments like pocket money, wages or rent. Pay them with the payday button on the bottom bar (one tap, or a menu if you've got several), which adds a Money note to the transcript, or just say so in the story (\"my allowance has gone in\") and it pays itself. It won't pay twice if you do both",
+      "The story knows the real balances, so a card can bounce or someone can come up short",
+      "Any currency per story: a symbol (£, $, €, or your own), a named currency written after the number (50 Septims, 200 Eddies, 12 Gold), or several coins like Galleons, Sickles and Knuts, with presets for wizarding money, gold/silver/copper and old pounds, shillings and pence. Type amounts the way you'd say them (\"2 galleons 5 sickles\")",
+      "Deleting or regenerating a reply gives back any money it moved, branches keep the money as it was at the branch point, and sequels start with the same balances",
+    ],
+    knownIssues: [],
+  },
   "4.6.1": {
     title: "The School With No Name",
     releasedAt: "2026-12-13T00:00:00+00:00",

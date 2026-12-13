@@ -7,7 +7,7 @@ import { OVERLAY_BACKDROP_CLASS } from "../../app/ui/motion";
 import { cn } from "../../utils/cn";
 import { formatDateTime } from "../../lib/dates";
 import { calculatePendingMessages } from "../../lib/storyIndexManager";
-import { StoryIndexLocations } from "./StoryIndexLocations";
+import { StoryIndexBelongings, StoryIndexLocations } from "./StoryIndexLocations";
 import type {
   IndexingCadence,
   StoryIndex,
@@ -34,6 +34,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
     backgroundJobs,
     getPlayerCharacterById,
     saveStoryIndexLocations,
+    saveStoryIndexItems,
   } = useStoryEngine();
 
   const story = useMemo(
@@ -54,23 +55,26 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   const [localIndex, setLocalIndex] = useState<StoryIndex | null>(null);
   const index = providerIndex ?? localIndex;
 
-  type SectionKey = "characters" | "relationships" | "locations" | "chapters";
+  type SectionKey = "characters" | "relationships" | "locations" | "items" | "chapters";
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     characters: false,
     relationships: false,
     locations: false,
+    items: false,
     chapters: false,
   });
 
   const charactersSectionRef = useRef<HTMLDivElement>(null);
   const relationshipsSectionRef = useRef<HTMLDivElement>(null);
   const locationsSectionRef = useRef<HTMLDivElement>(null);
+  const itemsSectionRef = useRef<HTMLDivElement>(null);
   const chaptersSectionRef = useRef<HTMLDivElement>(null);
 
   const sectionRefs = {
     characters: charactersSectionRef,
     relationships: relationshipsSectionRef,
     locations: locationsSectionRef,
+    items: itemsSectionRef,
     chapters: chaptersSectionRef,
   };
 
@@ -121,6 +125,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
       characters: next,
       relationships: next,
       locations: next,
+      items: next,
       chapters: next,
     });
   };
@@ -274,6 +279,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
   const relationships = index?.relationships ?? [];
   const chapterSummaries = index?.chapterSummaries ?? [];
   const locations = index?.locations ?? [];
+  const items = index?.items ?? [];
 
   return (
     <div className="space-y-4">
@@ -637,12 +643,25 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
         {/* Locations Section */}
         <StoryIndexLocations
           ref={locationsSectionRef}
-          locations={locations}
+          entries={locations}
           open={openSections.locations}
           onToggle={() => toggleSection("locations")}
           onRecordOpen={(record) => onSectionOpen?.(record)}
           onSave={async (next) => {
             const saved = await saveStoryIndexLocations(storyId, next);
+            setLocalIndex(saved);
+          }}
+        />
+
+        {/* Belongings Section */}
+        <StoryIndexBelongings
+          ref={itemsSectionRef}
+          entries={items}
+          open={openSections.items}
+          onToggle={() => toggleSection("items")}
+          onRecordOpen={(record) => onSectionOpen?.(record)}
+          onSave={async (next) => {
+            const saved = await saveStoryIndexItems(storyId, next);
             setLocalIndex(saved);
           }}
         />
@@ -740,7 +759,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
             </div>
             <div className="text-xs text-ink/90 space-y-2 leading-relaxed">
               <p>
-                This will reprocess the entire story transcript from message 1 through the current position in a staging buffer, reconstructing Characters, Relationships, Locations, and Detailed Chapter Summaries. Places you pinned by hand are kept.
+                This will reprocess the entire story transcript from message 1 through the current position in a staging buffer, reconstructing Characters, Relationships, Locations, Belongings, and Detailed Chapter Summaries. Places and belongings you pinned by hand are kept.
               </p>
               <p className="text-ink-muted">
                 The existing index will only be replaced upon complete success. Your authoritative story transcript, chapters, and character sheets will remain completely untouched.
@@ -780,7 +799,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
                 Are you sure you want to clear the derived indexing data for this story?
               </p>
               <p className="text-ink-muted">
-                This removes indexed memory (characters, relationships, locations including ones you added, chapter summaries) and resets indexing progress. It will <strong>NOT</strong> delete or alter any messages, chapters, player character data, or universe data. You can re-index the story at any time.
+                This removes indexed memory (characters, relationships, locations and belongings including ones you added, chapter summaries) and resets indexing progress. It will <strong>NOT</strong> delete or alter any messages, chapters, player character data, or universe data. You can re-index the story at any time.
               </p>
             </div>
             <div className="flex justify-end gap-2 pt-2">

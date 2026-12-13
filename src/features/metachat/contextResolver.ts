@@ -418,6 +418,7 @@ export async function resolveContext(
         characters,
         relationships,
         locations: (index?.locations ?? []).map(({ provenance: _provenance, ...place }) => place),
+        belongings: (index?.items ?? []).map(({ provenance: _provenance, ...thing }) => thing),
         summaries,
       }),
       Math.min(6500, perStoryBudget / 4),
