@@ -231,6 +231,16 @@ import {
   detectEstablishedPlayerIdentityFromMessages,
   findPlayerStoryStateEntry,
 } from "../../lib/storyText/playerSceneName";
+import { isCloudSyncEnabled } from "../../lib/sync/syncConfig";
+import {
+  buildCharacterVaultBundle,
+  buildStoryVaultBundle,
+  characterVaultBlocker,
+  deleteVaultItem,
+  downloadVaultBundle,
+  listVault,
+  uploadVaultBundle,
+} from "../../lib/vault";
 import {
   applyMoneyExtraction,
   buildMoneyExtractionPrompt,
@@ -487,6 +497,17 @@ interface StoryEngineContextValue {
   saveStoryIndexRunningBits: (storyId: string, runningBits: StoryIndexRunningBit[]) => Promise<StoryIndex>;
   /** Replaces part of a story's index from hand edits (who-knows, threads, relationship nicknames). */
   saveStoryIndexEntries: (storyId: string, patch: StoryIndexEntriesPatch) => Promise<StoryIndex>;
+  /**
+   * Moves stories (and, optionally, characters only they use) into the Vault. Every
+   * vault copy is uploaded and verified before anything is removed from the device.
+   */
+  vaultStories: (storyIds: string[], characterIds?: string[]) => Promise<{ stories: number; characters: number }>;
+  /** Moves character sheets no library story uses into the Vault. */
+  vaultCharacters: (characterIds: string[]) => Promise<number>;
+  /** Puts a vaulted story (with any of its vaulted characters) or character back in the library. */
+  restoreFromVault: (key: string) => Promise<{ title: string; restoredCharacters: string[]; warnings: string[] }>;
+  /** Deletes a vault copy for good. */
+  deleteFromVault: (key: string) => Promise<void>;
   /** Experimental money: change a story's money state (null switches it off and clears it). */
   updateStoryMoney: (storyId: string, update: (current: StoryMoneyState | undefined) => StoryMoneyState | null) => Promise<Story | null>;
   /** Pays a regular payment now and writes a "Money:" note into the transcript. */
@@ -2925,6 +2946,119 @@ export function StoryEngineProvider({
       await hydrate(false);
     },
     [hydrate, repository, touchStory, withMoneyLock, writeStoryMoney],
+  );
+
+  // ── Vault ───────────────────────────────────────────────────────────────
+  const assertVaultReady = useCallback(() => {
+    if (!isCloudSyncEnabled()) {
+      throw new Error("The Vault keeps things in your StoryEngine cloud storage. Turn on cloud sync in Settings → Data first.");
+    }
+  }, []);
+
+  const vaultStories = useCallback(
+    async (storyIds: string[], characterIds: string[] = []) => {
+      assertVaultReady();
+      const allStories = await repository.listStoryCatalog();
+      const leaving = allStories.filter((story) => storyIds.includes(story.id));
+      for (const characterId of characterIds) {
+        const blocker = characterVaultBlocker(characterId, allStories, storyIds);
+        if (blocker) {
+          const character = await repository.getPlayerCharacter(characterId);
+          throw new Error(`${character?.name ?? "A character"} can't go in the Vault: ${blocker}`);
+        }
+      }
+      // 1. Upload and verify every vault copy. Nothing is removed if any upload fails.
+      for (const story of leaving) {
+        const records = await repository.getStoryVaultRecords(story.id);
+        await uploadVaultBundle(buildStoryVaultBundle(story, records));
+      }
+      const characters: PlayerCharacter[] = [];
+      for (const characterId of characterIds) {
+        const character = await repository.getPlayerCharacter(characterId);
+        if (!character) continue;
+        await uploadVaultBundle(buildCharacterVaultBundle(character));
+        characters.push(character);
+      }
+      // 2. Only now remove them from the device (sync carries the removal to other devices).
+      for (const story of leaving) await repository.deleteStory(story.id);
+      // Links from other sheets are left pointing at vaulted characters, so they reconnect on restore.
+      for (const character of characters) await repository.deletePlayerCharacter(character.id);
+      await hydrate(false);
+      return { stories: leaving.length, characters: characters.length };
+    },
+    [assertVaultReady, hydrate, repository],
+  );
+
+  const vaultCharacters = useCallback(
+    async (characterIds: string[]) => {
+      assertVaultReady();
+      const allStories = await repository.listStoryCatalog();
+      const characters: PlayerCharacter[] = [];
+      for (const characterId of characterIds) {
+        const character = await repository.getPlayerCharacter(characterId);
+        if (!character) continue;
+        const blocker = characterVaultBlocker(characterId, allStories);
+        if (blocker) throw new Error(`${character.name} can't go in the Vault: ${blocker}`);
+        characters.push(character);
+      }
+      for (const character of characters) await uploadVaultBundle(buildCharacterVaultBundle(character));
+      for (const character of characters) await repository.deletePlayerCharacter(character.id);
+      await hydrate(false);
+      return characters.length;
+    },
+    [assertVaultReady, hydrate, repository],
+  );
+
+  const restoreFromVault = useCallback(
+    async (key: string) => {
+      assertVaultReady();
+      const bundle = await downloadVaultBundle(key);
+      const warnings: string[] = [];
+      const restoredCharacters: string[] = [];
+      const exists = bundle.kind === "story" ? await repository.getStory(bundle.id) : await repository.getPlayerCharacter(bundle.id);
+      if (exists) {
+        throw new Error(`"${bundle.title}" is already in your library (restored on another device?). Delete the vault copy if you don't need it.`);
+      }
+      if (bundle.kind === "story") {
+        // Bring back any of the story's characters that are also in the Vault.
+        const catalog = await listVault();
+        for (const characterId of bundle.characterIds ?? []) {
+          if (await repository.getPlayerCharacter(characterId)) continue;
+          const entry = catalog.find((candidate) => candidate.kind === "character" && candidate.id === characterId);
+          if (!entry) {
+            warnings.push("One of this story's characters isn't in your library or the Vault any more.");
+            continue;
+          }
+          const characterBundle = await downloadVaultBundle(entry.key);
+          await repository.putVaultRecords(characterBundle.records);
+          await deleteVaultItem(entry.key);
+          restoredCharacters.push(entry.title);
+        }
+        // Archive is gone; a restored story comes back as a normal one.
+        const records = {
+          ...bundle.records,
+          stories: (bundle.records.stories ?? []).map((record) => {
+            const { isArchived: _archived, ...rest } = record as Record<string, unknown> & { isArchived?: boolean };
+            return rest;
+          }),
+        };
+        await repository.putVaultRecords(records);
+      } else {
+        await repository.putVaultRecords(bundle.records);
+      }
+      await deleteVaultItem(key);
+      await hydrate(false);
+      return { title: bundle.title, restoredCharacters, warnings };
+    },
+    [assertVaultReady, hydrate, repository],
+  );
+
+  const deleteFromVault = useCallback(
+    async (key: string) => {
+      assertVaultReady();
+      await deleteVaultItem(key);
+    },
+    [assertVaultReady],
   );
 
   const updateStoryIndex = useCallback(
@@ -5811,6 +5945,10 @@ export function StoryEngineProvider({
       saveStoryIndexItems,
       saveStoryIndexRunningBits,
       saveStoryIndexEntries,
+      vaultStories,
+      vaultCharacters,
+      restoreFromVault,
+      deleteFromVault,
       updateStoryMoney,
       payStoryRecurring,
       syncStoryMoney,
@@ -7407,6 +7545,10 @@ export function StoryEngineProvider({
     saveStoryIndexItems,
     saveStoryIndexRunningBits,
     saveStoryIndexEntries,
+    vaultStories,
+    vaultCharacters,
+    restoreFromVault,
+    deleteFromVault,
     updateStoryMoney,
     payStoryRecurring,
     syncStoryMoney,

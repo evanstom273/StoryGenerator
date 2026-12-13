@@ -7,6 +7,7 @@ import { accessForKey } from "./link";
 import { handleMcpPost } from "./rpc";
 import { d1StoryData } from "./storyData";
 import { createStoryEngineTools } from "./tools";
+import { withVault } from "./vaultData";
 
 const MAX_BODY = 1024 * 1024;
 
@@ -42,7 +43,7 @@ export async function handleMcpRequest(request: Request, env: Env, pathKey: stri
 	const body = await request.text();
 	if (body.length > MAX_BODY) return reply({ error: "Too big." }, 413);
 
-	const dispatch = createStoryEngineTools({ data: d1StoryData(env.SYNC_DB), access, designDocument });
+	const dispatch = createStoryEngineTools({ data: withVault(d1StoryData(env.SYNC_DB), env.BACKUPS), access, designDocument });
 	const result = await handleMcpPost(body, dispatch);
 	return new Response(result.body, { status: result.status, headers: { "Cache-Control": "no-store", ...CORS, ...result.headers } });
 }

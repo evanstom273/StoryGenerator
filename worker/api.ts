@@ -3,6 +3,7 @@
  *
  *   /api/sync/*     device-to-device sync of story data through D1 (SYNC_DB)
  *   /api/backups*   whole-workspace backup files in R2 (BACKUPS)
+ *   /api/vault*     vaulted stories and characters in R2 (BACKUPS, under vault/), never rotated
  *
  * With no SYNC_TOKEN set, every API answers 503 "not_configured" and stores nothing.
  */
@@ -15,6 +16,16 @@ import {
 	type SyncPulledChange,
 } from "../src/lib/sync/syncStores";
 import { LINK_SCHEMA, createLink, deleteLink, readLink } from "./mcp/link";
+import {
+	VAULT_CATALOG_KEY,
+	VAULT_PREFIX,
+	catalogEntryFor,
+	isVaultBundle,
+	isVaultItemKey,
+	sha256Hex,
+	vaultKey,
+	type VaultCatalogEntry,
+} from "../src/lib/vaultShared";
 
 // Minimal shapes of the Cloudflare bindings used here (avoids a types dependency).
 interface D1PreparedStatement {
@@ -36,7 +47,7 @@ interface R2Object {
 interface R2ObjectBody extends R2Object {
 	text(): Promise<string>;
 }
-interface R2Bucket {
+export interface R2Bucket {
 	put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
 	get(key: string): Promise<R2ObjectBody | null>;
 	list(options?: { prefix?: string; cursor?: string; limit?: number }): Promise<{
@@ -204,6 +215,109 @@ async function listBackups(bucket: R2Bucket) {
 	return objects.sort((a, b) => b.key.localeCompare(a.key));
 }
 
+// ── Vault ───────────────────────────────────────────────────────────────────
+// One file per vaulted story/character, plus vault/catalog.json so listing doesn't
+// need every file. The catalog is rebuilt from the files whenever they disagree.
+
+async function listVaultKeys(bucket: R2Bucket) {
+	const keys: Array<{ key: string; size: number }> = [];
+	let cursor: string | undefined;
+	do {
+		const page = await bucket.list({ prefix: VAULT_PREFIX, cursor, limit: 1000 });
+		for (const object of page.objects) if (isVaultItemKey(object.key)) keys.push({ key: object.key, size: object.size });
+		cursor = page.truncated ? page.cursor : undefined;
+	} while (cursor);
+	return keys;
+}
+
+async function readCatalog(bucket: R2Bucket): Promise<VaultCatalogEntry[]> {
+	const object = await bucket.get(VAULT_CATALOG_KEY);
+	if (!object) return [];
+	try {
+		const parsed = JSON.parse(await object.text()) as { entries?: VaultCatalogEntry[] };
+		return Array.isArray(parsed.entries) ? parsed.entries : [];
+	} catch {
+		return [];
+	}
+}
+
+async function writeCatalog(bucket: R2Bucket, entries: VaultCatalogEntry[]) {
+	await bucket.put(VAULT_CATALOG_KEY, JSON.stringify({ entries }), { httpMetadata: { contentType: "application/json" } });
+}
+
+/** The catalog, made to match the files actually in the bucket. */
+export async function loadVaultCatalog(bucket: R2Bucket): Promise<VaultCatalogEntry[]> {
+	const [catalog, files] = await Promise.all([readCatalog(bucket), listVaultKeys(bucket)]);
+	const fileKeys = new Set(files.map((file) => file.key));
+	let entries = catalog.filter((entry) => fileKeys.has(entry.key));
+	let changed = entries.length !== catalog.length;
+	const known = new Set(entries.map((entry) => entry.key));
+	for (const file of files) {
+		if (known.has(file.key)) continue;
+		const object = await bucket.get(file.key);
+		if (!object) continue;
+		try {
+			const bundle = JSON.parse(await object.text());
+			if (isVaultBundle(bundle)) {
+				entries.push(catalogEntryFor(bundle, file.size));
+				changed = true;
+			}
+		} catch {
+			// A damaged file stays in the bucket but isn't listed.
+		}
+	}
+	entries = entries.sort((a, b) => b.vaultedAt.localeCompare(a.vaultedAt));
+	if (changed) await writeCatalog(bucket, entries);
+	return entries;
+}
+
+export async function readVaultBundleText(bucket: R2Bucket, key: string) {
+	if (!isVaultItemKey(key)) return null;
+	const object = await bucket.get(key);
+	return object ? object.text() : null;
+}
+
+async function handleVault(request: Request, url: URL, bucket: R2Bucket) {
+	if (url.pathname === "/api/vault" && request.method === "GET") {
+		return json({ entries: await loadVaultCatalog(bucket) });
+	}
+	if (url.pathname !== "/api/vault/item") return json({ error: "not_found" }, 404);
+	const key = url.searchParams.get("key") ?? "";
+
+	if (request.method === "PUT") {
+		const text = await request.text();
+		let bundle: unknown;
+		try {
+			bundle = JSON.parse(text);
+		} catch {
+			bundle = null;
+		}
+		if (!isVaultBundle(bundle)) return json({ error: "bad_request", message: "That is not a StoryEngine vault file." }, 400);
+		const expectedKey = vaultKey(bundle.kind, bundle.id);
+		await bucket.put(expectedKey, text, { httpMetadata: { contentType: "application/json" } });
+		// Read it back and hash what R2 actually holds, so the app only deletes its
+		// local copy once the vault copy is known to be complete.
+		const stored = await bucket.get(expectedKey);
+		const storedText = stored ? await stored.text() : "";
+		const entries = (await readCatalog(bucket)).filter((entry) => entry.key !== expectedKey);
+		entries.unshift(catalogEntryFor(bundle, storedText.length));
+		await writeCatalog(bucket, entries);
+		return json({ key: expectedKey, size: storedText.length, sha256: await sha256Hex(storedText) });
+	}
+	if (!isVaultItemKey(key)) return json({ error: "not_found" }, 404);
+	if (request.method === "GET") {
+		const text = await readVaultBundleText(bucket, key);
+		if (text === null) return json({ error: "not_found" }, 404);
+		return new Response(text, { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+	}
+	if (request.method === "DELETE") {
+		await bucket.delete(key);
+		await writeCatalog(bucket, (await readCatalog(bucket)).filter((entry) => entry.key !== key));
+		return json({ deleted: key });
+	}
+	return json({ error: "not_found" }, 404);
+}
+
 async function handleBackupUpload(request: Request, bucket: R2Bucket) {
 	const text = await request.text();
 	try {
@@ -248,6 +362,11 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
 			await ensureSchema(env.SYNC_DB);
 			if (url.pathname === "/api/sync/push" && request.method === "POST") return await handlePush(request, env, env.SYNC_DB);
 			if (url.pathname === "/api/sync/pull" && request.method === "GET") return await handlePull(url, env.SYNC_DB);
+		}
+
+		if (url.pathname === "/api/vault" || url.pathname.startsWith("/api/vault/")) {
+			if (!env.BACKUPS) return json({ error: "not_configured", message: "The cloud storage bucket is not connected." }, 503);
+			return await handleVault(request, url, env.BACKUPS);
 		}
 
 		if (url.pathname === "/api/backups" || url.pathname.startsWith("/api/backups/")) {

@@ -8,9 +8,24 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.9.1";
+export const APP_VERSION = "4.10.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.10.0": {
+    title: "The Vault",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    added: [
+      "The Vault: move stories and characters out of your library and off this device into your StoryEngine cloud storage, and restore them exactly as they were whenever you like. Vault copies never expire (unlike cloud backups, which keep the last 30)",
+      "Nothing is removed until its vault copy has been uploaded and checked. If anything goes wrong, it stays where it is",
+      "Move things from the Vault page's suggestions (stories untouched for 3+ months, character sheets no story uses), with Select on the Stories and Player Characters pages, from Story Settings, or from a character's page",
+      "Vaulting a story offers to take the characters only it uses. Restoring a story brings its vaulted characters back too",
+      "ChatGPT and Claude can still read vaulted stories and characters through the AI connection, marked as in the Vault and read-only",
+    ],
+    removed: [
+      "Archive. Archived stories wait on the Vault page, where you can move them to the Vault or put them back in your library",
+    ],
+    knownIssues: [],
+  },
   "4.9.1": {
     title: "Names, Not Numbers",
     releasedAt: "2026-12-13T00:00:00+00:00",

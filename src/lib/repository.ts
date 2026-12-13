@@ -34,7 +34,9 @@ import {
   getFromStore,
   putManyInStore,
   putInStore,
+  type StoreName,
 } from "./idb";
+import { isSyncedStore, type SyncedStoreName } from "./sync/syncStores";
 import {
   sortByCreatedAtDesc,
   sortByTimestampAsc,
@@ -74,6 +76,10 @@ export interface StoryEngineRepository {
   getStory(id: EntityId): Promise<Story | null>;
   saveStory(story: Story): Promise<Story>;
   deleteStory(id: EntityId): Promise<void>;
+  /** Every synced record belonging to one story, by store (for the Vault). */
+  getStoryVaultRecords(storyId: EntityId): Promise<Partial<Record<SyncedStoreName, Array<Record<string, unknown>>>>>;
+  /** Puts vaulted records back exactly as they were (restoring from the Vault). */
+  putVaultRecords(records: Partial<Record<SyncedStoreName, Array<Record<string, unknown>>>>): Promise<void>;
   listAllMessages(): Promise<StoryMessage[]>;
   listStoryMessages(storyId: EntityId): Promise<StoryMessage[]>;
   getStoryMessage(id: EntityId): Promise<StoryMessage | null>;
@@ -207,6 +213,34 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
       await deleteAllByIndex("storyAiConfigs", "storyId", id);
       await deleteAllByIndex("backgroundJobs", "storyId", id);
       await deleteFromStore("storyIndexes", id);
+    },
+    async getStoryVaultRecords(storyId) {
+      const [story, messages, deletedMessages, storyChapters, storySummaries, storyStates, storyAiConfigs, storyIndex] = await Promise.all([
+        getFromStore<Record<string, unknown>>("stories", storyId),
+        getAllByIndex<Record<string, unknown>>("messages", "storyId", storyId),
+        getAllByIndex<Record<string, unknown>>("deletedMessages", "storyId", storyId),
+        getAllByIndex<Record<string, unknown>>("storyChapters", "storyId", storyId),
+        getAllByIndex<Record<string, unknown>>("storySummaries", "storyId", storyId),
+        getAllByIndex<Record<string, unknown>>("storyStates", "storyId", storyId),
+        getAllByIndex<Record<string, unknown>>("storyAiConfigs", "storyId", storyId),
+        getFromStore<Record<string, unknown>>("storyIndexes", storyId),
+      ]);
+      return {
+        stories: story ? [story] : [],
+        messages,
+        deletedMessages,
+        storyChapters,
+        storySummaries,
+        storyStates,
+        storyAiConfigs,
+        storyIndexes: storyIndex ? [storyIndex] : [],
+      };
+    },
+    async putVaultRecords(records) {
+      for (const [store, values] of Object.entries(records) as Array<[SyncedStoreName, Array<Record<string, unknown>>]>) {
+        if (!isSyncedStore(store) || !values?.length) continue;
+        await putManyInStore(store as StoreName, values as unknown as Array<{ id: string }>);
+      }
     },
     async listAllMessages() {
       const messages = await getAllFromStore<StoryMessage>("messages");

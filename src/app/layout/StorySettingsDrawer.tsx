@@ -13,6 +13,7 @@ import { ImportedCharactersPicker } from "../../components/story/ImportedCharact
 import { StoryPlayerCharacterSwitcher } from "../../components/story/StoryPlayerCharacterSwitcher";
 import { StoryDeletedMessagesBin } from "../../components/story/StoryDeletedMessagesBin";
 import { StoryExperimentalSettings } from "../../components/story/StoryExperimentalSettings";
+import { VaultStoriesDialog } from "../../components/vault/VaultDialogs";
 import { getProviderDefaultModel, getProviderModels } from "../../lib/ai/models";
 import { providerSupportsThinkingLevel } from "../../lib/ai/geminiThinking";
 import { getInheritedThinkingLevelLabel, isThinkingLevelPreference, THINKING_LEVEL_OPTIONS } from "../../lib/ai/storyThinking";
@@ -170,6 +171,7 @@ export function StorySettingsDrawer({ storyId }: { storyId?: string }) {
   const [saving, setSaving] = useState(false);
   const [savingAI, setSavingAI] = useState(false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
   const [cleaning, setCleaning] = useState(false);
   const [promoting, setPromoting] = useState(false);
   const [sequelTitle, setSequelTitle] = useState("");
@@ -396,10 +398,11 @@ export function StorySettingsDrawer({ storyId }: { storyId?: string }) {
           <Section title="Experimental" description="Money and other features being tried out" icon="experimental" onOpen={scrollSectionIntoView}>
             <StoryExperimentalSettings story={story} playerName={playerCharacter?.name ?? "Player"} />
           </Section>
-          <Section title="Story actions" description="Favourite, archive and maintenance" icon="actions" onOpen={scrollSectionIntoView}>
+          <Section title="Story actions" description="Favourite, vault and maintenance" icon="actions" onOpen={scrollSectionIntoView}>
             <div className="grid gap-2">
               <Button variant="secondary" onClick={() => void updateStory(story.id, { isFavorite: !story.isFavorite })}>{story.isFavorite ? "★ Unfavorite Story" : "☆ Favorite Story"}</Button>
-              <Button variant="secondary" onClick={() => void updateStory(story.id, { isArchived: !story.isArchived })}>{story.isArchived ? "Restore Story" : "Archive Story"}</Button>
+              {story.isArchived ? <Button variant="secondary" onClick={() => void updateStory(story.id, { isArchived: false })}>Unarchive Story</Button> : null}
+              <Button variant="secondary" onClick={() => setVaultOpen(true)}>Move to Vault</Button>
               {playerCharacter ? <Button variant="secondary" onClick={() => void promote()} disabled={promoting}>{promoting ? "Saving…" : "Save Player Character"}</Button> : null}
               <Button variant="secondary" onClick={() => setCleanupOpen(true)}>Cleanup Duplicate Characters</Button>
               <Button variant="ghost" disabled={Boolean(story.isFavorite)} title={story.isFavorite ? "Unfavorite this story before deleting it." : undefined} onClick={() => void deleteCurrentStory()}><TrashIcon className="h-4 w-4" />{story.isFavorite ? "Protected from deletion" : "Delete Story"}</Button>
@@ -411,6 +414,16 @@ export function StorySettingsDrawer({ storyId }: { storyId?: string }) {
         {jobNotice ? <div className="rounded-2xl border border-sky-400/20 bg-sky-400/10 px-4 py-3 text-sm text-sky-100"><div className="flex items-start justify-between gap-3"><div><div className="font-semibold">{jobNotice.title}</div><div className="mt-1">{jobNotice.body}</div></div><Button size="sm" variant="ghost" onClick={dismissJobNotice}>Dismiss</Button></div></div> : null}
       </div>
     </div>
+    {vaultOpen && story ? (
+      <VaultStoriesDialog
+        storyIds={[story.id]}
+        onClose={() => setVaultOpen(false)}
+        onDone={() => {
+          setStorySettingsOpen(false);
+          navigate("/vault");
+        }}
+      />
+    ) : null}
     {cleanupOpen ? <div className="fixed inset-0 z-[80] flex items-center justify-center bg-app/80 p-4" onClick={() => setCleanupOpen(false)}><Panel variant="flat" padding="lg" role="dialog" aria-modal="true" onClick={(event: React.MouseEvent) => event.stopPropagation()}><div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Cleanup duplicates</div><div className="mt-3 flex gap-3"><Button variant="secondary" onClick={() => setCleanupOpen(false)}>Cancel</Button><Button onClick={() => void cleanup()} disabled={cleaning}>{cleaning ? "Cleaning…" : "Run Cleanup"}</Button></div></Panel></div> : null}
   </div>;
 }

@@ -189,13 +189,13 @@ export function createStoryEngineTools(options: {
 	}
 
 	const describeStory = (lib: Library, story: Story) =>
-		`${story.title} (id ${story.id}) · ${universeNames(lib, story)} · playing ${characterName(lib, story.playerCharacterId)} · updated ${fmtTime(story.updatedAt)}${story.isArchived ? " · archived" : ""}`;
+		`${story.title} (id ${story.id}) · ${universeNames(lib, story)} · playing ${characterName(lib, story.playerCharacterId)} · updated ${fmtTime(story.updatedAt)}${(story as { vaulted?: boolean }).vaulted ? " · in the Vault (read-only)" : story.isArchived ? " · archived" : ""}`;
 
 	function describeCharacter(lib: Library, character: PlayerCharacter) {
 		const stories = lib.stories.filter((s) => s.playerCharacterId === character.id && !s.isArchived).map((s) => s.title);
 		const concept = character.characterConcept?.trim().replace(/\s+/g, " ") ?? "";
 		const tag = character.variantTag?.trim();
-		return `${character.name}${tag ? ` [${tag}]` : ""} (id ${character.id})${character.pendingGeneration ? " · waiting to be generated" : ""} · ${universeNames(lib, character)}${
+		return `${character.name}${tag ? ` [${tag}]` : ""} (id ${character.id})${(character as { vaulted?: boolean }).vaulted ? " · in the Vault (read-only)" : ""}${character.pendingGeneration ? " · waiting to be generated" : ""} · ${universeNames(lib, character)}${
 			concept ? ` · ${concept.slice(0, 140)}${concept.length > 140 ? "…" : ""}` : " · empty sheet"
 		}${stories.length ? ` · in: ${stories.join(", ")}` : ""}`;
 	}
@@ -296,18 +296,20 @@ export function createStoryEngineTools(options: {
 		{
 			name: "list_stories",
 			title: "List stories",
-			description: "Stories, most recently updated first, optionally only one universe's. Archived stories are left out unless asked for.",
+			description: "Stories, most recently updated first, optionally only one universe's. Archived and vaulted stories are left out unless asked for (vaulted ones are read-only).",
 			inputSchema: {
 				type: "object",
 				properties: {
 					universe: { type: "string", description: "Universe id or name." },
-					include_archived: { type: "boolean" },
+					include_archived: { type: "boolean", description: "Also list archived and vaulted stories." },
 				},
 			},
 			annotations: { readOnlyHint: true, openWorldHint: false },
 			async run(args) {
 				const lib = await library();
-				let stories = lib.stories.filter((story) => args.include_archived === true || !story.isArchived);
+				let stories = lib.stories.filter(
+					(story) => args.include_archived === true || (!story.isArchived && !(story as { vaulted?: boolean }).vaulted),
+				);
 				if (str(args.universe)) {
 					const universe = pick(lib.universes, args.universe, (u) => u.name, "universe", describeUniverse);
 					if (universe.error) return { text: universe.error, isError: true };
