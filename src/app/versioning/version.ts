@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.11.3";
+export const APP_VERSION = "4.11.4";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.11.4": {
+    title: "Drawers Above the Bottom Bar",
+    releasedAt: "2026-12-13T00:00:00+00:00",
+    fixed: [
+      "On some phones the bottom bar and the Jump to Latest Chapter button showed on top of the Money and Story State drawers, covering the bottom so it couldn't be scrolled to. The drawers (and the branch and edit dialogs) now always sit on top",
+    ],
+    knownIssues: [],
+  },
   "4.11.3": {
     title: "Better Story Title Ideas",
     releasedAt: "2026-12-13T00:00:00+00:00",
