@@ -149,7 +149,8 @@ export function formatRollForStoryAI(roll: StoryRoll): string {
     `The player's attempt was rolled: ${roll.attempt}. Dice ${describeRoll(roll)} → ${OUTCOME_LABEL[roll.outcome].toUpperCase()}.`,
     roll.reason ? `(${roll.reason})` : "",
     meaning[roll.outcome],
-    "This result is binding. Even if the player's or Director's text says it works, the dice decide. Don't mention dice or numbers in the story.",
+    "The result is binding, but it serves the writer's story. If the player's or Director's turn already wrote how it ends, treat that as what they were hoping for: on a success it happens as written; on success with a cost it happens, with the cost; on a miss it does NOT happen as written. Keep their setup, their characters' choices and the spirit of the scene, but turn the ending against them.",
+    "Keep consequences in proportion to the stakes and fail forward: a miss changes the situation and keeps the story moving, it doesn't punish the writer or derail their plans for good. Don't mention dice or numbers in the story.",
   ]
     .filter(Boolean)
     .join("\n");

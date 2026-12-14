@@ -25,7 +25,7 @@ import { formatStoryImportedCharactersForPrompt } from "../storyImportedCharacte
 import { buildDirectorIndexedMemory } from "./storyIndexRetrieval";
 import { formatMoneyForPrompt } from "../storyMoney";
 import { formatSystemsForStoryAI } from "../storySystems";
-import { DICE_GM_GUIDANCE, formatHeatForStoryAI, formatRollForStoryAI } from "../storyDice";
+import { DICE_GM_GUIDANCE, OUTCOME_LABEL, formatHeatForStoryAI, formatRollForStoryAI } from "../storyDice";
 import { detectRunningBits, formatRunningBitsNudge } from "./runningBits";
 import {
   formatAuthorDirectiveStateForPrompt,
@@ -102,7 +102,17 @@ function containsSpeakerLabeledTranscript(content: string) {
   return parseSceneBlocks(content).some((block) => Boolean(block.speakerLabel));
 }
 
-function formatTimelineMessage(
+/** A rolled turn carries its result right next to it, so the story AI can't miss it. */
+function formatTimelineMessage(message: StoryMessage, playerCharacterName: string): AIChatMessage {
+  const formatted = formatTimelineMessageBase(message, playerCharacterName);
+  if (message.role !== "user" || !message.roll) return formatted;
+  return {
+    ...formatted,
+    content: `${formatted.content}\n[DICE for this turn: ${message.roll.attempt} → ${OUTCOME_LABEL[message.roll.outcome].toUpperCase()}]`,
+  };
+}
+
+function formatTimelineMessageBase(
   message: StoryMessage,
   playerCharacterName: string,
 ): AIChatMessage {

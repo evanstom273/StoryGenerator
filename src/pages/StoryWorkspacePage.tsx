@@ -367,8 +367,8 @@ export function StoryWorkspacePage() {
   const [storyIndexOpen, setStoryIndexOpen] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
-  /** Experimental dice: roll for the next turn even if StoryEngine wouldn't. */
-  const [forceRoll, setForceRoll] = useState(false);
+  /** Experimental dice for the next turn: StoryEngine decides, always roll, or never roll. */
+  const [diceMode, setDiceMode] = useState<"auto" | "roll" | "none">("auto");
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const workspaceMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -696,12 +696,13 @@ export function StoryWorkspacePage() {
         {
           ...(directorIntentOverride ? { directorIntentOverride } : {}),
           ...(isStoryEndingMarker ? { skipAssistantResponse: true } : {}),
-          ...(forceRoll && !sentText ? { forceRoll: true } : {}),
+          ...(diceMode === "roll" && !sentText ? { forceRoll: true } : {}),
+          ...(diceMode === "none" && !sentText ? { skipRoll: true } : {}),
           signal: abortController.signal,
           ...storyStreamingCallbacks,
         },
       );
-      if (!sentText) setForceRoll(false);
+      if (!sentText) setDiceMode("auto");
       // User sent a new message — lock the selected candidate, discard the rest
       setVariantSession(null);
     } catch (error) {
@@ -1667,16 +1668,19 @@ export function StoryWorkspacePage() {
               {activeStory.experiments?.dice ? (
                 <button
                   type="button"
-                  aria-pressed={forceRoll}
-                  title="Roll the dice for this turn"
+                  title="Dice for this turn: StoryEngine decides, always roll, or no roll"
                   disabled={isGenerating || guidedGenerationActive}
-                  onClick={() => setForceRoll((value) => !value)}
+                  onClick={() => setDiceMode((mode) => (mode === "auto" ? "roll" : mode === "roll" ? "none" : "auto"))}
                   className={cn(
                     "flex items-center justify-center gap-2 rounded-[8px] border px-3.5 py-2 text-sm font-medium transition disabled:opacity-50",
-                    forceRoll ? "border-amber-300/60 bg-amber-300/15 text-ink" : "border-divider/70 text-ink-muted hover:text-ink",
+                    diceMode === "roll"
+                      ? "border-amber-300/60 bg-amber-300/15 text-ink"
+                      : diceMode === "none"
+                        ? "border-divider/70 text-ink-muted line-through decoration-ink-muted/60"
+                        : "border-divider/70 text-ink-muted hover:text-ink",
                   )}
                 >
-                  <span aria-hidden>🎲</span> {forceRoll ? "Rolling for this" : "Roll"}
+                  <span aria-hidden>🎲</span> {diceMode === "roll" ? "Roll this" : diceMode === "none" ? "No roll" : "Dice: auto"}
                 </button>
               ) : null}
               <Button onClick={() => void handleSendChat()} disabled={isGenerating || guidedGenerationActive}>

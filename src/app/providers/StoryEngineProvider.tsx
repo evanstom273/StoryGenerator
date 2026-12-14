@@ -627,7 +627,7 @@ interface StoryEngineContextValue {
     /** Titles already suggested or already used in the library. */
     avoidTitles?: string[];
   }) => Promise<string[]>;
-  sendChatMessage: (storyId: string, content: string, opts?: { directorIntentOverride?: DirectorIntent; skipAssistantResponse?: boolean; forceRoll?: boolean; signal?: AbortSignal; guidedGenerationInternal?: boolean; directorStagingNote?: string; guidedDirectedScene?: boolean; guidedChapterContext?: { overallDirection?: string; chapterOverview?: string; chapterLabel?: string; sceneOverview?: string; continuityNotes?: string; previousChapterContext?: string }; onChunk?: (chunk: string) => void; onChunkReset?: () => void; onGenerationAttempt?: (attempt: number, maxAttempts: number) => void }) => Promise<{ message: StoryMessage | null }>;
+  sendChatMessage: (storyId: string, content: string, opts?: { directorIntentOverride?: DirectorIntent; skipAssistantResponse?: boolean; forceRoll?: boolean; skipRoll?: boolean; signal?: AbortSignal; guidedGenerationInternal?: boolean; directorStagingNote?: string; guidedDirectedScene?: boolean; guidedChapterContext?: { overallDirection?: string; chapterOverview?: string; chapterLabel?: string; sceneOverview?: string; continuityNotes?: string; previousChapterContext?: string }; onChunk?: (chunk: string) => void; onChunkReset?: () => void; onGenerationAttempt?: (attempt: number, maxAttempts: number) => void }) => Promise<{ message: StoryMessage | null }>;
   editAssistantMessage: (messageId: string, content: string) => Promise<StoryMessage | null>;
   selectAssistantMessageCandidate: (
     messageId: string,
@@ -6929,6 +6929,7 @@ export function StoryEngineProvider({
           !authorDirective &&
           !chapterBoundary &&
           !opts?.skipAssistantResponse &&
+          !opts?.skipRoll &&
           !userMessage.roll &&
           (opts?.forceRoll || (!isContinueInstruction && looksLikeAttempt(strippedUserContent)))
         ) {
