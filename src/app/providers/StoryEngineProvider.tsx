@@ -2897,6 +2897,7 @@ export function StoryEngineProvider({
         if (!afterReconcile?.enabled) return;
         const extraWords = [
           ...afterReconcile.recurring.flatMap((r) => r.label.split(/\s+/)),
+          ...(afterReconcile.prices ?? []).flatMap((price) => [price.label, ...price.label.split(/\s+/)]),
           ...[afterReconcile.currencyName, afterReconcile.currencyNameSingular, ...(afterReconcile.denominations ?? []).flatMap((d) => [d.name, d.singular])]
             .filter((word): word is string => Boolean(word?.trim())),
         ];

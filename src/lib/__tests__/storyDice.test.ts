@@ -88,3 +88,16 @@ describe("heat", () => {
     expect(parseHeatCheck('{"change": 2, "reason": "Chased"}')).toEqual({ change: 2, reason: "Chased" });
   });
 });
+
+describe("money fixes", () => {
+  it("notices spelled-out amounts in first-person turns and lists usual prices", async () => {
+    const { mentionsMoney, buildMoneyExtractionPrompt, createMoneyState, formatMoneyForPrompt } = await import("../storyMoney");
+    expect(mentionsMoney("*I check my phone, the fully eighty-five hundred lands.*")).toBe(true);
+    const state = { ...createMoneyState("Tomàs", "$"), prices: [{ id: "p1", label: "Pay 'n' Spray", amount: 150 }] };
+    const prompt = buildMoneyExtractionPrompt(state, { message: { id: "r", storyId: "s", role: "assistant", content: "The Comet rolls out midnight blue.", timestamp: "t" }, turnText: "Director: Tomàs resprays the car" }, new Set());
+    expect(prompt.user).toContain("- Pay 'n' Spray: $150");
+    expect(prompt.system).toContain("charge the usual price");
+    expect(prompt.system).toContain("The player's own turn counts");
+    expect(formatMoneyForPrompt(state)).toContain("Pay 'n' Spray: $150");
+  });
+});
