@@ -30,12 +30,31 @@ export function isPossessiveSpeakerLabel(value: string | null | undefined): bool
   return /^[A-Z][a-zA-Z''-]*['']s$/i.test(value?.trim() ?? "");
 }
 
+/** Titles and roles that are part of how someone is labelled ("Nurse Gwen", "Officer Dan", "Dr. Henderson"). */
+const TITLE_OR_ROLE = new RegExp(
+  "^(?:dr|mr|mrs|ms|mx|prof|sgt|lt|capt|cpt|cmdr|det|insp|supt|off|rev|fr|sr|jr|st|gen|col|maj|adm|hon|pvt|cpl|pte" +
+    "|doctor|nurse|officer|detective|sergeant|lieutenant|captain|commander|chief|deputy|sheriff|agent|inspector|constable|trooper|marshal|ranger|warden|guard" +
+    "|professor|teacher|coach|principal|dean|judge|mayor|senator|governor|president|director|manager|boss|ms|madam|sir|lady|lord|dame" +
+    "|father|mother|sister|brother|uncle|aunt|auntie|grandma|grandpa|granny|nana|papa|mama|cousin|reverend|pastor|rabbi|imam|paramedic|medic|ems|firefighter|pilot|private|corporal|major|colonel|general|admiral)\\.?$",
+  "i",
+);
+
+/**
+ * The label a speaker is shown under. A full name shortens to the first name
+ * ("Jake Peralta" -> "Jake"), but titles and descriptive labels stay whole
+ * ("Nurse Gwen", "Officer Dan", "Dr. Henderson", "Older officer", "Paramedic 2"),
+ * so two different people never collapse into one "Officer".
+ */
 export function normalizeSceneSpeakerLabel(value: string | null | undefined): string {
   const trimmed = value?.trim() ?? "";
   if (!trimmed || isPossessiveSpeakerLabel(trimmed)) return trimmed;
   const nickname = trimmed.match(/^([^\s"']+)\s+["'][^"']+["']\s+/);
   if (nickname?.[1]) return nickname[1];
-  return trimmed.split(/\s+/)[0] ?? trimmed;
+  const words = trimmed.split(/\s+/);
+  if (words.length === 1) return trimmed;
+  const descriptive = words.slice(1).some((word) => /^[a-z0-9]/.test(word));
+  if (TITLE_OR_ROLE.test(words[0]!) || descriptive) return words.join(" ");
+  return words[0] ?? trimmed;
 }
 
 export function normalizeEmbeddedNicknameMentions(value: string): string {
