@@ -14,6 +14,7 @@ import { StoryIndexDrawer } from "../components/story/StoryIndexDrawer";
 import { StoryMoneyBar } from "../components/story/StoryMoneyBar";
 import { StoryMoneyDrawer } from "../components/story/StoryMoneyDrawer";
 import { StoryPhoneDrawer } from "../components/story/StoryPhoneDrawer";
+import { StoryHeatBar } from "../components/story/StoryHeatBar";
 import { Button, buttonClasses } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
 import { useStoryEngine } from "../app/providers/StoryEngineProvider";
@@ -366,6 +367,8 @@ export function StoryWorkspacePage() {
   const [storyIndexOpen, setStoryIndexOpen] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  /** Experimental dice: roll for the next turn even if StoryEngine wouldn't. */
+  const [forceRoll, setForceRoll] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const workspaceMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -693,10 +696,12 @@ export function StoryWorkspacePage() {
         {
           ...(directorIntentOverride ? { directorIntentOverride } : {}),
           ...(isStoryEndingMarker ? { skipAssistantResponse: true } : {}),
+          ...(forceRoll && !sentText ? { forceRoll: true } : {}),
           signal: abortController.signal,
           ...storyStreamingCallbacks,
         },
       );
+      if (!sentText) setForceRoll(false);
       // User sent a new message — lock the selected candidate, discard the rest
       setVariantSession(null);
     } catch (error) {
@@ -1342,6 +1347,7 @@ export function StoryWorkspacePage() {
                 setMoneyOpen(true);
               }}
             />
+            <StoryHeatBar story={activeStory} />
             {activeStory.experiments?.phone ? (
               <button
                 type="button"
@@ -1658,6 +1664,21 @@ export function StoryWorkspacePage() {
             ) : null}
 
             <div className="flex flex-col gap-3 sm:flex-row">
+              {activeStory.experiments?.dice ? (
+                <button
+                  type="button"
+                  aria-pressed={forceRoll}
+                  title="Roll the dice for this turn"
+                  disabled={isGenerating || guidedGenerationActive}
+                  onClick={() => setForceRoll((value) => !value)}
+                  className={cn(
+                    "flex items-center justify-center gap-2 rounded-[8px] border px-3.5 py-2 text-sm font-medium transition disabled:opacity-50",
+                    forceRoll ? "border-amber-300/60 bg-amber-300/15 text-ink" : "border-divider/70 text-ink-muted hover:text-ink",
+                  )}
+                >
+                  <span aria-hidden>🎲</span> {forceRoll ? "Rolling for this" : "Roll"}
+                </button>
+              ) : null}
               <Button onClick={() => void handleSendChat()} disabled={isGenerating || guidedGenerationActive}>
                 {isGenerating ? "Generating Scene..." : guidedGenerationActive ? "Generating chapters…" : "Send"}
               </Button>

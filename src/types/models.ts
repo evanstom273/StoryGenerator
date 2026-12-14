@@ -211,6 +211,8 @@ export interface Story {
   audiobook?: import("../lib/audiobook/script").StoryAudiobookSettings;
   /** Experimental systems switched on for this story (bets, scoreboards, health, phone). */
   experiments?: StoryExperiments;
+  /** Experimental police heat (wanted level). */
+  heat?: StoryHeatState;
   importedCharacterIds?: EntityId[];
   /** Story lineage. Sequels inherit indexed continuity from their parent story. */
   parentStoryId?: EntityId;
@@ -352,6 +354,45 @@ export interface StoryMessage {
   editedAt?: Timestamp;
   regeneratedAt?: Timestamp;
   revision?: number;
+  /** Experimental dice: the roll for a risky attempt made in this (player) turn. Kept on regenerate. */
+  roll?: StoryRoll;
+}
+
+export type StoryRollOutcome = "hit" | "mixed" | "miss";
+
+export interface StoryRoll {
+  /** What was tried: "Clone the Comet's key fob". */
+  attempt: string;
+  dice: [number, number];
+  /** -2..+2, from the character's skills and the situation. */
+  modifier: number;
+  reason?: string;
+  /** Taken off for high police heat when the police could notice. */
+  heatPenalty?: number;
+  total: number;
+  outcome: StoryRollOutcome;
+  /** Lyra pressed the dice button. */
+  forced?: boolean;
+  rolledAt: Timestamp;
+}
+
+export interface StoryHeatEntry {
+  from: number;
+  to: number;
+  reason: string;
+  source: "story" | "manual";
+  /** The reply that caused it ("story" changes are undone if it's deleted or regenerated). */
+  messageId?: EntityId;
+  at: Timestamp;
+  undoneAt?: Timestamp;
+}
+
+/** Experimental police heat: a 0–5 wanted level. */
+export interface StoryHeatState {
+  level: number;
+  history: StoryHeatEntry[];
+  /** replyId -> content hash of replies already checked for heat. */
+  processed: Record<EntityId, string>;
 }
 
 /** Legacy storage shapes, retained for non-destructive migration and backup compatibility. */
@@ -712,6 +753,8 @@ export interface StoryIndexRunningBit {
 
 /** Experimental per-story systems, each off unless switched on. */
 export interface StoryExperiments {
+  dice?: boolean;
+  heat?: boolean;
   bets?: boolean;
   scoreboards?: boolean;
   health?: boolean;

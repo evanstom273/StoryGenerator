@@ -5,6 +5,7 @@
 import { APP_VERSION, CHANGELOG } from "../../src/app/versioning/version";
 import { filterCharactersBySearch } from "../../src/lib/characterSearch";
 import { formatSystemsForConnector } from "../../src/lib/storySystems";
+import { describeRoll, OUTCOME_LABEL } from "../../src/lib/storyDice";
 import { scoreFieldGroups } from "../../src/lib/librarySearch";
 import { resolveMessageChapterBoundary } from "../../src/lib/storyText/chapterNavigation";
 import type { PlayerCharacter, Story, StoryIndex, StoryMessage, Universe } from "../../src/types/models";
@@ -108,7 +109,11 @@ export function authorLabel(message: StoryMessage, playerName: string) {
 
 export function formatTranscript(messages: StoryMessage[], playerName: string) {
 	return messages
-		.map((message) => `[${fmtTime(message.timestamp)}] ${authorLabel(message, playerName)}\n${message.content.trim()}`)
+		.map(
+			(message) =>
+				`[${fmtTime(message.timestamp)}] ${authorLabel(message, playerName)}\n${message.content.trim()}` +
+				(message.roll ? `\n[DICE ROLL: ${message.roll.attempt} — ${describeRoll(message.roll)} → ${OUTCOME_LABEL[message.roll.outcome]}${message.roll.reason ? ` (${message.roll.reason})` : ""}]` : ""),
+		)
 		.join("\n\n");
 }
 
@@ -344,6 +349,8 @@ export function createStoryEngineTools(options: {
 						`id: ${story.id}`,
 						line("Universe", universeNames(lib, story)),
 						`Player character: ${characterName(lib, story.playerCharacterId)} (id ${story.playerCharacterId})`,
+						story.experiments?.dice ? "Dice are on: risky attempts are rolled (2d6 + bonus: 10+ hit, 7–9 mixed, 6- miss); rolls show in the transcript." : null,
+						story.experiments?.heat ? `Police heat: ${story.heat?.level ?? 0}/5${story.heat?.history.find((e) => !e.undoneAt)?.reason ? ` (last change: ${story.heat.history.find((e) => !e.undoneAt)!.reason})` : ""}` : null,
 						parent ? `${story.lineageKind === "branch" ? "Branched from" : "Sequel to"}: ${parent.title} (id ${parent.id})` : null,
 						line("Opening direction", story.openingPrompt),
 						line("Summary", story.currentSummary),

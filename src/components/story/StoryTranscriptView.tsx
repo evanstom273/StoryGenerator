@@ -1,4 +1,5 @@
-import { Fragment } from "react";
+import { StoryRollCard } from "./StoryRollCard";
+import { Fragment, type ReactNode } from "react";
 import type { StoryChapter, StoryMessage } from "../../types/models";
 import { cn } from "../../utils/cn";
 import { parseActionSegments } from "../../lib/storyText/parseActionSegments";
@@ -210,7 +211,7 @@ export function StoryTranscriptView({
   }
   return (
     <div className={cn("space-y-6", className)}>
-      {messages.map((message) => {
+      {messages.map((message) => withRollCard(message, ((): ReactNode => {
         const highlight = highlightedMessageId === message.id;
         const chapterEndLabel = chapterEndByMessageId.get(message.id);
         const explicitChapterBoundary = resolveMessageChapterBoundary(message);
@@ -389,7 +390,18 @@ export function StoryTranscriptView({
             </div>
           </Fragment>
         );
-      })}
+      })()))}
     </div>
+  );
+}
+
+/** A risky turn's dice result goes right under the turn. */
+function withRollCard(message: StoryMessage, node: ReactNode): ReactNode {
+  if (!message.roll) return node;
+  return (
+    <Fragment key={message.id}>
+      {node}
+      <StoryRollCard roll={message.roll} />
+    </Fragment>
   );
 }

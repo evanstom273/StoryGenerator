@@ -1,3 +1,4 @@
+import { StoryRollCard } from "./StoryRollCard";
 import type { ReactNode } from "react";
 import type { StoryChapter, StoryMessage } from "../../types/models";
 import type { SkinKey } from "../../app/theming/skins";
@@ -224,7 +225,11 @@ export function StorySkinTranscript({
     }
 
     if (message.role === "user") {
-      if (isContinueMessage(message) || isDirectorMessage(message)) continue;
+      const rollCard = message.roll ? <StoryRollCard key={`roll-${message.id}`} roll={message.roll} /> : null;
+      if (isContinueMessage(message) || isDirectorMessage(message)) {
+        if (rollCard) nodes.push(rollCard);
+        continue;
+      }
       const isAuthor = isAuthorDirectiveMessage(message);
       const label = isAuthor
         ? message.speakerName?.trim() || "Author"
@@ -236,6 +241,7 @@ export function StorySkinTranscript({
           </Entry>
         </div>,
       );
+      if (rollCard) nodes.push(rollCard);
       continue;
     }
 

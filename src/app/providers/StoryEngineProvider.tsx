@@ -269,6 +269,17 @@ import {
   reconcileTexts,
 } from "../../lib/storySystems";
 import {
+  buildDiceJudgePrompt,
+  buildHeatCheckPrompt,
+  looksLikeAttempt,
+  makeRoll,
+  mentionsHeat,
+  parseDiceJudgement,
+  parseHeatCheck,
+  reconcileHeat,
+  setHeat,
+} from "../../lib/storyDice";
+import {
 	buildStoryImportedCharacterAllowlist,
 	normalizeStoryImportedCharacterIds,
 	resolveStoryImportedCharacters,
@@ -533,6 +544,10 @@ interface StoryEngineContextValue {
   syncStoryMoney: (storyId: string) => Promise<void>;
   /** Experimental phone: drops texts whose turn is gone and pulls new texts out of the latest reply. */
   syncStoryPhone: (storyId: string, options?: { extract?: boolean }) => Promise<void>;
+  /** Experimental heat: undoes changes from deleted/regenerated replies and checks the latest one. */
+  syncStoryHeat: (storyId: string) => Promise<void>;
+  /** Sets the wanted level by hand. */
+  setStoryHeatLevel: (storyId: string, level: number) => Promise<void>;
   queueGuidedChapterJob: (
     storyId: string,
     opts: { entry: GuidedChapterGenerationEntry; plan: GuidedChapterPlan },
@@ -612,7 +627,7 @@ interface StoryEngineContextValue {
     /** Titles already suggested or already used in the library. */
     avoidTitles?: string[];
   }) => Promise<string[]>;
-  sendChatMessage: (storyId: string, content: string, opts?: { directorIntentOverride?: DirectorIntent; skipAssistantResponse?: boolean; signal?: AbortSignal; guidedGenerationInternal?: boolean; directorStagingNote?: string; guidedDirectedScene?: boolean; guidedChapterContext?: { overallDirection?: string; chapterOverview?: string; chapterLabel?: string; sceneOverview?: string; continuityNotes?: string; previousChapterContext?: string }; onChunk?: (chunk: string) => void; onChunkReset?: () => void; onGenerationAttempt?: (attempt: number, maxAttempts: number) => void }) => Promise<{ message: StoryMessage | null }>;
+  sendChatMessage: (storyId: string, content: string, opts?: { directorIntentOverride?: DirectorIntent; skipAssistantResponse?: boolean; forceRoll?: boolean; signal?: AbortSignal; guidedGenerationInternal?: boolean; directorStagingNote?: string; guidedDirectedScene?: boolean; guidedChapterContext?: { overallDirection?: string; chapterOverview?: string; chapterLabel?: string; sceneOverview?: string; continuityNotes?: string; previousChapterContext?: string }; onChunk?: (chunk: string) => void; onChunkReset?: () => void; onGenerationAttempt?: (attempt: number, maxAttempts: number) => void }) => Promise<{ message: StoryMessage | null }>;
   editAssistantMessage: (messageId: string, content: string) => Promise<StoryMessage | null>;
   selectAssistantMessageCandidate: (
     messageId: string,
@@ -2956,6 +2971,95 @@ export function StoryEngineProvider({
     [getNormalizedAISettings, repository, resolveAIProfile, withMoneyLock, writeStoryMoney],
   );
 
+  const heatRunningRef = useRef(new Set<string>());
+  const writeStoryHeat = useCallback(
+    async (storyId: string, update: (current: Story["heat"]) => Story["heat"] | undefined) => {
+      const fresh = await repository.getStory(storyId);
+      if (!fresh) return;
+      const next = update(fresh.heat);
+      if (next === undefined || next === fresh.heat) return;
+      const nextStory: Story = { ...fresh, heat: next };
+      await repository.saveStory(nextStory);
+      setStories((current) => current.map((item) => (item.id === storyId ? nextStory : item)));
+    },
+    [repository],
+  );
+
+  const setStoryHeatLevel = useCallback(
+    (storyId: string, level: number) => writeStoryHeat(storyId, (current) => setHeat(current, level, "Set by hand", "manual")),
+    [writeStoryHeat],
+  );
+
+  const syncStoryHeat = useCallback(
+    async (storyId: string) => {
+      if (heatRunningRef.current.has(storyId)) return;
+      const story = await repository.getStory(storyId);
+      if (!story?.experiments?.heat) return;
+      heatRunningRef.current.add(storyId);
+      try {
+        const messages = sortByTimestampAsc(await repository.listStoryMessages(storyId));
+        const hashes = new Map(messages.map((m) => [m.id, messageHash(m)] as const));
+        // 1. Heat from replies that were deleted, regenerated or edited is undone.
+        await writeStoryHeat(storyId, (current) => {
+          if (!current) return undefined;
+          const result = reconcileHeat(current, hashes);
+          return result.changed ? result.heat : undefined;
+        });
+
+        // 2. Check the newest reply (only if it mentions police, crime, hiding out…).
+        const reply = [...messages].reverse().find((m) => m.role === "assistant");
+        if (!reply) return;
+        const current = (await repository.getStory(storyId))?.heat;
+        const hash = hashes.get(reply.id)!;
+        if (current?.processed[reply.id] === hash) return;
+        const at = messages.indexOf(reply);
+        const turn = [...messages.slice(0, at)].reverse().find((m) => m.role === "user");
+        const markChecked = (state: Story["heat"]) => ({
+          level: state?.level ?? 0,
+          history: state?.history ?? [],
+          processed: { ...(state?.processed ?? {}), [reply.id]: hash },
+        });
+        if (!mentionsHeat(`${turn?.content ?? ""}\n${reply.content}`)) {
+          await writeStoryHeat(storyId, (state) => markChecked(state));
+          return;
+        }
+        const settings = await getNormalizedAISettings();
+        if (!settings) return;
+        const storyConfig = await repository.getStoryAIConfig(storyId);
+        const providerType = storyConfig?.providerType ?? settings.activeProviderType;
+        const { apiKey, model } = await resolveAIProfile(providerType, storyConfig?.model, "indexing");
+        const provider = createAIProvider(providerType);
+        const prompt = buildHeatCheckPrompt({ heat: current?.level ?? 0, turn: turn?.content ?? "", reply: reply.content, roll: turn?.roll });
+        const response = await generateResponseWithRetry({
+          providerType,
+          provider,
+          apiKey,
+          model,
+          messages: [
+            { role: "system", content: prompt.system },
+            { role: "user", content: prompt.user },
+          ],
+          maxTokens: 300,
+          temperature: 0,
+          jsonMode: true,
+        });
+        const result = parseHeatCheck(response.content);
+        await writeStoryHeat(storyId, (state) => {
+          if (state?.processed[reply.id] === hash) return undefined;
+          const checked = markChecked(state);
+          if (!result?.change) return checked;
+          const next = setHeat(checked, checked.level + result.change, result.reason || "From the story", "story", reply.id);
+          return { ...next, processed: checked.processed };
+        });
+      } catch (error) {
+        console.warn("Heat check failed", error);
+      } finally {
+        heatRunningRef.current.delete(storyId);
+      }
+    },
+    [getNormalizedAISettings, repository, resolveAIProfile, writeStoryHeat],
+  );
+
   const phoneSyncedRef = useRef(new Map<string, string>());
   const phoneSyncRunningRef = useRef(new Set<string>());
   const syncStoryPhone = useCallback(
@@ -5189,6 +5293,7 @@ export function StoryEngineProvider({
         await hydrate(false);
         void syncStoryMoney(currentMessage.storyId);
         void syncStoryPhone(currentMessage.storyId);
+        void syncStoryHeat(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -5216,6 +5321,7 @@ export function StoryEngineProvider({
         await hydrate(false);
         void syncStoryMoney(currentMessage.storyId);
         void syncStoryPhone(currentMessage.storyId);
+        void syncStoryHeat(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -5719,6 +5825,7 @@ export function StoryEngineProvider({
         await hydrate(false);
         void syncStoryMoney(storyId);
         void syncStoryPhone(storyId);
+        void syncStoryHeat(storyId);
 
         return nextAssistantMessage;
       },
@@ -5740,6 +5847,7 @@ export function StoryEngineProvider({
         await hydrate(false);
         void syncStoryMoney(currentMessage.storyId);
         void syncStoryPhone(currentMessage.storyId, { extract: false });
+        void syncStoryHeat(currentMessage.storyId);
       },
       async listDeletedMessages(storyId) {
         const { kept, expired } = partitionDeletedMessages(await repository.listDeletedStoryMessages(storyId));
@@ -5763,6 +5871,7 @@ export function StoryEngineProvider({
         await hydrate(false);
         void syncStoryMoney(record.storyId);
         void syncStoryPhone(record.storyId);
+        void syncStoryHeat(record.storyId);
         return record.message;
       },
       async permanentlyDeleteMessage(id) {
@@ -6109,6 +6218,8 @@ export function StoryEngineProvider({
       payStoryRecurring,
       syncStoryMoney,
       syncStoryPhone,
+      syncStoryHeat,
+      setStoryHeatLevel,
       queueGuidedChapterJob,
       cancelGuidedChapterGeneration,
       generateGuidedChapterPlan,
@@ -6807,6 +6918,67 @@ export function StoryEngineProvider({
             prev.content.trim() === last.content.trim()
           ) {
             await repository.deleteStoryMessage(prev.id);
+          }
+        }
+
+        // Experimental dice: a risky attempt gets a 2d6 roll before the reply. The roll is
+        // stored on the turn, so regenerating the reply keeps it.
+        if (
+          story.experiments?.dice &&
+          !authorDirective &&
+          !chapterBoundary &&
+          !opts?.skipAssistantResponse &&
+          !userMessage.roll &&
+          (opts?.forceRoll || (!isContinueInstruction && looksLikeAttempt(strippedUserContent)))
+        ) {
+          try {
+            const settings = await getNormalizedAISettings();
+            if (settings) {
+              const diceConfig = await repository.getStoryAIConfig(storyId);
+              const diceProviderType = diceConfig?.providerType ?? settings.activeProviderType;
+              const diceProfile = await resolveAIProfile(diceProviderType, diceConfig?.model, "indexing");
+              const recent = sortByTimestampAsc(existingMessages)
+                .slice(-4)
+                .map((m) => `${m.role === "user" ? (m.speakerType === "director" ? "Director" : playerCharacter.name) : "Story"}: ${m.content}`)
+                .join("\n\n")
+                .slice(-2500);
+              const sheet = [playerCharacter.characterConcept, playerCharacter.personality, playerCharacter.background, playerCharacter.notes]
+                .map((value) => value?.trim())
+                .filter(Boolean)
+                .join("\n")
+                .slice(0, 2500);
+              const prompt = buildDiceJudgePrompt({
+                characterName: playerCharacter.name,
+                characterSheet: sheet,
+                recentStory: recent,
+                turn: `${expectedUserSpeakerType === "director" ? "Director: " : ""}${strippedUserContent}`,
+                forced: Boolean(opts?.forceRoll),
+                heat: story.experiments?.heat ? story.heat?.level : undefined,
+              });
+              const judged = await generateResponseWithRetry({
+                providerType: diceProviderType,
+                provider: createAIProvider(diceProviderType),
+                apiKey: diceProfile.apiKey,
+                model: diceProfile.model,
+                messages: [
+                  { role: "system", content: prompt.system },
+                  { role: "user", content: prompt.user },
+                ],
+                maxTokens: 300,
+                temperature: 0,
+                jsonMode: true,
+                signal: opts?.signal,
+              });
+              const judgement = parseDiceJudgement(judged.content);
+              if (judgement && (judgement.risky || opts?.forceRoll)) {
+                const roll = makeRoll(judgement, story.experiments?.heat ? story.heat?.level : undefined, Boolean(opts?.forceRoll));
+                userMessage.roll = roll;
+                await repository.saveStoryMessage({ ...((await repository.getStoryMessage(userMessage.id)) ?? userMessage), roll });
+              }
+            }
+          } catch (error) {
+            if (opts?.signal?.aborted) throw error;
+            console.warn("Dice check failed", error);
           }
         }
 
@@ -7664,6 +7836,7 @@ export function StoryEngineProvider({
         await hydrate(false);
         void syncStoryMoney(storyId);
         void syncStoryPhone(storyId);
+        void syncStoryHeat(storyId);
 
         return { message: assistantMessage };
       },
@@ -7709,6 +7882,8 @@ export function StoryEngineProvider({
     payStoryRecurring,
     syncStoryMoney,
     syncStoryPhone,
+    syncStoryHeat,
+    setStoryHeatLevel,
   ]);
 
   sendChatMessageRef.current = value.sendChatMessage;
