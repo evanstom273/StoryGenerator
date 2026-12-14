@@ -27,3 +27,19 @@ describe("titled speaker labels", () => {
     expect(rejoinSplitTitleLabels(text)).toBe(text);
   });
 });
+
+describe("speaker label shortening", () => {
+  it("shortens full names but keeps titles and descriptive labels whole", async () => {
+    const { normalizeSceneSpeakerLabel, normalizeSpeakerNamesInTranscript } = await import("../speakerLabels");
+    expect(normalizeSceneSpeakerLabel("Jake Peralta")).toBe("Jake");
+    expect(normalizeSceneSpeakerLabel('Jake "Jakey" Peralta')).toBe("Jake");
+    expect(normalizeSceneSpeakerLabel("Nurse Gwen")).toBe("Nurse Gwen");
+    expect(normalizeSceneSpeakerLabel("Officer Dan")).toBe("Officer Dan");
+    expect(normalizeSceneSpeakerLabel("Dr. Henderson")).toBe("Dr. Henderson");
+    expect(normalizeSceneSpeakerLabel("Older officer")).toBe("Older officer");
+    expect(normalizeSceneSpeakerLabel("Paramedic 2")).toBe("Paramedic 2");
+    expect(normalizeSpeakerNamesInTranscript('Officer Dan: "Hi."\nPassenger officer: "Hey."\nJake Peralta: "Noice."')).toBe(
+      'Officer Dan: "Hi."\nPassenger officer: "Hey."\nJake: "Noice."',
+    );
+  });
+});

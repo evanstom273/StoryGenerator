@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.17.3";
+export const APP_VERSION = "4.17.4";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.17.4": {
+    title: "Nurse Gwen",
+    releasedAt: "2026-12-14T00:00:00+00:00",
+    fixed: [
+      "Speaker labels with a title or role keep it: \"Nurse Gwen\", \"Officer Dan\", \"Dr. Henderson\", \"Older officer\" and \"Paramedic 2\" no longer get cut down to their first word, both when a reply is saved and when it's shown. This is what turned two different officers into one \"Officer\". Full names still shorten to first names (\"Jake Peralta\" shows as Jake)",
+    ],
+    knownIssues: ["Labels already cut down in earlier replies were saved that way, so they stay as they are; edit them by hand if you want them back"],
+  },
   "4.17.3": {
     title: "Dr. Henderson, Officer Dan",
     releasedAt: "2026-12-14T00:00:00+00:00",
