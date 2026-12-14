@@ -64,3 +64,23 @@ export function resolvePlayerSceneLabelForRepairs(
   const legal = normalizeSceneSpeakerLabel(playerName);
   return legal && !isDeniedSpeakerLabel(legal) ? legal : null;
 }
+
+
+/** Titles written with a full stop ("Dr. Henderson"); that stop never ends a sentence. */
+export const TITLE_ABBREVIATIONS = "Dr|Mr|Mrs|Ms|Mx|Prof|Sgt|Lt|Capt|Cpt|Cmdr|Det|Insp|Supt|Off|Rev|Fr|Sr|Jr|St|Gen|Col|Maj|Adm|Hon|Pres|Gov|Sen|Rep|Amb|Pvt|Cpl|Pte";
+
+const SPLIT_TITLE = new RegExp(
+	`([^\\n]*?\\S)?[ \\t]*\\b(${TITLE_ABBREVIATIONS})\\.[ \\t]*\\n+[ \\t]*([A-Z][\\w'’-]*(?:[ \\t]+[A-Z][\\w'’-]*){0,2})[ \\t]*:`,
+	"g",
+);
+
+/**
+ * Repairs speaker labels split at a title's full stop ("Dr.\n\nHenderson:" back to
+ * "Dr. Henderson:"), including a stray "Dr." left at the end of the line before.
+ */
+export function rejoinSplitTitleLabels(text: string): string {
+	if (!/\.[ \t]*\n/.test(text)) return text;
+	return text.replace(SPLIT_TITLE, (_full, before: string | undefined, title: string, name: string) =>
+		before ? `${before}\n\n${title}. ${name}:` : `${title}. ${name}:`,
+	);
+}

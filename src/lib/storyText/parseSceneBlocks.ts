@@ -1,5 +1,5 @@
 import { parseActionSegments, type StoryTextSegment } from "./parseActionSegments";
-import { isDeniedSpeakerLabel, isPossessiveSpeakerLabel } from "./speakerLabels";
+import { isDeniedSpeakerLabel, isPossessiveSpeakerLabel, rejoinSplitTitleLabels } from "./speakerLabels";
 import { findSpeakerColonIndex, looksLikeClockTimeFragment, repairClockTimeColonCorruption } from "./clockTimeInProse";
 import { sanitizeNarratorInnerContent } from "./narratorBlockRepair";
 
@@ -239,7 +239,8 @@ function parseInlineSpeakerLine(line: string) {
 }
 
 export function parseSceneBlocks(content: string): SceneBlock[] {
-  const lines = content.replace(/\r\n/g, "\n").split("\n");
+  // Older replies had "Dr. Henderson:" split at the title's full stop; join it back.
+  const lines = rejoinSplitTitleLabels(content.replace(/\r\n/g, "\n")).split("\n");
   const blocks: Array<{ speakerLabel?: string; text: string }> = [];
   let currentSpeaker: string | undefined;
   let buffer: string[] = [];

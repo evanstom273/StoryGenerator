@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.17.2";
+export const APP_VERSION = "4.17.3";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.17.3": {
+    title: "Dr. Henderson, Officer Dan",
+    releasedAt: "2026-12-14T00:00:00+00:00",
+    fixed: [
+      "Speaker labels with a title (Dr. Henderson, Mrs. Okafor, Sgt. Diaz) are no longer split at the title's full stop, which left \"Dr.\" stranded in the narration. Replies already split that way display correctly too",
+      "Minor characters get labels that tell them apart: no more two people both called \"Officer:\". Known names are used with their title (\"Officer Dan:\", \"Nurse Higgins:\"), otherwise a distinct label (\"Older officer:\", \"Paramedic 2:\")",
+      "The index records every place a scene is set, including crime scenes, stashes, hideouts and streets where something big happened, with smaller spots (a gym's side alley) as rooms",
+      "The index records anyone who has a real scene with your character, even once and even unnamed, under a descriptive name (\"VCPD officer Dan\", \"Hit-and-run driver\") until the story names them",
+    ],
+    knownIssues: ["Rebuild the index in Story State to apply the new places and characters to chapters already indexed"],
+  },
   "4.17.2": {
     title: "Fair Dice",
     releasedAt: "2026-12-14T00:00:00+00:00",
