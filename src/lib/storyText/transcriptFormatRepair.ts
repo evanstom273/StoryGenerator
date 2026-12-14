@@ -1,4 +1,4 @@
-import { isDeniedSpeakerLabel } from "./speakerLabels";
+import { isDeniedSpeakerLabel, rejoinSplitTitleLabels, TITLE_ABBREVIATIONS } from "./speakerLabels";
 import { repairNarratorBlocks } from "./narratorBlockRepair";
 import { repairSpeakerLabelArtifacts } from "./exportCleaner";
 import {
@@ -50,17 +50,25 @@ function wrapAction(value: string) {
 }
 
 /** Split run-on lines where multiple speaker headers appear on one physical line. */
+const ENDS_WITH_TITLE = new RegExp(`\\b(?:${TITLE_ABBREVIATIONS})$`);
+const INLINE_TITLED_LABEL = new RegExp(
+	`([.!?…*])\\s+((?:${TITLE_ABBREVIATIONS})\\.\\s+[A-Z][a-zA-Z'’-]{0,30}):\\s+`,
+	"g",
+);
+const quoteOpenBefore = (source: string, offset: number) => /["“”'‘’][^"“”'‘’]*$/.test(source.slice(Math.max(0, offset - 48), offset));
+
 export function repairInlineSpeakerBoundaries(text: string) {
-	return normalizeNewlines(text).replace(
-		/([.!?…*])\s+((?:[A-Z][a-zA-Z''-]{0,30}|Narrator)):\s+/g,
-		(full, punct, name, offset, source) => {
-			const before = source.slice(Math.max(0, offset - 48), offset);
-			if (/["“”'‘’][^"“”'‘’]*$/.test(before)) {
-				return full;
-			}
+	return rejoinSplitTitleLabels(normalizeNewlines(text))
+		// "…opens.* Dr. Henderson: …" starts a new line at the title, keeping it whole.
+		.replace(INLINE_TITLED_LABEL, (full, punct: string, label: string, offset: number, source: string) =>
+			quoteOpenBefore(source, offset) ? full : `${punct}\n\n${label}: `,
+		)
+		.replace(/([.!?…*])\s+((?:[A-Z][a-zA-Z''-]{0,30}|Narrator)):\s+/g, (full, punct, name, offset, source) => {
+			if (quoteOpenBefore(source, offset)) return full;
+			// The full stop of a title ("Dr. Henderson:") isn't a sentence end.
+			if (punct === "." && ENDS_WITH_TITLE.test(source.slice(Math.max(0, offset - 8), offset))) return full;
 			return `${punct}\n\n${name}: `;
-		},
-	);
+		});
 }
 
 const ORPHAN_ACTION_LINE =

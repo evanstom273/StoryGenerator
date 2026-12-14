@@ -22,7 +22,8 @@ import type { AIChatMessage } from "../ai/types";
  */
 const BASELINE_CHARS = {
   player: { sceneDirection: 18_120, total: 19_683 },
-  director: { sceneDirection: 19_571, total: 20_277 },
+  // +157 (4.17.3): distinct labels for minor characters (no two bare "Officer:" labels).
+  director: { sceneDirection: 19_571, total: 20_434 },
 };
 
 const NOW = "2026-01-01T00:00:00.000Z";
