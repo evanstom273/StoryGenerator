@@ -65,6 +65,8 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
   // Regular payment editing
   const [recurringEdit, setRecurringEdit] = useState<{ id?: string; label: string; amount: string; direction: "in" | "out"; walletId: string } | null>(null);
   const [showUndone, setShowUndone] = useState(false);
+  // Usual prices
+  const [priceEdit, setPriceEdit] = useState<{ id?: string; label: string; amount: string } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -384,6 +386,81 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
                         Cancel
                       </Button>
                       <Button type="button" size="sm" onClick={() => void saveRecurring()} disabled={!recurringEdit.label.trim() || !parseAmount(recurringEdit.amount)}>
+                        Save
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </Card>
+
+          {/* Usual prices */}
+          <Card
+            title="Usual prices"
+            action={
+              <button type="button" className="text-[11px] font-medium text-accent-soft hover:text-accent" onClick={() => setPriceEdit({ label: "", amount: "" })}>
+                + Add
+              </button>
+            }
+          >
+            <div className="space-y-1.5">
+              {(money.prices ?? []).length === 0 && !priceEdit ? (
+                <p className="text-[12px] leading-snug text-ink-muted">
+                  Things with a set price in this story, like a Pay 'n' Spray or a bus fare. When the story has one happen without naming a price, it's charged automatically.
+                </p>
+              ) : null}
+              {(money.prices ?? []).map((price) =>
+                priceEdit?.id === price.id ? null : (
+                  <button
+                    key={price.id}
+                    type="button"
+                    className="flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left hover:bg-panel-muted/30"
+                    onClick={() => setPriceEdit({ id: price.id, label: price.label, amount: coins ? formatMoney(price.amount, money) : String(price.amount) })}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{price.label}</span>
+                    <span className="shrink-0 text-[13px] font-semibold tabular-nums text-ink-soft">{formatMoney(price.amount, sym)}</span>
+                  </button>
+                ),
+              )}
+              {priceEdit ? (
+                <div className="space-y-2 rounded-[8px] border border-divider/40 bg-panel-muted/20 p-2.5">
+                  <input autoFocus className={inputClass} placeholder="e.g. Pay 'n' Spray" value={priceEdit.label} onChange={(e) => setPriceEdit({ ...priceEdit, label: e.target.value })} />
+                  <input className={inputClass} inputMode={amountInputMode} placeholder={`Price (${amountHint})`} value={priceEdit.amount} onChange={(e) => setPriceEdit({ ...priceEdit, amount: e.target.value })} />
+                  <div className="flex items-center gap-2">
+                    {priceEdit.id ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="text-rose-400 hover:text-rose-300"
+                        onClick={() => {
+                          void update((current) => ({ ...current, prices: (current.prices ?? []).filter((p) => p.id !== priceEdit.id) }));
+                          setPriceEdit(null);
+                        }}
+                      >
+                        Delete
+                      </Button>
+                    ) : null}
+                    <div className="ml-auto flex gap-2">
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setPriceEdit(null)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!priceEdit.label.trim() || !parseAmount(priceEdit.amount)}
+                        onClick={() => {
+                          const amount = Math.abs(parseAmount(priceEdit.amount) ?? 0);
+                          if (!priceEdit.label.trim() || !amount) return;
+                          void update((current) => {
+                            const prices = current.prices ?? [];
+                            const entry = { id: priceEdit.id ?? createEntityId("price"), label: priceEdit.label.trim(), amount };
+                            return { ...current, prices: priceEdit.id ? prices.map((p) => (p.id === priceEdit.id ? entry : p)) : [...prices, entry] };
+                          });
+                          setPriceEdit(null);
+                        }}
+                      >
                         Save
                       </Button>
                     </div>

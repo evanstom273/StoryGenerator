@@ -305,7 +305,7 @@ export function isMoneyNote(message: Pick<StoryMessage, "role" | "content">): bo
 }
 
 const MONEY_WORDS =
-  /[£$€¥]|\b\d+(?:\.\d+)?\s?(?:p|pence|quid|bucks?|dollars?|pounds?|euros?|cents?|grand)\b|\b(?:pay|pays|paid|paying|payment|cost|costs|price|priced|buy|buys|bought|buying|purchase[ds]?|spend|spends|spent|owe[ds]?|owing|lend|lent|borrow(?:ed)?|cash|money|wallet|purse|tip|tipped|allowance|pocket money|wages?|salary|payday|paycheck|paycheque|rent|bills|the bill|refund(?:ed)?|fees?|afford|expensive|broke|skint|savings|bank|debit|credit card|venmo|transfer(?:red)?|deposit(?:ed)?|withdr[ae]w|atm|invoice|receipt|checkout|till|cashier|sold|sell|sells|selling|winnings|lottery|bribe|that'?ll be|comes to|how much|keep the change|on the house)\b/i;
+  /[£$€¥]|\b\d+(?:\.\d+)?\s?(?:p|pence|quid|bucks?|dollars?|pounds?|euros?|cents?|grand)\b|\b(?:pay|pays|paid|paying|payment|cost|costs|price|priced|buy|buys|bought|buying|purchase[ds]?|spend|spends|spent|owe[ds]?|owing|lend|lent|borrow(?:ed)?|cash|money|wallet|purse|tip|tipped|allowance|pocket money|wages?|salary|payday|paycheck|paycheque|rent|bills|the bill|refund(?:ed)?|fees?|afford|expensive|broke|skint|savings|bank|debit|credit card|venmo|transfer(?:red)?|deposit(?:ed)?|withdr[ae]w|atm|invoice|receipt|checkout|till|cashier|sold|sell|sells|selling|winnings|lottery|bribe|that'?ll be|comes to|how much|keep the change|on the house|hundred|thousand|grand|payout|paid out|wire[ds]?|account|balance|landed|cleared|tab)\b/i;
 
 /** Cheap gate so most replies never trigger a money call. */
 export function mentionsMoney(text: string, extraWords: string[] = []): boolean {
@@ -429,6 +429,8 @@ export function buildMoneyExtractionPrompt(
     "- Use the exact amount the story states (\"eight-fifty\" = 8.5). If money clearly moved but no amount is said, estimate a realistic amount for the setting and its currency.",
     "- A price that's quoted but not paid yet goes in pending, not transactions. When a listed pending charge is paid, put its id in settlePending (and add the transaction). If the purchase is abandoned, put its id in dropPending.",
     "- If the story says a listed regular payment has arrived or gone out (\"my allowance has gone in\", \"three days later, payday\", \"rent came out\"), add it to paydays with its id. Leave amount out to pay the listed amount. Only include a different amount when the TURN (the player's or Director's own words) states it; a different figure that appears only in the Reply is not authoritative, so ignore it. Never pay one marked ALREADY PAID.",
+    "- The player's own turn counts as much as the reply: if their turn says money arrived, was paid or was spent (in first person, \"I check my phone, the eighty-five hundred lands\", or as a Director note), that's a transaction. Spelled-out amounts count (\"eighty-five hundred\" = 8500, \"two grand\" = 2000).",
+    "- Usual prices: if the story has one of the listed usual-price things happen (\"he resprays the car\" for a Pay 'n' Spray) and nobody names a different price, charge the usual price. A price the story or the player states overrides it.",
     "- Wallet names must match the list. Ignore money that only other characters (not listed) spend, hypotheticals, prices people merely talk about, and anything already reflected in the balances.",
     "- Usually nothing changes: then return empty arrays.",
     'Return exactly: {"transactions":[{"wallet":"","amount":0,"reason":""}],"pending":[{"wallet":"","description":"","amount":0}],"settlePending":[],"dropPending":[],"paydays":[{"recurringId":"","amount":0}]}',
@@ -442,6 +444,8 @@ export function buildMoneyExtractionPrompt(
     pending,
     "Regular payments:",
     recurring,
+    "Usual prices:",
+    (state.prices ?? []).length ? (state.prices ?? []).map((price) => `- ${price.label}: ${formatMoney(price.amount, sym)}`).join("\n") : "None set",
     "",
     "Turn:",
     candidate.turnText.trim() || "(none)",
@@ -610,11 +614,13 @@ export function formatMoneyForPrompt(state: StoryMoneyState): string {
   const regular = state.recurring.map(
     (r) => `- ${r.label}: ${formatMoney(r.amount, sym, { signed: true })} for ${state.wallets.find((w) => w.id === r.walletId)?.name ?? "?"}`,
   );
+  const prices = (state.prices ?? []).map((price) => `- ${price.label}: ${formatMoney(price.amount, sym)}`);
   return [
     ...lines,
     ...(regular.length
       ? ["Regular payments (these are the amounts; don't change them unless the player says so):", ...regular]
       : []),
+    ...(prices.length ? ["Usual prices in this story (use these when they come up):", ...prices] : []),
     "These are the real balances. Characters can't spend money they don't have: a card can decline, someone can come up short or ask to borrow. Don't announce balances unless it's natural to the scene.",
   ].join("\n");
 }

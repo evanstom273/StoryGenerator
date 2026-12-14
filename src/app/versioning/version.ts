@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.17.0";
+export const APP_VERSION = "4.17.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.17.1": {
+    title: "Usual Prices",
+    releasedAt: "2026-12-14T00:00:00+00:00",
+    added: [
+      "Usual prices in the money panel (a Pay 'n' Spray at $150, a bus fare): when the story has one happen without naming a price, it's charged automatically. The story AI knows them too",
+    ],
+    fixed: [
+      "Money you write into your own turn in first person (\"I check my phone, the eighty-five hundred lands\") is picked up, not just Director notes. Spelled-out amounts (\"eighty-five hundred\", \"two grand\") now count",
+    ],
+    knownIssues: [],
+  },
   "4.17.0": {
     title: "Dice and Heat",
     releasedAt: "2026-12-14T00:00:00+00:00",

@@ -257,6 +257,14 @@ export interface StoryMoneyEntry {
   undoneAt?: Timestamp;
 }
 
+export interface StoryUsualPrice {
+  id: EntityId;
+  /** What it is: "Pay 'n' Spray", "Bus fare", "Coffee at Rosie's". */
+  label: string;
+  /** What it costs (positive). */
+  amount: number;
+}
+
 export interface StoryRecurringPayment {
   id: EntityId;
   walletId: EntityId;
@@ -307,6 +315,8 @@ export interface StoryMoneyState {
   wallets: StoryWallet[];
   ledger: StoryMoneyEntry[];
   recurring: StoryRecurringPayment[];
+  /** Usual prices ("Pay 'n' Spray: $150"): charged automatically when the story has it happen without naming a price. */
+  prices?: StoryUsualPrice[];
   pending: StoryPendingCharge[];
   /** messageId -> content hash of replies already checked for money. */
   processed: Record<EntityId, string>;
