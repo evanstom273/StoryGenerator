@@ -25,6 +25,7 @@ import { formatStoryImportedCharactersForPrompt } from "../storyImportedCharacte
 import { buildDirectorIndexedMemory } from "./storyIndexRetrieval";
 import { formatMoneyForPrompt } from "../storyMoney";
 import { formatSystemsForStoryAI } from "../storySystems";
+import { DICE_GM_GUIDANCE, formatHeatForStoryAI, formatRollForStoryAI } from "../storyDice";
 import { detectRunningBits, formatRunningBitsNudge } from "./runningBits";
 import {
   formatAuthorDirectiveStateForPrompt,
@@ -322,6 +323,12 @@ export function buildStoryChatContext({
     : null;
 
   const moneyBlock = story.money?.enabled ? formatMoneyForPrompt(story.money) : "";
+  // Experimental dice: the roll on the player's latest turn binds this reply.
+  const latestUserTurn = [...sortByTimestampAsc(recentMessages)].reverse().find((message) => message.role === "user");
+  const diceBlock = story.experiments?.dice
+    ? [DICE_GM_GUIDANCE, latestUserTurn?.roll ? formatRollForStoryAI(latestUserTurn.roll) : ""].filter(Boolean).join("\n\n")
+    : "";
+  const heatBlock = story.experiments?.heat ? formatHeatForStoryAI(story.heat ?? { level: 0, history: [], processed: {} }) : "";
   const systemsBlock = formatSystemsForStoryAI(
     storyIndex ?? null,
     story.experiments,
@@ -641,6 +648,8 @@ export function buildStoryChatContext({
     ...(systemsBlock
       ? [{ role: "system" as const, content: `Story Systems (tracked by StoryEngine)\n\n${systemsBlock}` }]
       : []),
+    ...(heatBlock ? [{ role: "system" as const, content: `Police Heat (tracked by StoryEngine)\n\n${heatBlock}` }] : []),
+    ...(diceBlock ? [{ role: "system" as const, content: `Dice (binding)\n\n${diceBlock}` }] : []),
     ...(directorIntentBlock
       ? [{ role: "system" as const, content: `Director Intent\n\n${directorIntentBlock}` }]
       : []),

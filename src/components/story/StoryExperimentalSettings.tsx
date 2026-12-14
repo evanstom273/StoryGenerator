@@ -9,6 +9,16 @@ const SYMBOLS = ["£", "$", "€", "¥"];
 /** Story Settings → Experimental. Money is per story and off by default. */
 const SYSTEMS: Array<{ key: keyof StoryExperiments; title: string; blurb: string }> = [
   {
+    key: "dice",
+    title: "Dice",
+    blurb: "Risky attempts get a roll (2d6 + a skill bonus): 10+ it works, 7–9 it works with a cost, 6 or less it fails and things get worse. A roll card shows under your turn, regenerating keeps the roll, and the story AI pushes back like a game master. Turns that look like attempts cost a small extra AI call.",
+  },
+  {
+    key: "heat",
+    title: "Heat",
+    blurb: "Police wanted stars (0–5) on the bottom bar. Crimes and chases raise them; laying low, a Pay 'n' Spray, ditching the car or paying someone off lowers them. High heat makes police-related rolls harder. Replies that mention police or crime cost a small extra AI call.",
+  },
+  {
     key: "bets",
     title: "Bets",
     blurb: "Real wagers with agreed stakes, in Story State. Money bets pay out between wallets when settled (if Money is on); other stakes become an open thread until they're paid.",
@@ -74,7 +84,7 @@ function StorySystemsToggles({ story }: { story: Story }) {
         </div>
       ))}
       <p className="text-[10px] leading-snug text-ink-muted">
-        These four are filled in by the story index as it updates, so they don't cost extra AI calls. Run Update or Rebuild in Story State to catch up on earlier chapters.
+        Bets, scoreboards, health and the phone are filled in by the story index as it updates, so they don't cost extra AI calls. Run Update or Rebuild in Story State to catch up on earlier chapters.
       </p>
     </>
   );

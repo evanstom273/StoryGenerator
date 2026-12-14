@@ -8,9 +8,22 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.16.9";
+export const APP_VERSION = "4.17.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.17.0": {
+    title: "Dice and Heat",
+    releasedAt: "2026-12-14T00:00:00+00:00",
+    added: [
+      "Dice (Story Settings → Experimental): risky attempts get a roll, 2d6 plus a skill bonus StoryEngine judges from the character sheet. 10+ it works, 7–9 it works with a real cost, 6 or less it fails and things get worse. A roll card shows under your turn with the dice, the bonus and why",
+      "Director notes stage the attempt, the dice decide it: writing \"it works\" no longer guarantees it. Tap 🎲 Roll next to Send to force a roll for a turn",
+      "Regenerating a reply keeps the roll; only deleting your turn clears it",
+      "With dice on, the story AI acts like a game master: it adds its own complications, makes you earn escape routes, and keeps consequences (injuries, losses, getting caught; never killing your character outright)",
+      "Heat: police wanted stars (0–5) on the bottom bar. Crimes and chases raise them; laying low, a Pay 'n' Spray, ditching the car or paying someone off lowers them. Tap the stars to see why or set them by hand. High heat makes police-related rolls harder, and deleting or regenerating a reply undoes the heat it caused",
+      "ChatGPT and Claude see rolls in the transcript and the heat level through the AI connection",
+    ],
+    knownIssues: ["Turns that look like attempts cost a small extra AI call for the dice, and replies mentioning police or crime a small one for heat"],
+  },
   "4.16.9": {
     title: "No Cut-Off in the AI Connection",
     releasedAt: "2026-12-13T00:00:00+00:00",
