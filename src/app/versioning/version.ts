@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.17.1";
+export const APP_VERSION = "4.17.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.17.2": {
+    title: "Fair Dice",
+    releasedAt: "2026-12-14T00:00:00+00:00",
+    fixed: [
+      "When your turn writes how an attempt ends, the dice now treat that as what you were hoping for: a success plays it as written, a success with a cost adds the cost, and a miss keeps your setup and the spirit of the scene but turns the ending against you, in proportion and moving the story forward, never punishing you or derailing your plans",
+      "The roll sits right next to your turn for the story AI, so it can't be missed",
+    ],
+    added: ["The dice button next to Send now has three settings for the next turn: Dice: auto (StoryEngine decides), Roll this, and No roll (write it your way, no dice)"],
+    knownIssues: [],
+  },
   "4.17.1": {
     title: "Usual Prices",
     releasedAt: "2026-12-14T00:00:00+00:00",
