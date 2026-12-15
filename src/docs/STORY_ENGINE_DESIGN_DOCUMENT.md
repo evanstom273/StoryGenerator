@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.17.5  
+**Application version:** 4.17.6  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -1091,11 +1091,14 @@ Wiki URLs are fetched through allorigins (`src/lib/ingestion/fetchHtml.ts`), red
 
 | Tab | Content |
 |-----|---------|
-| `theme` | Accent themes, skins, text size, version, changelog, design document download |
-| `ai` | Provider, API keys, per-role models, max concurrent tasks, ElevenLabs key |
-| `data` | Workspace backup and restore, per-item export and import, auto-backup schedule, cloud sync, cloud backups and the AI connection |
-| `storage` | IndexedDB stats, bulk delete |
-| `tutorial` | Onboarding tutorial |
+| `appearance` | Skins, accent themes, text size |
+| `ai` | Provider, API keys, per-role models, thinking level, max concurrent tasks, Validate Connection, and a Voices section (ElevenLabs key) |
+| `stories` | Automatic indexing cadence |
+| `cloud` | Cloud sync, cloud backups, the AI connection, and a link to the Vault |
+| `data` | Workspace backup and restore, auto-backup schedule, per-item export and import, storage stats, bulk delete |
+| `about` | Version, changelog, design document download, tutorial |
+
+There is no Save button: every setting saves as it changes (API keys save a moment after you stop typing). `?tab=` accepts the current ids and the old ones (`theme`, `storage`, `tutorial`).
 
 ### 24.2 Per-story settings
 
