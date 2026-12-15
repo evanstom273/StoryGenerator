@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.21.1";
+export const APP_VERSION = "4.21.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.21.2": {
+    title: "The roll counts",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "The story now follows the roll on the turn it's answering. It was only being shown the turn before's roll (or none), so a \"success with a cost\" could come out as a clean win. This affected Dice since it launched",
+      "Roll cards show in the card view (with Copy, Edit and Delete on each message), not only in reading view and skins",
+      "Any fight now counts as at least a light danger, so failing one costs health with RPG resources on",
+      "Health lost to a roll shows in the Party pop-up, together with anything the reply changed",
+    ],
+    knownIssues: ["Regenerating a reply keeps the roll it had; to roll again, send the turn again"],
+  },
   "4.21.1": {
     title: "Jumped",
     releasedAt: "2026-12-15T00:00:00+00:00",

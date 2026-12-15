@@ -344,3 +344,29 @@ describe("contextBuilder adult-content policy", () => {
     expect(direction).not.toContain("mature fiction (non-graphic)");
   });
 });
+
+describe("dice binding", () => {
+  const roll = { attempt: "Fend off the attacker", dice: [3, 3] as [number, number], modifier: 3, total: 9, outcome: "mixed" as const, rolledAt: "2026-12-15T00:00:00Z" };
+  const text = (latestUserRoll: typeof roll | null | undefined, recentMessages: StoryMessage[] = []) =>
+    buildStoryChatContext({
+      universe,
+      story: { ...story, experiments: { dice: true } },
+      playerCharacter,
+      imports: [],
+      summaries: [],
+      recentMessages,
+      latestUserMessage: "Director: *Jamie gets jumped and gets into a fight.*",
+      latestUserRoll,
+    })
+      .map((message) => message.content)
+      .join("\n");
+
+  it("the reply is bound by the roll on the turn it answers", () => {
+    expect(text(roll)).toContain("SUCCESS WITH A COST");
+  });
+
+  it("an unrolled turn never picks up an older turn's roll", () => {
+    const older = { id: "old", storyId: story.id, role: "user" as const, content: "I pick the lock.", timestamp: "2026-12-14T00:00:00Z", roll: { ...roll, attempt: "Pick the lock", outcome: "miss" as const } };
+    expect(text(null, [older as StoryMessage])).not.toContain("The player's attempt was rolled");
+  });
+});

@@ -95,10 +95,10 @@ export function buildDiceJudgePrompt(params: {
         : "- modifier from -2 to +2 from the character's skills and the situation (+2 their speciality, +1 good at it or good conditions, 0 average, -1 weak at it or bad conditions, -2 badly out of their depth). reason: one short line saying why (\"Key cloning is his speciality: +2\").",
       "- policeMatter: true if police are involved or could notice (a chase, a robbery, a theft in public).",
       params.askDanger
-        ? '- danger: how badly failing could physically hurt them: "none" (talking, sneaking where nobody fights back, picking a lock), "light" (a scuffle, a fall), "heavy" (a real fight, a dangerous jump), "severe" (a dragon, a gunfight, a burning building).'
+        ? '- danger: how badly failing could physically hurt them: "none" (talking, sneaking where nobody fights back, picking a lock), "light" (a scuffle, a fall, a shove), "heavy" (a real fight, anyone with a weapon, a dangerous jump), "severe" (a dragon, a gunfight, a burning building). Any fight is at least "light".'
         : "",
       "",
-      `Return: { "risky": true, "attempt": "...", "modifier": 0, "reason": "...", "policeMatter": false${sheet ? ', "attribute": "...", "skill": "..."' : ""}${params.askDanger ? ', "danger": "none"' : ""} }`,
+      `Return: { "risky": true, "attempt": "...", "modifier": 0, "reason": "...", "policeMatter": false${sheet ? ', "attribute": "...", "skill": "..."' : ""}${params.askDanger ? ', "danger": "none | light | heavy | severe"' : ""} }`,
     ]
       .filter((line) => line !== "")
       .join("\n"),
