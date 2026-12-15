@@ -1,3 +1,4 @@
+import { tidyIdentities } from "../../lib/storyIdentity";
 import { applyMechanics, buildMechanicsCheckPrompt, carryRpgIntoSequel, createRpgState, quickSetupRpgState, findMember, mentionsMechanics, parseMechanicsCheck, reconcileRpg, recordRpgChange, restChanges, rollBonuses, rollDamage, type MechanicsResult } from "../../lib/storyRpg";
 import { addScheduleChange, buildScheduleCheckPrompt, createScheduleState, currentCalendar, describeDay, mentionsTime, nextOccurrence, parseScheduleCheck, reconcileSchedule, type ScheduleRun } from "../../lib/storySchedule";
 import { buildQuickSetupPrompt, parseQuickSetup, quickSetupIndexEntries, quickSetupMoneyState, quickSetupWantsSchedule, type QuickSetupDraft } from "../../lib/storyQuickSetup";
@@ -551,6 +552,8 @@ interface StoryEngineContextValue {
   scheduleNotice: { storyId: string; title?: string; lines: string[]; at: number } | null;
   /** RPG: undoes changes from edited or deleted turns and reads the newest exchange (runs after replies, edits and deletes). */
   syncStoryRpg: (storyId: string) => Promise<void>;
+  /** Sweeps a renamed character's old name out of the rest of the story's index (no AI). */
+  tidyStoryIndexIdentities: (storyId: string) => Promise<void>;
   /** RPG: change the party by hand. */
   updateStoryRpg: (storyId: string, update: (current: StoryRpgState) => StoryRpgState | undefined) => Promise<void>;
   /** RPG: switch the character sheet, resources or inventory on or off (the first one on sets up the party). */
@@ -3461,6 +3464,21 @@ export function StoryEngineProvider({
       }
     },
     [getNormalizedAISettings, repository, resolveAIProfile, writeStoryRpg],
+  );
+
+  /** Sweeps a renamed character's old name out of the rest of the index (no AI; runs when a story opens). */
+  const tidyStoryIndexIdentities = useCallback(
+    async (storyId: string) => {
+      const [story, index] = await Promise.all([repository.getStory(storyId), repository.getStoryIndex(storyId)]);
+      if (!story || !index) return;
+      const sheetIds = [story.playerCharacterId, ...(story.importedCharacterIds ?? [])];
+      const sheets = (await Promise.all(sheetIds.map((id) => repository.getPlayerCharacter(id)))).filter((s): s is PlayerCharacter => Boolean(s));
+      const tidied = tidyIdentities(index, sheets);
+      if (tidied === index) return;
+      const saved = await repository.saveStoryIndex(tidied);
+      setStoryIndexes((current) => [...current.filter((item) => item.storyId !== storyId), saved]);
+    },
+    [repository],
   );
 
   /** RPG: change a story's RPG state by hand (stats, items, resources, party). */
@@ -6590,6 +6608,7 @@ export function StoryEngineProvider({
       syncStoryRpg,
       updateStoryRpg,
       setStoryRpgSystem,
+      tidyStoryIndexIdentities,
       queueGuidedChapterJob,
       cancelGuidedChapterGeneration,
       generateGuidedChapterPlan,
@@ -8374,6 +8393,7 @@ export function StoryEngineProvider({
     syncStoryRpg,
     updateStoryRpg,
     setStoryRpgSystem,
+    tidyStoryIndexIdentities,
   ]);
 
   sendChatMessageRef.current = value.sendChatMessage;
