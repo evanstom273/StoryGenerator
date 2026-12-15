@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.18.2  
+**Application version:** 4.19.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -856,7 +856,8 @@ Per-story systems, all **off by default**, switched on in Story Settings → Exp
 
 Real wagers with agreed stakes (`StoryIndexBet`): parties, stakes, money amount, status (open, settled, off), winner and loser.
 
-- A settled **money** bet pays out between wallets once (`payOutBets`, keyed by `betKey` in `money.betsPaid`), skipped if the money check already caught the cash changing hands.
+- A settled **money** bet pays out between wallets once (`payOutBets`, keyed by `betKey` in `money.betsPaid`), skipped if the money check already caught the cash changing hands. Wallets are matched to people by name, first name, or an owner's name ("Mia's savings account"), preferring a personal account.
+- A bet can be **linked to a scoreboard** (`settleBoard`, `settlePoints`): `settleBetsFromScoreboards` settles it when the winner's score (anyone's, with no winner set) reaches the target. It runs on every index save, so taps and indexer points both count. A hand save pays out straight away; an indexer settle pays out at the next money check.
 - A settled bet with **other stakes** ("a week of washing up") opens a thread for the loser until it's paid (`deriveSystemThreads`).
 
 ### 16.3 Scoreboards

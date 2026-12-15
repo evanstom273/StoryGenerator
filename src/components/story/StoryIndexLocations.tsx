@@ -121,7 +121,7 @@ function PinnableSection<T extends PinnableEntry>(
     };
     for (const field of config.fields) {
       const value = entry[field.key] as unknown;
-      base[field.key] = Array.isArray(value) ? value.join("\n") : typeof value === "string" ? value : "";
+      base[field.key] = Array.isArray(value) ? value.join("\n") : typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
     }
     return base;
   };
@@ -314,7 +314,7 @@ function PinnableSection<T extends PinnableEntry>(
                     )}
                     {detailFields.map((field) => {
                       const value = entry[field.key] as unknown;
-                      const text = Array.isArray(value) ? value.join("; ") : typeof value === "string" ? value : "";
+                      const text = Array.isArray(value) ? value.join("; ") : typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
                       if (!text || field.inTag) return null;
                       return (
                         <div key={field.key} className="text-[11px] text-ink-muted">
@@ -611,15 +611,27 @@ const BET_CONFIG: SectionConfig<StoryIndexBet> = {
   statuses: ["open", "settled", "off"],
   inactiveStatus: "off",
   inactiveBadge: "called off",
-  pinnedNote: "Saved bets are pinned: your wording stays, but the indexer still settles it when the story does. A money stake (\"$5\") pays out between wallets if Money is on.",
+  pinnedNote: "Saved bets are pinned: your wording stays, but the indexer still settles it when the story does. A money stake (\"$5\") pays out between wallets if Money is on. Link it to a scoreboard and it settles itself when the winner's score gets there (anyone's, if there's no winner yet).",
   tag: (entry) => (entry.status === "settled" ? `${entry.winner ?? "?"} won` : undefined),
   fields: [
     { key: "stakes", label: "Stakes", kind: "text", placeholder: "$5, or a week of washing up", summary: true },
     { key: "parties", label: "Between (one per line)", kind: "list", multiline: true, placeholder: "Jamie\nMac" },
     { key: "winner", label: "Winner", kind: "text", narrow: true, placeholder: "Mac" },
     { key: "loser", label: "Loser", kind: "text", narrow: true, placeholder: "Jamie" },
+    { key: "settleBoard", label: "Settles on scoreboard (optional)", kind: "text", narrow: true, placeholder: "Mia's chores" },
+    { key: "settlePoints", label: "…when the winner reaches", kind: "text", narrow: true, placeholder: "5" },
   ],
   finalize: (entry) => {
+    // A scoreboard link needs both a board and a points target.
+    const board = typeof entry.settleBoard === "string" ? entry.settleBoard.trim() : "";
+    const points = Number(String(entry.settlePoints ?? "").replace(/[^0-9.]/g, ""));
+    if (board && Number.isFinite(points) && points > 0) {
+      entry.settleBoard = board;
+      entry.settlePoints = points;
+    } else {
+      delete entry.settleBoard;
+      delete entry.settlePoints;
+    }
     const amount = moneyFromStakes(String(entry.stakes ?? ""));
     if (amount) entry.amount = amount;
     else delete entry.amount;

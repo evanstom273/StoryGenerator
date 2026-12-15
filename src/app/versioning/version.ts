@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.18.2";
+export const APP_VERSION = "4.19.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.19.0": {
+    title: "Bets on the board",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    added: [
+      "A bet can settle itself off a scoreboard: fill in \"Settles on scoreboard\" and the points, and when the winner's score gets there the bet settles and a money stake pays out. Tapping + counts, and so do points the story adds. With no winner set, whoever reaches it first wins",
+    ],
+    fixed: [
+      "Settling a money bet by hand pays out straight away, instead of waiting for the next reply",
+    ],
+    knownIssues: ["When the indexer is the one that pushes the score over, the money moves at the next reply"],
+  },
   "4.18.2": {
     title: "Mia's savings account",
     releasedAt: "2026-12-15T00:00:00+00:00",
