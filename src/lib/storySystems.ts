@@ -483,6 +483,8 @@ export function mergePhone(
   chapterLabel?: string,
   /** When the texts all come from one transcript message (a live check of a reply). */
   sourceMessageId?: EntityId,
+  /** The revision of that message, so a regenerated reply's old texts can be told apart. */
+  sourceRevision?: number,
 ): StoryIndexPhoneChat[] {
   const chats = existing.map((c) => ({ ...c, aliases: [...c.aliases], members: [...c.members], messages: c.messages.map((m) => ({ ...m })), developments: [...c.developments], provenance: [...c.provenance] }));
   for (const found of extracted) {
@@ -524,7 +526,7 @@ export function mergePhone(
         from: message.from,
         text: message.text,
         ...(chapterLabel ? { chapter: chapterLabel } : {}),
-        ...(sourceMessageId ? { messageId: sourceMessageId } : {}),
+        ...(sourceMessageId ? { messageId: sourceMessageId, messageRevision: sourceRevision ?? 0 } : {}),
       });
     }
     // The same text sent twice in a row from the phone drawer (a double tap) is one text.
@@ -917,17 +919,19 @@ export function reconcileSentTexts(
  * Texts follow the transcript, like money does: a text whose message was deleted goes,
  * a text whose words were edited out of its message goes (unless they're found in
  * another message), and texts with no message yet get tied to where their words appear.
- * Texts sent from the phone are matched to their Director turn first.
+ * Texts sent from the phone are matched to their Director turn first. A text read from a
+ * reply that has since been regenerated goes unless the new reply still has its words.
  */
 export function reconcileTexts(
   chats: StoryIndexPhoneChat[],
-  transcript: Array<{ id: EntityId; role: string; content: string }>,
+  transcript: Array<{ id: EntityId; role: string; content: string; revision?: number }>,
 ): { chats: StoryIndexPhoneChat[]; changed: boolean } {
   const sent = reconcileSentTexts(
     chats,
     transcript.filter((m) => m.role === "user").map((m) => ({ id: m.id, content: m.content })),
   );
   const keys = new Map(transcript.map((m) => [m.id, looseKey(m.content)] as const));
+  const revisions = new Map(transcript.map((m) => [m.id, m.revision ?? 0] as const));
   const ordered = transcript.map((m) => ({ id: m.id, key: keys.get(m.id)! }));
   const findWords = (body: string) => (body ? ordered.find((m) => m.key.includes(body))?.id : undefined);
   let changed = sent.changed;
@@ -942,10 +946,15 @@ export function reconcileTexts(
           changed = touched = true;
           return [];
         }
+        const revision = revisions.get(text.messageId) ?? 0;
+        if (text.messageRevision !== undefined && text.messageRevision !== revision) {
+          changed = touched = true;
+          return body && source.includes(body) ? [{ ...text, quoted: true, messageRevision: revision }] : [];
+        }
         if (text.quoted && body && !source.includes(body)) {
           const moved = findWords(body);
           changed = touched = true;
-          return moved ? [{ ...text, messageId: moved }] : [];
+          return moved ? [{ ...text, messageId: moved, messageRevision: revisions.get(moved) ?? 0 }] : [];
         }
         if (!text.quoted && body && source.includes(body)) {
           changed = touched = true;
@@ -956,7 +965,7 @@ export function reconcileTexts(
       const found = findWords(body);
       if (!found) return [text];
       changed = touched = true;
-      return [{ ...text, messageId: found, quoted: true }];
+      return [{ ...text, messageId: found, quoted: true, messageRevision: revisions.get(found) ?? 0 }];
     });
     return touched ? { ...chat, messages } : chat;
   });

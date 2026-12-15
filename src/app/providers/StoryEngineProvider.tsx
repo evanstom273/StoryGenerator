@@ -3135,7 +3135,7 @@ export function StoryEngineProvider({
         }
         if (!found?.length) return;
         const latest = await repository.getStoryIndex(storyId);
-        const phone = reconcileTexts(mergePhone(latest?.phone ?? [], found, [reply.id], new Date().toISOString(), undefined, reply.id), messages).chats;
+        const phone = reconcileTexts(mergePhone(latest?.phone ?? [], found, [reply.id], new Date().toISOString(), undefined, reply.id, reply.revision ?? 0), messages).chats;
         await saveStoryIndexEntries(storyId, { phone: inOrder(phone) });
       } catch (error) {
         console.warn("Phone check failed", error);
