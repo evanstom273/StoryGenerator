@@ -377,7 +377,7 @@ export function StoryWorkspacePage() {
   const visibleScheduleNotice = scheduleNotice && scheduleNotice.storyId === storyId ? scheduleNotice : null;
   useEffect(() => {
     if (!visibleScheduleNotice) return;
-    const timer = window.setTimeout(() => dismissScheduleNotice(), 7000);
+    const timer = window.setTimeout(() => dismissScheduleNotice(), 12000);
     return () => window.clearTimeout(timer);
   }, [visibleScheduleNotice, dismissScheduleNotice]);
   /** Experimental dice for the next turn: StoryEngine decides, always roll, or never roll. */
@@ -1948,7 +1948,7 @@ export function StoryWorkspacePage() {
                   if (visibleScheduleNotice.title === "Party") setPartyOpen(true);
                   else setScheduleOpen(true);
                 }}
-                className="fixed bottom-16 left-1/2 z-[60] w-[min(92vw,26rem)] -translate-x-1/2 rounded-[12px] border border-divider/50 bg-app-elevated/95 px-3.5 py-2.5 text-left shadow-hero backdrop-blur"
+                className="fixed bottom-16 left-1/2 z-[90] w-[min(92vw,26rem)] -translate-x-1/2 rounded-[12px] border border-divider/50 bg-app-elevated/95 px-3.5 py-2.5 text-left shadow-hero backdrop-blur"
               >
                 <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">{visibleScheduleNotice.title ?? "Story Schedule"}</div>
                 {visibleScheduleNotice.lines.slice(0, 4).map((line, at) => (
