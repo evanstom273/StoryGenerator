@@ -4,7 +4,7 @@ import { CharacterVariantList } from "../components/characters/CharacterVariantL
 import { filterCharactersBySearch } from "../lib/characterSearch";
 import { CloudSyncPanel } from "../components/settings/CloudSyncPanel";
 import { strToU8, zipSync } from "fflate";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { cn } from "../utils/cn";
 import { PageHeader } from "../components/PageHeader";
 import { DatabaseIcon } from "../components/icons";
@@ -150,8 +150,34 @@ async function readSelectedFileAsText(file: File) {
   });
 }
 
+type SettingsTab = "appearance" | "ai" | "stories" | "cloud" | "data" | "about";
+
+/** Maps ?tab= values (including the old tab names) onto the current tabs. */
+function resolveSettingsTab(value: string | null): SettingsTab | null {
+  switch (value) {
+    case "appearance":
+    case "theme":
+      return "appearance";
+    case "ai":
+      return "ai";
+    case "stories":
+      return "stories";
+    case "cloud":
+      return "cloud";
+    case "data":
+    case "storage":
+      return "data";
+    case "about":
+    case "tutorial":
+      return "about";
+    default:
+      return null;
+  }
+}
+
 export function SettingsPage() {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const {
     aiSettings,
     saveAISettings,
@@ -197,7 +223,6 @@ export function SettingsPage() {
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
   const [backupFile, setBackupFile] = useState<File | null>(null);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
@@ -323,13 +348,15 @@ export function SettingsPage() {
 
   useDebouncedEffect(
     () => {
-      if (!aiSettings || isSaving) {
+      if (!aiSettings) {
         return;
       }
 
       if (
         activeProviderType === aiSettings.activeProviderType &&
-        roleModelMapsEqual(roleModels, buildRoleModelMaps(aiSettings))
+        roleModelMapsEqual(roleModels, buildRoleModelMaps(aiSettings)) &&
+        maxConcurrentBackgroundTasks ===
+          resolveMaxConcurrentBackgroundTasks(aiSettings.maxConcurrentBackgroundTasks)
       ) {
         return;
       }
@@ -340,19 +367,16 @@ export function SettingsPage() {
         indexingModels: roleModels.indexing,
         metachatModels: roleModels.metachat,
         creationModels: roleModels.creation,
+        maxConcurrentBackgroundTasks,
         indexingCadence,
       }).catch(() => {});
     },
     800,
-    [aiSettings, isSaving, activeProviderType, roleModels, indexingCadence],
+    [aiSettings, activeProviderType, roleModels, maxConcurrentBackgroundTasks, indexingCadence],
   );
 
   useDebouncedEffect(
     () => {
-      if (isSaving) {
-        return;
-      }
-
       const openaiKey = openaiKeyInput.trim();
       const geminiKey = geminiKeyInput.trim();
       const openrouterKey = openrouterKeyInput.trim();
@@ -381,7 +405,7 @@ export function SettingsPage() {
           setGeminiKeyInput("");
           setOpenrouterKeyInput("");
           setAnthropicKeyInput("");
-          setStatusMessage("AI settings saved locally.");
+          setStatusMessage("API key saved on this device.");
         })
         .catch((error) => {
           setErrorMessage(
@@ -391,7 +415,6 @@ export function SettingsPage() {
     },
     900,
     [
-      isSaving,
       activeProviderType,
       roleModels,
       openaiKeyInput,
@@ -412,42 +435,6 @@ export function SettingsPage() {
 
     return <Badge variant="accent">Configured</Badge>;
   }, [anthropicConfigured, geminiConfigured, openaiConfigured, openrouterConfigured]);
-
-  async function handleSave() {
-    setIsSaving(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
-
-    try {
-      await saveAISettings({
-        activeProviderType,
-        apiKeys: {
-          openai: openaiKeyInput.trim() ? openaiKeyInput : undefined,
-          gemini: geminiKeyInput.trim() ? geminiKeyInput : undefined,
-          openrouter: openrouterKeyInput.trim() ? openrouterKeyInput : undefined,
-          anthropic: anthropicKeyInput.trim() ? anthropicKeyInput : undefined,
-        },
-        defaultModels: roleModels.story,
-        indexingModels: roleModels.indexing,
-        metachatModels: roleModels.metachat,
-        creationModels: roleModels.creation,
-        maxConcurrentBackgroundTasks,
-        indexingCadence,
-        thinkingLevel,
-      });
-      setOpenaiKeyInput("");
-      setGeminiKeyInput("");
-      setOpenrouterKeyInput("");
-      setAnthropicKeyInput("");
-      setStatusMessage("AI settings saved locally.");
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Unable to save AI settings.",
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  }
 
   async function handleValidate() {
     setIsValidating(true);
@@ -689,9 +676,9 @@ export function SettingsPage() {
     }
   }
 
-  const [activeTab, setActiveTab] = useState<
-    "theme" | "ai" | "data" | "storage" | "tutorial"
-  >("theme");
+  const [activeTab, setActiveTab] = useState<SettingsTab>(
+    () => resolveSettingsTab(searchParams.get("tab")) ?? "appearance",
+  );
 
   useEffect(() => {
     if (activeTab !== "data") {
@@ -718,18 +705,19 @@ export function SettingsPage() {
   }, [activeTab, backupIntervalHours]);
 
   useEffect(() => {
-    const tab = searchParams.get("tab");
-    if (tab === "tutorial") {
-      setActiveTab("tutorial");
+    const tab = resolveSettingsTab(searchParams.get("tab"));
+    if (tab) {
+      setActiveTab(tab);
     }
   }, [searchParams]);
 
   const tabs = [
-    { id: "theme" as const, label: "Theme" },
+    { id: "appearance" as const, label: "Appearance" },
     { id: "ai" as const, label: "AI" },
+    { id: "stories" as const, label: "Stories" },
+    { id: "cloud" as const, label: "Cloud" },
     { id: "data" as const, label: "Data" },
-    { id: "storage" as const, label: "Storage" },
-    { id: "tutorial" as const, label: "Tutorial" },
+    { id: "about" as const, label: "About" },
   ];
 
   return (
@@ -737,7 +725,7 @@ export function SettingsPage() {
       <PageHeader
         eyebrow="Settings"
         title="Settings"
-        description="Configure your AI provider, theme, local workspace, and learn how the app works."
+        description="Everything saves as you change it."
       />
 
       {/* Tab bar */}
@@ -759,8 +747,8 @@ export function SettingsPage() {
         ))}
       </div>
 
-      {/* Theme tab */}
-      {activeTab === "theme" && (
+      {/* Appearance tab */}
+      {activeTab === "appearance" && (
         <div className="space-y-5">
           <Panel variant="flat">
             <div className="flex items-center justify-between gap-3">
@@ -851,50 +839,6 @@ export function SettingsPage() {
             </div>
           </Panel>
 
-          <Panel variant="flat">
-            <div className="flex items-center justify-between gap-3">
-              <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Version</div>
-              <button type="button" onClick={openChangelog} className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
-                <Badge variant="accent">v{APP_VERSION}</Badge>
-              </button>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={openChangelog}>Changelog</Button>
-              <Button variant="secondary" size="sm" onClick={openChangelogHistory}>Full History</Button>
-              <Button variant="secondary" size="sm" onClick={handleCopyVersionInformation}>Copy Version Info</Button>
-            </div>
-            {versionCopyStatus ? (
-              <div className="mt-3 rounded-[8px] border border-divider/[0.4] bg-panel-muted/50 px-3.5 py-3 text-[13px] text-ink-muted">
-                {versionCopyStatus}
-              </div>
-            ) : null}
-          </Panel>
-
-          <Panel variant="flat">
-            <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">
-              Design Document
-            </div>
-            <p className="mt-2 text-[13px] leading-6 text-ink-muted">
-              The complete technical architecture and design reference for Story Engine — architecture,
-              data models, AI pipeline, story text rules, and more.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={() => void handleExportDesignDocument("markdown")}>
-                Download Markdown
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => void handleExportDesignDocument("txt")}>
-                Download TXT
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => void handleExportDesignDocument("pdf")}>
-                Download PDF
-              </Button>
-            </div>
-            {designDocExportStatus ? (
-              <div className="mt-3 rounded-[8px] border border-divider/[0.4] bg-panel-muted/50 px-3.5 py-3 text-[13px] text-ink-muted">
-                {designDocExportStatus}
-              </div>
-            ) : null}
-          </Panel>
         </div>
       )}
 
@@ -1046,42 +990,6 @@ export function SettingsPage() {
 
           <Panel variant="flat">
             <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">
-              Story Indexing
-            </div>
-            <div className="mt-3">
-              <Field
-                label="Automatic Indexing Cadence"
-                hint="Controls when pending story messages are automatically indexed."
-                help="Choose how frequently StoryEngine automatically extracts and grounds canonical memory (chapter summaries, characters, relationships) from new story messages."
-              >
-                <SelectInput
-                  value={indexingCadence}
-                  onChange={(event) => {
-                    const nextCadence = event.target.value as IndexingCadence;
-                    setIndexingCadence(nextCadence);
-                    void saveAISettings({
-                      activeProviderType,
-                      indexingCadence: nextCadence,
-                      defaultModels: roleModels.story,
-                      indexingModels: roleModels.indexing,
-                      metachatModels: roleModels.metachat,
-                      creationModels: roleModels.creation,
-                    }).catch(() => {});
-                  }}
-                >
-                  <option value="every_message">After every message</option>
-                  <option value="every_5_messages">Every 5 messages</option>
-                  <option value="every_10_messages">Every 10 messages</option>
-                  <option value="every_15_messages">Every 15 messages</option>
-                  <option value="every_20_messages">Every 20 messages</option>
-                  <option value="every_chapter">After every chapter</option>
-                </SelectInput>
-              </Field>
-            </div>
-          </Panel>
-
-          <Panel variant="flat">
-            <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">
               Background Tasks
             </div>
             <div className="mt-3">
@@ -1119,21 +1027,79 @@ export function SettingsPage() {
             </div>
           ) : null}
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Button onClick={handleSave} disabled={isSaving}>
-              {isSaving ? "Saving..." : "Save"}
-            </Button>
             <Button variant="secondary" onClick={handleValidate} disabled={isValidating}>
               {isValidating ? "Validating..." : "Validate Connection"}
             </Button>
           </div>
+
+          <div className="pt-4 text-[10px] font-bold uppercase tracking-[0.22em] text-ink-muted">Voices</div>
           <ElevenLabsKeyPanel />
+        </div>
+      )}
+
+      {/* Stories tab */}
+      {activeTab === "stories" && (
+        <div className="space-y-4">
+          <Panel variant="flat">
+            <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">
+              Story Indexing
+            </div>
+            <div className="mt-3">
+              <Field
+                label="Automatic Indexing Cadence"
+                hint="Controls when pending story messages are automatically indexed."
+                help="Choose how frequently StoryEngine automatically extracts and grounds canonical memory (chapter summaries, characters, relationships) from new story messages."
+              >
+                <SelectInput
+                  value={indexingCadence}
+                  onChange={(event) => {
+                    const nextCadence = event.target.value as IndexingCadence;
+                    setIndexingCadence(nextCadence);
+                    void saveAISettings({
+                      activeProviderType,
+                      indexingCadence: nextCadence,
+                      defaultModels: roleModels.story,
+                      indexingModels: roleModels.indexing,
+                      metachatModels: roleModels.metachat,
+                      creationModels: roleModels.creation,
+                    }).catch(() => {});
+                  }}
+                >
+                  <option value="every_message">After every message</option>
+                  <option value="every_5_messages">Every 5 messages</option>
+                  <option value="every_10_messages">Every 10 messages</option>
+                  <option value="every_15_messages">Every 15 messages</option>
+                  <option value="every_20_messages">Every 20 messages</option>
+                  <option value="every_chapter">After every chapter</option>
+                </SelectInput>
+              </Field>
+            </div>
+          </Panel>
+
+        </div>
+      )}
+
+      {/* Cloud tab */}
+      {activeTab === "cloud" && (
+        <div className="space-y-5">
+          <CloudSyncPanel />
+          <Panel variant="flat">
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Vault</div>
+            </div>
+            <p className="mt-2 text-sm text-ink-muted">
+              Stories and characters you move to the Vault wait in your cloud storage until you restore them.
+            </p>
+            <div className="mt-3">
+              <Button variant="secondary" onClick={() => navigate("/vault")}>Open the Vault</Button>
+            </div>
+          </Panel>
         </div>
       )}
 
       {/* Data tab */}
       {activeTab === "data" && (
         <div className="space-y-5">
-          <CloudSyncPanel />
           <Panel variant="flat">
             <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Backup & Restore</div>
             <p className="mt-2 text-[13px] leading-6 text-ink-muted">
@@ -1436,12 +1402,6 @@ export function SettingsPage() {
               {itemImportError ? <div className="rounded-[8px] border border-rose-400/20 bg-rose-400/10 px-3.5 py-3 text-sm text-rose-200">{itemImportError}</div> : null}
             </div>
           </Panel>
-        </div>
-      )}
-
-      {/* Storage tab */}
-      {activeTab === "storage" && (
-        <div className="space-y-4">
           <Panel variant="flat">
             <div className="flex items-center justify-between gap-3">
               <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Storage Status</div>
@@ -1594,7 +1554,57 @@ export function SettingsPage() {
         </div>
       )}
 
-      {activeTab === "tutorial" && <TutorialSettingsTab />}
+
+      {/* About tab */}
+      {activeTab === "about" && (
+        <div className="space-y-5">
+          <Panel variant="flat">
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Version</div>
+              <button type="button" onClick={openChangelog} className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+                <Badge variant="accent">v{APP_VERSION}</Badge>
+              </button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={openChangelog}>Changelog</Button>
+              <Button variant="secondary" size="sm" onClick={openChangelogHistory}>Full History</Button>
+              <Button variant="secondary" size="sm" onClick={handleCopyVersionInformation}>Copy Version Info</Button>
+            </div>
+            {versionCopyStatus ? (
+              <div className="mt-3 rounded-[8px] border border-divider/[0.4] bg-panel-muted/50 px-3.5 py-3 text-[13px] text-ink-muted">
+                {versionCopyStatus}
+              </div>
+            ) : null}
+          </Panel>
+
+          <Panel variant="flat">
+            <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">
+              Design Document
+            </div>
+            <p className="mt-2 text-[13px] leading-6 text-ink-muted">
+              The complete technical architecture and design reference for Story Engine — architecture,
+              data models, AI pipeline, story text rules, and more.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={() => void handleExportDesignDocument("markdown")}>
+                Download Markdown
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => void handleExportDesignDocument("txt")}>
+                Download TXT
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => void handleExportDesignDocument("pdf")}>
+                Download PDF
+              </Button>
+            </div>
+            {designDocExportStatus ? (
+              <div className="mt-3 rounded-[8px] border border-divider/[0.4] bg-panel-muted/50 px-3.5 py-3 text-[13px] text-ink-muted">
+                {designDocExportStatus}
+              </div>
+            ) : null}
+          </Panel>
+          <TutorialSettingsTab />
+        </div>
+      )}
 
     </div>
   );

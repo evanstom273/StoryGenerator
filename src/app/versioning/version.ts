@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.17.5";
+export const APP_VERSION = "4.17.6";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.17.6": {
+    title: "Settings, reorganised",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "Settings has six tabs: Appearance (skins, accent, text size), AI (provider, keys, models, thinking, background tasks, and Voices for the ElevenLabs key), Stories (automatic indexing), Cloud (sync, cloud backups, the AI connection and a link to the Vault), Data (backups, export and import, storage and the danger zone) and About (version, changelog, design document and tutorial)",
+      "No more Save button: every setting saves as you change it, including background tasks. API keys save a moment after you stop typing. Validate Connection is still there",
+    ],
+    knownIssues: [],
+  },
   "4.17.5": {
     title: "Design Document 2.0",
     releasedAt: "2026-12-15T00:00:00+00:00",
