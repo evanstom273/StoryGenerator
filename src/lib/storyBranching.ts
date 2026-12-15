@@ -1,3 +1,4 @@
+import { remapScheduleForBranch } from "./storySchedule";
 import { remapMoneyForBranch } from "./storyMoney";
 import type { EntityId, Story, StoryChapter, StoryMessage } from "../types/models";
 import { sortByTimestampAsc } from "./dates";
@@ -77,7 +78,7 @@ export function buildBranchRecords(params: {
 			isArchived: false,
 			isFavorite: false,
 			guidedGenerationMeta: undefined,
-			...(story.money ? { money: remapMoneyForBranch(story.money, idMap, now) } : {}),
+			...branchMoneyAndSchedule(story, idMap, now),
 			createdAt: now,
 			updatedAt: now,
 		},
@@ -85,6 +86,14 @@ export function buildBranchRecords(params: {
 		chapters: branchChapters,
 		state: branchState,
 	};
+}
+
+/** Money and Story Schedule follow the copied turns into the branch. */
+function branchMoneyAndSchedule(story: Story, idMap: Map<EntityId, EntityId>, now: string): Pick<Story, "money" | "schedule"> {
+	const money = story.money ? remapMoneyForBranch(story.money, idMap, now) : undefined;
+	if (!story.schedule) return money ? { money } : {};
+	const remapped = remapScheduleForBranch(story.schedule, money, idMap, now);
+	return { schedule: remapped.schedule, ...(remapped.money ? { money: remapped.money } : {}) };
 }
 
 /**

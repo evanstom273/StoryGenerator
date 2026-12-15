@@ -1,3 +1,4 @@
+import { currentCalendar, parseDueOn } from "../storySchedule";
 import type {
   EntityId,
   PlayerCharacter,
@@ -85,6 +86,8 @@ export interface IndexingExtractionThread {
   matchedId?: string;
   kind?: string;
   due?: string;
+  /** Story Schedule: a concrete day ({weekday} / {date} / {inDays}), read with parseDueOn. */
+  dueOn?: unknown;
   involves?: string[];
   description?: string;
   status?: "open" | "resolved";
@@ -508,6 +511,7 @@ export function parseAndValidateIndexingExtraction(
         matchedId: text(t.matchedId),
         kind: text(t.kind),
         due: text(t.due),
+        ...(t.dueOn && typeof t.dueOn === "object" ? { dueOn: t.dueOn } : {}),
         involves: stringList(t.involves),
         description: text(t.description) ?? "",
         status: t.status === "resolved" ? "resolved" as const : t.status === "open" ? "open" as const : undefined,
@@ -894,6 +898,8 @@ export function applyExtractionToIndex(params: {
   chapterId?: string;
   messageIds: EntityId[];
   playerCharacter: PlayerCharacter;
+  /** Story Schedule: today's story day, when it's on. */
+  scheduleDay?: number;
 }): StoryIndex {
   const {
     extraction,
@@ -1207,7 +1213,7 @@ export function applyExtractionToIndex(params: {
       unknownTo: resolvePeople(fact.unknownTo, nameFor).filter((name) => !knownBy.some((k) => normalizeNameKey(k) === normalizeNameKey(name))),
     };
   });
-  const mergedThreads = mergeExtractedThreads(existingIndex?.threads ?? [], extraction.threads ?? [], messageIds, now).map((thread) => ({
+  const mergedThreads = mergeExtractedThreads(existingIndex?.threads ?? [], extraction.threads ?? [], messageIds, now, params.scheduleDay).map((thread) => ({
     ...thread,
     involves: resolvePeople(thread.involves, nameFor),
   }));
@@ -1215,7 +1221,7 @@ export function applyExtractionToIndex(params: {
   // Experimental systems (only present when their toggles asked the indexer for them).
   const person = (value: string) => resolvePersonText(value, nameFor) ?? value;
   const bets = extraction.bets?.length || existingIndex?.bets
-    ? mergeBets(existingIndex?.bets ?? [], extraction.bets ?? [], messageIds, now).map((bet) => ({
+    ? mergeBets(existingIndex?.bets ?? [], extraction.bets ?? [], messageIds, now, params.scheduleDay).map((bet) => ({
         ...bet,
         parties: resolvePeople(bet.parties, nameFor),
         ...(bet.winner ? { winner: person(bet.winner) } : {}),
@@ -1521,9 +1527,12 @@ export function mergeExtractedThreads(
   extracted: IndexingExtractionThread[],
   messageIds: EntityId[],
   now: string,
+  /** Story Schedule: today's story day, when it's on (due days count from it). */
+  scheduleDay?: number,
 ): StoryIndexThread[] {
   const threads = existing.map((t) => ({ ...t, aliases: [...t.aliases], involves: [...t.involves], developments: [...t.developments], provenance: [...t.provenance] }));
   for (const thread of extracted) {
+    const dueOn = scheduleDay === undefined ? undefined : parseDueOn(thread.dueOn, scheduleDay);
     const match = findNamed(threads, thread.name, thread.matchedId);
     if (match) {
       addUniqueNames(match.involves, thread.involves);
@@ -1531,6 +1540,8 @@ export function mergeExtractedThreads(
       if (thread.status === "resolved") match.status = "resolved";
       if (!match.pinned) {
         if (thread.due) match.due = thread.due;
+        // A day once set stays (it was counted from the day it was said); a new one only fills a gap.
+        if (dueOn && !match.dueOn) match.dueOn = dueOn;
         if (thread.kind && !match.kind) match.kind = thread.kind;
         if (thread.description && thread.description.length > match.description.length) match.description = thread.description;
       }
@@ -1545,6 +1556,7 @@ export function mergeExtractedThreads(
         aliases: [],
         kind: thread.kind,
         due: thread.due,
+        ...(dueOn ? { dueOn } : {}),
         involves: thread.involves ?? [],
         description: thread.description ?? "",
         status: thread.status ?? "open",
@@ -1850,5 +1862,6 @@ export async function processIndexingBatch(
     chapterId,
     messageIds: messages.map((m) => m.id),
     playerCharacter,
+    scheduleDay: story.experiments?.schedule && story.schedule ? currentCalendar(story.schedule).day : undefined,
   });
 }

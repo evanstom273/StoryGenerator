@@ -3,6 +3,7 @@
  * health and the phone. They're extracted in the same AI call as the rest of the
  * index (no extra calls), merged here, and fed back to the story AI.
  */
+import { parseDueOn } from "./storySchedule";
 import { createEntityId } from "./ids";
 import type {
   EntityId,
@@ -32,6 +33,8 @@ export interface ExtractedBet {
   loser?: string;
   description?: string;
   developments?: string[];
+  /** Story Schedule: the day it's decided, read with parseDueOn. */
+  dueOn?: unknown;
 }
 
 export interface ExtractedScoreboard {
@@ -142,6 +145,7 @@ export function parseSystemsExtraction(obj: Record<string, unknown>): SystemsExt
           loser: text(b.loser),
           description: text(b.description),
           developments: list(b.developments),
+          ...(b.dueOn && typeof b.dueOn === "object" ? { dueOn: b.dueOn } : {}),
         };
       })
       .filter((b) => Boolean(b.name));
@@ -208,6 +212,14 @@ export function buildSystemsPromptSections(experiments: StoryExperiments | undef
   const guidance: string[] = [];
   const schema: string[] = [];
   if (!experiments) return { existing, guidance, schema };
+
+  if (experiments.schedule) {
+    guidance.push(
+      "### Story Schedule:",
+      '- For an open thread or bet with a CONCRETE day the story states, add "dueOn": {"weekday": "Thursday"}, {"date": "06-25"} (or "2027-06-25" if a year is given), or {"inDays": 1} for "tomorrow" (counted from the day it was said). Omit dueOn when there is no concrete day ("soon", "after dinner", "some time").',
+      "",
+    );
+  }
 
   if (experiments.bets) {
     const bets = index?.bets ?? [];
@@ -315,9 +327,10 @@ export function buildSystemsPromptSections(experiments: StoryExperiments | undef
 
 // ── Merge ──────────────────────────────────────────────────────────────────────
 
-export function mergeBets(existing: StoryIndexBet[], extracted: ExtractedBet[], messageIds: EntityId[], now: string): StoryIndexBet[] {
+export function mergeBets(existing: StoryIndexBet[], extracted: ExtractedBet[], messageIds: EntityId[], now: string, scheduleDay?: number): StoryIndexBet[] {
   const bets = existing.map((b) => ({ ...b, aliases: [...b.aliases], parties: [...b.parties], developments: [...b.developments], provenance: [...b.provenance] }));
   for (const bet of extracted) {
+    const dueOn = scheduleDay === undefined ? undefined : parseDueOn(bet.dueOn, scheduleDay);
     const match = findNamed(bets, bet.name, bet.matchedId);
     if (match) {
       addUnique(match.parties, bet.parties);
@@ -327,6 +340,7 @@ export function mergeBets(existing: StoryIndexBet[], extracted: ExtractedBet[], 
         if (bet.winner) match.winner = bet.winner;
         if (bet.loser) match.loser = bet.loser;
       }
+      if (dueOn && !match.dueOn) match.dueOn = dueOn;
       if (!match.pinned) {
         if (bet.stakes && !match.stakes) match.stakes = bet.stakes;
         if (bet.amount && match.amount === undefined) match.amount = bet.amount;
@@ -350,6 +364,7 @@ export function mergeBets(existing: StoryIndexBet[], extracted: ExtractedBet[], 
         ...(status === "settled" && bet.loser ? { loser: bet.loser } : {}),
         description: bet.description ?? "",
         developments: bet.developments ?? [],
+        ...(dueOn ? { dueOn } : {}),
         provenance: [...messageIds],
         updatedAt: now,
       });

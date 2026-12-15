@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.19.1  
+**Application version:** 4.20.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -838,6 +838,7 @@ Per-story systems, all **off by default**, switched on in Story Settings → Exp
 | Phone | `StoryIndex.phone` | The indexer and a live check after replies | Only on exchanges that mention texting |
 | Dice | `StoryMessage.roll` | A judge before the reply | Only on turns that look like attempts |
 | Heat | `Story.heat` | A heat check after replies | Only on replies that mention police or crime |
+| Story Schedule | `Story.schedule`, payment schedules, `dueOn` on threads and bets | A day check on turns, the indexer, by hand | Only on turns that mention days or time passing |
 
 ### 16.1 Money
 
@@ -897,6 +898,18 @@ Running tallies (`StoryIndexScoreboard`): the bets record (computed from settled
 - **Raised** by reported thefts, chases, robberies and being identified; **lowered** by time lying low, a respray or ditching the car, and paying someone off. Judged by `syncStoryHeat` on replies that mention police, crime or the passage of time.
 - **Follows the transcript:** each change records its reply; deleting or regenerating the reply undoes it (`reconcileHeat`).
 - **Effects:** at 3+ stars, police-related rolls take a −1 (−2 at 5), and the story AI is told how present the police are.
+
+### 16.8 Story Schedule
+
+Not a clock. The story moves the calendar ("It's now Thursday", "three days later", "Christmas Day"), and the calendar runs what falls due. Code: `src/lib/storySchedule.ts` (pure), `syncStorySchedule` / `changeStorySchedule` / `setStorySchedule` in the provider, `StoryScheduleDrawer.tsx`.
+
+- **State** (`StoryScheduleState` on the story): `enabledAt`, a `start` (weekday and/or date for day 0), a `history` of changes and `processed` turn hashes. Days are counted from day 0; the weekday and date are anchored to day numbers once the story or Lyra gives them (`currentCalendar` replays the history). Nothing is invented: no date or year until one is given.
+- **Changes** (`StoryScheduleInstruction`): `advance` n days, to a `weekday`, to a `date`, `vague` (flagged in the drawer for Lyra to set), and by hand `move` ±n, `setWeekday`, `setDate`. Story changes only go forward; a date that passed within the last 60 days is treated as the past, not next year. Hand corrections can go back.
+- **Detection:** `mentionsTime` gates turns (player, Director and accepted replies) by phrases that can move the day; only those get a small check (`buildScheduleCheckPrompt`, indexing model) that ignores plans, memories, flashbacks and hypotheticals. A turn is checked before its reply (so the reply knows what's due) and replies after.
+- **Payments:** a regular payment can have a `schedule` (weekly, every two weeks from a `startDay`, monthly on a day — the 31st falls on a short month's last day — or once on a day or date). When a change moves the calendar forward, `runScheduleFrom` pays every occurrence in between in date order through `payRecurring` (transfers stay one atomic payment), each with a stable key `recurringId@day` in `paidOccurrences`, and writes one "Money:" note after the turn. Pay now on a scheduled payment pays the next occurrence early. Story mentions never pay a scheduled payment. Monthly and dated payments wait ("needs a date") until a date is known.
+- **Lifecycle:** each change records its turn and timestamp; `reconcileSchedule` drops changes whose turn was deleted, edited or regenerated, undoes their payments and note, and re-runs the later changes from the corrected day. Going back by hand undoes payments after the new day so they run again. Branches remap turns and notes (`remapScheduleForBranch`). Index rebuilds don't touch payments.
+- **Threads and bets** get an optional `dueOn` (weekday, date or in-n-days from `fromDay`), from the indexer when the story states a concrete day or from the Story State forms. Due and overdue ones go into the story AI's "Story calendar" block until the story resolves them; reaching the day never resolves a thread or decides a bet.
+- **UI:** a calendar button on the bottom bar opens the drawer (today, ±1 day, set weekday or date, due today, overdue, coming up, recently); payment schedules in the Money drawer; "Due on" in the thread and bet forms; a small pop-up when the calendar moves. Quick Setup reads a start day and payment schedules from the note and switches it on without running anything.
 
 ---
 

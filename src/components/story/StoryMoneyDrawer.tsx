@@ -7,7 +7,16 @@ import { cn } from "../../utils/cn";
 import { createEntityId } from "../../lib/ids";
 import { formatDateTime } from "../../lib/dates";
 import { activeDenominations, applyEntry, currencyLabel, formatMoney, parseMoneyAmount, setWalletBalance, undoEntry } from "../../lib/storyMoney";
-import type { StoryMoneyState, StoryRecurringPayment, StoryWallet } from "../../types/models";
+import type { StoryMoneyState, StoryPaymentSchedule, StoryRecurringPayment, StoryWallet } from "../../types/models";
+import {
+  WEEKDAYS,
+  currentCalendar,
+  describePaymentSchedule,
+  formatCalendarDate,
+  parseDueText,
+  resolveDueDay,
+  type StoryCalendar,
+} from "../../lib/storySchedule";
 
 interface StoryMoneyDrawerProps {
   open: boolean;
@@ -39,6 +48,48 @@ function InOutToggle({ value, onChange }: { value: "in" | "out"; onChange: (valu
   );
 }
 
+/** The schedule part of the regular payment form (Story Schedule). */
+interface ScheduleDraft {
+  kind: "" | "weekly" | "fortnightly" | "monthly" | "once";
+  weekday: string;
+  dayOfMonth: string;
+  /** For one-offs: a date ("25 June") or a day ("Friday", "tomorrow"). */
+  on: string;
+}
+
+const EMPTY_SCHEDULE: ScheduleDraft = { kind: "", weekday: "", dayOfMonth: "", on: "" };
+
+function scheduleToDraft(schedule: StoryPaymentSchedule | undefined): ScheduleDraft {
+  if (!schedule) return EMPTY_SCHEDULE;
+  if (schedule.kind === "weekly") return { ...EMPTY_SCHEDULE, kind: (schedule.everyWeeks ?? 1) === 2 ? "fortnightly" : "weekly", weekday: String(schedule.weekday) };
+  if (schedule.kind === "monthly") return { ...EMPTY_SCHEDULE, kind: "monthly", dayOfMonth: String(schedule.dayOfMonth) };
+  return { ...EMPTY_SCHEDULE, kind: "once", on: schedule.date ? formatCalendarDate(schedule.date) : schedule.day !== undefined ? `day ${schedule.day}` : "" };
+}
+
+/** The schedule to save, or null when the form isn't filled in enough (undefined = no schedule). */
+function draftToSchedule(draft: ScheduleDraft, cal: StoryCalendar | null, existing?: StoryPaymentSchedule): StoryPaymentSchedule | undefined | null {
+  if (!draft.kind) return undefined;
+  if (draft.kind === "weekly" || draft.kind === "fortnightly") {
+    const weekday = Number(draft.weekday);
+    if (!draft.weekday || !Number.isInteger(weekday)) return null;
+    if (draft.kind === "weekly") return { kind: "weekly", weekday, everyWeeks: 1 };
+    // Two-weekly: the cycle starts from today (kept when editing an existing one on the same day).
+    const startDay = existing?.kind === "weekly" && existing.everyWeeks === 2 && existing.weekday === weekday ? existing.startDay : cal?.day ?? 0;
+    return { kind: "weekly", weekday, everyWeeks: 2, startDay };
+  }
+  if (draft.kind === "monthly") {
+    const dayOfMonth = Number(draft.dayOfMonth);
+    return Number.isInteger(dayOfMonth) && dayOfMonth >= 1 && dayOfMonth <= 31 ? { kind: "monthly", dayOfMonth } : null;
+  }
+  const storyDay = draft.on.trim().match(/^day (-?\d+)$/i);
+  if (storyDay) return { kind: "once", day: Number(storyDay[1]) };
+  const due = parseDueText(draft.on, cal?.day ?? 0);
+  if (!due) return null;
+  if (due.date) return { kind: "once", date: due.date };
+  const day = cal ? resolveDueDay(due, cal) : undefined;
+  return day === undefined ? null : { kind: "once", day };
+}
+
 function Card({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="rounded-[12px] border border-divider/[0.35] bg-app-elevated">
@@ -63,7 +114,7 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
   // Quick transaction
   const [tx, setTx] = useState({ walletId: "", amount: "", direction: "out" as "in" | "out", reason: "" });
   // Regular payment editing
-  const [recurringEdit, setRecurringEdit] = useState<{ id?: string; label: string; amount: string; direction: "in" | "out"; walletId: string; toWalletId: string } | null>(null);
+  const [recurringEdit, setRecurringEdit] = useState<{ id?: string; label: string; amount: string; direction: "in" | "out"; walletId: string; toWalletId: string; schedule: ScheduleDraft } | null>(null);
   const [showUndone, setShowUndone] = useState(false);
   // Usual prices
   const [priceEdit, setPriceEdit] = useState<{ id?: string; label: string; amount: string } | null>(null);
@@ -99,6 +150,8 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
   const amountHint = coins ? `e.g. 2 ${coins[0]!.name} 5 ${coins[1]!.name}` : currencyLabel(sym);
   const walletName = (id: string) => money.wallets.find((w) => w.id === id)?.name ?? "Unknown wallet";
   const defaultWalletId = money.wallets.find((w) => w.isPlayer)?.id ?? money.wallets[0]?.id ?? "";
+  const scheduleOn = Boolean(story?.experiments?.schedule && story.schedule);
+  const calendar = story?.schedule ? currentCalendar(story.schedule) : null;
   const ledger = money.ledger.filter((entry) => showUndone || !entry.undoneAt);
 
   const saveWallet = async () => {
@@ -145,18 +198,22 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
     const toWalletId = recurringEdit.toWalletId && recurringEdit.toWalletId !== walletId ? recurringEdit.toWalletId : undefined;
     // A transfer always leaves its source wallet.
     const signed = recurringEdit.direction === "in" && !toWalletId ? Math.abs(amount) : -Math.abs(amount);
+    const existing = recurringEdit.id ? money.recurring.find((r) => r.id === recurringEdit.id) : undefined;
+    // With Story Schedule off, a payment keeps whatever schedule it had.
+    const schedule = scheduleOn ? draftToSchedule(recurringEdit.schedule, calendar, existing?.schedule) : existing?.schedule;
+    if (schedule === null) return;
     await update((current) => {
       if (recurringEdit.id) {
         return {
           ...current,
           recurring: current.recurring.map((r) => {
             if (r.id !== recurringEdit.id) return r;
-            const { toWalletId: _old, ...rest } = r;
-            return { ...rest, label: recurringEdit.label.trim(), amount: signed, walletId, ...(toWalletId ? { toWalletId } : {}) };
+            const { toWalletId: _old, schedule: _oldSchedule, ...rest } = r;
+            return { ...rest, label: recurringEdit.label.trim(), amount: signed, walletId, ...(toWalletId ? { toWalletId } : {}), ...(schedule ? { schedule } : {}) };
           }),
         };
       }
-      const entry: StoryRecurringPayment = { id: createEntityId("recurring"), label: recurringEdit.label.trim(), amount: signed, walletId, ...(toWalletId ? { toWalletId } : {}) };
+      const entry: StoryRecurringPayment = { id: createEntityId("recurring"), label: recurringEdit.label.trim(), amount: signed, walletId, ...(toWalletId ? { toWalletId } : {}), ...(schedule ? { schedule } : {}) };
       return { ...current, recurring: [...current.recurring, entry] };
     });
     setRecurringEdit(null);
@@ -313,7 +370,7 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
               <button
                 type="button"
                 className="text-[11px] font-medium text-accent-soft hover:text-accent"
-                onClick={() => setRecurringEdit({ label: "", amount: "", direction: "in", walletId: defaultWalletId, toWalletId: "" })}
+                onClick={() => setRecurringEdit({ label: "", amount: "", direction: "in", walletId: defaultWalletId, toWalletId: "", schedule: EMPTY_SCHEDULE })}
               >
                 + Add
               </button>
@@ -339,6 +396,7 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
                           direction: recurring.amount >= 0 ? "in" : "out",
                           walletId: recurring.walletId,
                           toWalletId: recurring.toWalletId ?? "",
+                          schedule: scheduleToDraft(recurring.schedule),
                         })
                       }
                     >
@@ -346,6 +404,7 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
                       <div className="truncate text-[11px] text-ink-muted">
                         {walletName(recurring.walletId)}
                         {recurring.toWalletId ? ` → ${walletName(recurring.toWalletId)}` : ""}
+                        {scheduleOn && recurring.schedule ? ` · ${describePaymentSchedule(recurring.schedule)}` : ""}
                         {recurring.lastPaidAt ? ` · last paid ${formatDateTime(recurring.lastPaidAt)}` : " · not paid yet"}
                       </div>
                     </button>
@@ -388,6 +447,59 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
                       </select>
                     </>
                   ) : null}
+                  {scheduleOn ? (
+                    <div className="space-y-2">
+                      <select
+                        className={inputClass}
+                        value={recurringEdit.schedule.kind}
+                        onChange={(e) => setRecurringEdit({ ...recurringEdit, schedule: { ...recurringEdit.schedule, kind: e.target.value as ScheduleDraft["kind"] } })}
+                      >
+                        <option value="">No schedule (pay it yourself)</option>
+                        <option value="weekly">Every week</option>
+                        <option value="fortnightly">Every two weeks</option>
+                        <option value="monthly">Every month</option>
+                        <option value="once">Once</option>
+                      </select>
+                      {recurringEdit.schedule.kind === "weekly" || recurringEdit.schedule.kind === "fortnightly" ? (
+                        <select
+                          className={inputClass}
+                          value={recurringEdit.schedule.weekday}
+                          onChange={(e) => setRecurringEdit({ ...recurringEdit, schedule: { ...recurringEdit.schedule, weekday: e.target.value } })}
+                        >
+                          <option value="">On…</option>
+                          {WEEKDAYS.map((name, at) => (
+                            <option key={name} value={at}>
+                              On {name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+                      {recurringEdit.schedule.kind === "monthly" ? (
+                        <input
+                          className={inputClass}
+                          inputMode="numeric"
+                          placeholder="On the… (1–31)"
+                          value={recurringEdit.schedule.dayOfMonth}
+                          onChange={(e) => setRecurringEdit({ ...recurringEdit, schedule: { ...recurringEdit.schedule, dayOfMonth: e.target.value } })}
+                        />
+                      ) : null}
+                      {recurringEdit.schedule.kind === "once" ? (
+                        <input
+                          className={inputClass}
+                          placeholder="On… (25 June, Friday, tomorrow)"
+                          value={recurringEdit.schedule.on}
+                          onChange={(e) => setRecurringEdit({ ...recurringEdit, schedule: { ...recurringEdit.schedule, on: e.target.value } })}
+                        />
+                      ) : null}
+                      {recurringEdit.schedule.kind && draftToSchedule(recurringEdit.schedule, calendar) === null ? (
+                        <div className="text-[11px] text-ink-muted">
+                          {recurringEdit.schedule.kind === "once" && calendar && !calendar.weekdayAnchor && !calendar.dateAnchor
+                            ? "The story has no day yet: give a date (\"25 June\"), or set the day in the schedule first."
+                            : "Fill in when it runs."}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <div className="flex items-center gap-2">
                     {recurringEdit.id ? (
                       <Button
@@ -407,7 +519,12 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
                       <Button type="button" size="sm" variant="ghost" onClick={() => setRecurringEdit(null)}>
                         Cancel
                       </Button>
-                      <Button type="button" size="sm" onClick={() => void saveRecurring()} disabled={!recurringEdit.label.trim() || !parseAmount(recurringEdit.amount)}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => void saveRecurring()}
+                        disabled={!recurringEdit.label.trim() || !parseAmount(recurringEdit.amount) || (scheduleOn && draftToSchedule(recurringEdit.schedule, calendar) === null)}
+                      >
                         Save
                       </Button>
                     </div>

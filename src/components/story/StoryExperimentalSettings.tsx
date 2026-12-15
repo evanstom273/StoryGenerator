@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
 import { CURRENCY_PRESETS, activeDenominations, createMoneyState, describeExchange, formatMoney } from "../../lib/storyMoney";
+import { WEEKDAYS, currentCalendar, describeDay, parseCalendarDate, parseWeekday } from "../../lib/storySchedule";
 import type { Story, StoryCurrencyDenomination, StoryExperiments, StoryMoneyState } from "../../types/models";
 import { cn } from "../../utils/cn";
 
@@ -142,7 +143,86 @@ export function StoryExperimentalSettings({ story, playerName }: { story: Story;
           <div className="text-[10px] text-ink-muted">Switched off. Wallets and history are kept if you turn it back on.</div>
         ) : null}
       </div>
+      <StoryScheduleToggle story={story} />
       <StorySystemsToggles story={story} />
+    </div>
+  );
+}
+
+/** Story Schedule: switching it on asks what day the story's on (both optional). */
+function StoryScheduleToggle({ story }: { story: Story }) {
+  const { setStorySchedule } = useStoryEngine();
+  const [busy, setBusy] = useState(false);
+  const [weekday, setWeekday] = useState("");
+  const [date, setDate] = useState("");
+  const [asking, setAsking] = useState(false);
+  const on = Boolean(story.experiments?.schedule);
+  const needsDate = Boolean(story.money?.recurring.some((r) => r.schedule && (r.schedule.kind === "monthly" || (r.schedule.kind === "once" && r.schedule.date))));
+
+  const start = async () => {
+    setBusy(true);
+    try {
+      const parsedDate = parseCalendarDate(date);
+      const day = parseWeekday(weekday);
+      await setStorySchedule(story.id, true, { ...(day !== undefined && !parsedDate?.year ? { weekday: day } : {}), ...(parsedDate ? { date: parsedDate } : {}) });
+      setAsking(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-[10px] border border-divider/40 bg-panel-muted/30 p-3 space-y-2.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[13px] font-semibold text-ink">Story Schedule</div>
+          <div className="mt-0.5 text-[11px] leading-snug text-ink-muted">
+            Keeps track of what day it is in the story, and moves on when the story does ("It's now Thursday", "three days later"). Scheduled payments go through when their day comes, and threads and bets with a day show as due. A calendar button on the bottom bar shows what's coming up. Turns that mention days or time passing cost a small extra AI call.
+          </div>
+        </div>
+        <Switch
+          on={on}
+          label="Story Schedule"
+          disabled={busy}
+          onToggle={() => {
+            if (on) void setStorySchedule(story.id, false);
+            else if (story.schedule) void setStorySchedule(story.id, true);
+            else setAsking((value) => !value);
+          }}
+        />
+      </div>
+      {asking && !on ? (
+        <div className="space-y-2 rounded-[8px] border border-divider/40 bg-panel-muted/20 p-2.5">
+          <div className="text-[11px] text-ink-muted">
+            What day is it in the story right now? Leave blank what the story hasn't said; it'll pick it up when it does.
+            {needsDate ? " Monthly and dated payments need a date to run." : ""}
+          </div>
+          <div className="flex gap-2">
+            <select className="min-w-0 flex-1 rounded-[6px] border border-divider/50 bg-panel px-2 py-1.5 text-[12px] text-ink" value={weekday} onChange={(e) => setWeekday(e.target.value)}>
+              <option value="">Day of the week…</option>
+              {WEEKDAYS.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <input className="min-w-0 flex-1 rounded-[6px] border border-divider/50 bg-panel px-2 py-1.5 text-[12px] text-ink" placeholder="Date, e.g. 22 June" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          {date.trim() && !parseCalendarDate(date) ? <div className="text-[11px] text-rose-300">Couldn't read that date. Try "22 June" or "22 June 2026".</div> : null}
+          <div className="flex justify-end gap-2">
+            <button type="button" className="rounded-[6px] px-3 py-1.5 text-[12px] text-ink-muted hover:text-ink" onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+            <button type="button" disabled={busy || Boolean(date.trim() && !parseCalendarDate(date))} className="rounded-[6px] bg-accent/80 px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50" onClick={() => void start()}>
+              Switch on
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {on && story.schedule ? (
+        <div className="text-[11px] text-ink-muted">Today in the story: {describeDay(currentCalendar(story.schedule))}. Change it from the calendar button.</div>
+      ) : null}
+      {!on && story.schedule && !asking ? <div className="text-[10px] text-ink-muted">Switched off. The calendar is kept if you turn it back on.</div> : null}
     </div>
   );
 }

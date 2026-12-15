@@ -221,6 +221,8 @@ export interface Story {
   branchedFromMessageId?: EntityId;
   /** Experimental: money tracking for this story (wallets, ledger, paydays). */
   money?: StoryMoneyState;
+  /** Experimental Story Schedule: what day it is in the story and how it got there. */
+  schedule?: StoryScheduleState;
   guidedGenerationMeta?: {
     historyChapterCount?: number;
     historyDividerMessageId?: string;
@@ -252,9 +254,86 @@ export interface StoryMoneyEntry {
   /** For "story" entries: the reply it came from. For "payday": the transcript note. */
   messageId?: EntityId;
   recurringId?: EntityId;
+  /** Story Schedule: the scheduled occurrence this paid ("recurringId@day"). */
+  occurrence?: string;
   at: Timestamp;
   /** Set when undone (by hand, or because its message was deleted/regenerated). */
   undoneAt?: Timestamp;
+}
+
+/** A calendar date the story established. The year is only set when the story gave one. */
+export interface StoryCalendarDate {
+  month: number;
+  day: number;
+  year?: number;
+}
+
+/** How a change moved the story's calendar. */
+export type StoryScheduleInstruction =
+  /** "Three days later", "the next morning". */
+  | { kind: "advance"; days: number }
+  /** "It's now Thursday": forward to the next Thursday (or today). */
+  | { kind: "weekday"; weekday: number }
+  /** "It's the 25th of June", "Christmas Day": forward to that date. */
+  | { kind: "date"; date: StoryCalendarDate }
+  /** "A few days later": time passed but not how much. Flagged for Lyra to set. */
+  | { kind: "vague" }
+  /** By hand: move by a number of days (can go back). */
+  | { kind: "move"; days: number }
+  /** By hand: today is this weekday / this date (can go back). */
+  | { kind: "setWeekday"; weekday: number }
+  | { kind: "setDate"; date: StoryCalendarDate };
+
+export interface StoryScheduleChange {
+  id: EntityId;
+  instruction: StoryScheduleInstruction;
+  source: "story" | "manual";
+  /** What the story said ("It's now Thursday morning"), or "Set by hand". */
+  reason: string;
+  /** The turn that moved the calendar ("story" changes unwind if it's deleted, edited or regenerated). */
+  messageId?: EntityId;
+  /** That turn's timestamp, for ordering. */
+  messageAt?: Timestamp;
+  /** Story day before and after (worked out when the change is applied). */
+  fromDay: number;
+  toDay: number;
+  /** Scheduled payment occurrences this change ran, and the transcript note that records them. */
+  occurrences?: string[];
+  noteId?: EntityId;
+  at: Timestamp;
+  undoneAt?: Timestamp;
+}
+
+/**
+ * Experimental Story Schedule. Not a clock: the story moves the calendar ("It's now Thursday"),
+ * and the calendar runs whatever falls due. Days are counted from when it was switched on (day 0).
+ */
+export interface StoryScheduleState {
+  /** Only turns after this are checked, so switching it on doesn't replay old scenes. */
+  enabledAt: Timestamp;
+  /** The day the story was on when it was switched on (day 0), as far as it's known. */
+  start: { weekday?: number; date?: StoryCalendarDate };
+  history: StoryScheduleChange[];
+  /** messageId -> content hash of turns already checked. */
+  processed: Record<EntityId, string>;
+}
+
+/** When a payment runs on the story's calendar. */
+export type StoryPaymentSchedule =
+  /** Every week, or every two weeks, on a weekday. startDay anchors the two-weekly cycle. */
+  | { kind: "weekly"; weekday: number; everyWeeks?: 1 | 2; startDay?: number }
+  /** Every month on a date (the 31st falls on the last day of shorter months). */
+  | { kind: "monthly"; dayOfMonth: number }
+  /** Once, on a story day or a date. */
+  | { kind: "once"; day?: number; date?: StoryCalendarDate };
+
+/** A scheduled day for a thread or bet: a weekday, a date, or so many days after it was set. */
+export interface StoryDueOn {
+  weekday?: number;
+  date?: StoryCalendarDate;
+  inDays?: number;
+  /** The story day it was set on (weekdays and inDays count from here). */
+  fromDay?: number;
 }
 
 export interface StoryUsualPrice {
@@ -274,6 +353,10 @@ export interface StoryRecurringPayment {
   amount: number;
   /** A transfer: the money leaves walletId and goes into this wallet (amount is then negative). */
   toWalletId?: EntityId;
+  /** Story Schedule: when it runs by itself. Without one it's paid by hand, as before. */
+  schedule?: StoryPaymentSchedule;
+  /** Scheduled occurrences already paid (automatically or early by hand), so none runs twice. */
+  paidOccurrences?: string[];
   lastPaidAt?: Timestamp;
   /** Newest transcript message when it was last paid; used to stop double paydays. */
   lastPaidAtMessageId?: EntityId;
@@ -720,6 +803,8 @@ export interface StoryIndexThread {
   kind?: string;
   /** When it's due, if the story said ("next Tuesday", "after dinner"). */
   due?: string;
+  /** Story Schedule: the day it's due, when the story gave a day or date. */
+  dueOn?: StoryDueOn;
   involves: string[];
   description: string;
   status: "open" | "resolved";
@@ -767,6 +852,8 @@ export interface StoryIndexRunningBit {
 export interface StoryExperiments {
   dice?: boolean;
   heat?: boolean;
+  /** Story Schedule: the narrative day/date, scheduled payments, due threads and bets. */
+  schedule?: boolean;
   bets?: boolean;
   scoreboards?: boolean;
   health?: boolean;
@@ -791,6 +878,8 @@ export interface StoryIndexBet {
   /** Settles itself when a scoreboard (by name) reaches settlePoints for the winner, or for anyone if no winner is set. */
   settleBoard?: string;
   settlePoints?: number;
+  /** Story Schedule: the day it's decided. Reaching it flags the bet as due; it never picks a winner. */
+  dueOn?: StoryDueOn;
   /** Pays again every settlePoints (5, 10, 15…) and stays open. */
   settleRepeat?: boolean;
   /** For repeating bets: how many lots have been reached (and paid) so far. */

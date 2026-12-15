@@ -13,6 +13,7 @@ import { GenerationFailureModal } from "../components/story/GenerationFailureMod
 import { StoryIndexDrawer } from "../components/story/StoryIndexDrawer";
 import { StoryMoneyBar } from "../components/story/StoryMoneyBar";
 import { StoryMoneyDrawer } from "../components/story/StoryMoneyDrawer";
+import { StoryScheduleDrawer } from "../components/story/StoryScheduleDrawer";
 import { StoryPhoneDrawer } from "../components/story/StoryPhoneDrawer";
 import { StoryHeatBar } from "../components/story/StoryHeatBar";
 import { Button, buttonClasses } from "../components/ui/Button";
@@ -164,6 +165,8 @@ export function StoryWorkspacePage() {
     restoreDeletedMessage,
     updateStory,
     playerCharacters,
+    scheduleNotice,
+    dismissScheduleNotice,
   } = useStoryEngine();
   const { setStoryThemeOverride, setStorySkinOverride } = useTheme();
   const effectiveSkin = useEffectiveSkinKey();
@@ -367,6 +370,14 @@ export function StoryWorkspacePage() {
   const [storyIndexOpen, setStoryIndexOpen] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  // Story Schedule pop-up: shows what moving the calendar did, then fades after a few seconds.
+  const visibleScheduleNotice = scheduleNotice && scheduleNotice.storyId === storyId ? scheduleNotice : null;
+  useEffect(() => {
+    if (!visibleScheduleNotice) return;
+    const timer = window.setTimeout(() => dismissScheduleNotice(), 7000);
+    return () => window.clearTimeout(timer);
+  }, [visibleScheduleNotice, dismissScheduleNotice]);
   /** Experimental dice for the next turn: StoryEngine decides, always roll, or never roll. */
   const [diceMode, setDiceMode] = useState<"auto" | "roll" | "none">("auto");
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
@@ -1349,6 +1360,23 @@ export function StoryWorkspacePage() {
               }}
             />
             <StoryHeatBar story={activeStory} />
+            {activeStory.experiments?.schedule ? (
+              <button
+                type="button"
+                title="Story Schedule"
+                aria-label="Story Schedule"
+                onClick={() => {
+                  setWorkspaceMenuOpen(false);
+                  setScheduleOpen(true);
+                }}
+                className="flex shrink-0 items-center rounded-[6px] p-[7px] text-white/45 transition hover:bg-white/[0.05] hover:text-white/75"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
+                  <path d="M3 9.5h18M8 2.5v4M16 2.5v4" />
+                </svg>
+              </button>
+            ) : null}
             {activeStory.experiments?.phone ? (
               <button
                 type="button"
@@ -1897,6 +1925,26 @@ export function StoryWorkspacePage() {
               everything inside it beneath body-level fixed elements). */}
           <StoryWorkspaceViewportPortal>
             <StoryMoneyDrawer open={moneyOpen} onClose={() => setMoneyOpen(false)} storyId={storyId} />
+            {activeStory?.experiments?.schedule ? (
+              <StoryScheduleDrawer open={scheduleOpen} onClose={() => setScheduleOpen(false)} storyId={storyId} />
+            ) : null}
+            {visibleScheduleNotice ? (
+              <button
+                type="button"
+                onClick={() => {
+                  dismissScheduleNotice();
+                  setScheduleOpen(true);
+                }}
+                className="fixed bottom-16 left-1/2 z-[60] w-[min(92vw,26rem)] -translate-x-1/2 rounded-[12px] border border-divider/50 bg-app-elevated/95 px-3.5 py-2.5 text-left shadow-hero backdrop-blur"
+              >
+                <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Story Schedule</div>
+                {visibleScheduleNotice.lines.slice(0, 4).map((line, at) => (
+                  <div key={at} className="text-[12px] leading-snug text-ink">
+                    {line}
+                  </div>
+                ))}
+              </button>
+            ) : null}
             {activeStory?.experiments?.phone ? (
               <StoryPhoneDrawer
                 open={phoneOpen}

@@ -1,4 +1,5 @@
-import { buildQuickSetupPrompt, parseQuickSetup, quickSetupIndexEntries, quickSetupMoneyState, type QuickSetupDraft } from "../../lib/storyQuickSetup";
+import { addScheduleChange, buildScheduleCheckPrompt, createScheduleState, currentCalendar, describeDay, mentionsTime, nextOccurrence, parseScheduleCheck, reconcileSchedule, type ScheduleRun } from "../../lib/storySchedule";
+import { buildQuickSetupPrompt, parseQuickSetup, quickSetupIndexEntries, quickSetupMoneyState, quickSetupWantsSchedule, type QuickSetupDraft } from "../../lib/storyQuickSetup";
 import { isSkinKey } from "../theming/skins";
 import { freshTitles, parseTitleCandidates, pickTitleAngles } from "../../lib/storyTitleSuggestions";
 import {
@@ -317,6 +318,8 @@ import type {
   StoryIndexLocation,
   StoryIndexRunningBit,
   StoryMoneyState,
+  StoryScheduleInstruction,
+  StoryScheduleState,
   StoryExportBundle,
   StoryChapter,
   StoryIndexesV2,
@@ -541,6 +544,15 @@ interface StoryEngineContextValue {
   deleteFromVault: (key: string) => Promise<void>;
   /** Experimental money: change a story's money state (null switches it off and clears it). */
   updateStoryMoney: (storyId: string, update: (current: StoryMoneyState | undefined) => StoryMoneyState | null) => Promise<Story | null>;
+  /** Story Schedule: the latest "what just happened" pop-up (date moved, payments ran). */
+  scheduleNotice: { storyId: string; lines: string[]; at: number } | null;
+  dismissScheduleNotice: () => void;
+  /** Checks new turns for the story moving on and runs what falls due (runs after replies, edits and deletes). */
+  syncStorySchedule: (storyId: string) => Promise<void>;
+  /** Corrects the story's day by hand. */
+  changeStorySchedule: (storyId: string, instruction: StoryScheduleInstruction) => Promise<void>;
+  /** Switches Story Schedule on or off; switching on starts the calendar on the day given. */
+  setStorySchedule: (storyId: string, on: boolean, start?: StoryScheduleState["start"]) => Promise<void>;
   /** Pays a regular payment now and writes a "Money:" note into the transcript. */
   payStoryRecurring: (storyId: string, recurringId: string) => Promise<void>;
   /** Re-checks recent replies for money changes (runs automatically after replies, edits and deletes). */
@@ -3172,7 +3184,12 @@ export function StoryEngineProvider({
         const recurring = money?.recurring.find((r) => r.id === recurringId);
         if (!story || !money?.enabled || !recurring) return;
         const noteId = createEntityId("story-message");
-        const paid = payRecurring(money, recurringId, { source: "payday", messageId: noteId, latestMessageId: noteId });
+        // A scheduled payment paid by hand counts as its next occurrence, so it won't run again on the day.
+        const occurrence =
+          recurring.schedule && story.experiments?.schedule && story.schedule
+            ? nextOccurrence(recurring, currentCalendar(story.schedule))?.key
+            : undefined;
+        const paid = payRecurring(money, recurringId, { source: "payday", messageId: noteId, latestMessageId: noteId, occurrence });
         const paidRecurring = paid.recurring.find((r) => r.id === recurringId)!;
         // The note goes into the transcript (role "system") so the story model and the
         // index know it happened; deleting the note undoes the payday.
@@ -3190,6 +3207,167 @@ export function StoryEngineProvider({
       await hydrate(false);
     },
     [hydrate, repository, touchStory, withMoneyLock, writeStoryMoney],
+  );
+
+  // ── Story Schedule ──────────────────────────────────────────────────────
+  const scheduleRunningRef = useRef(new Set<string>());
+  const [scheduleNotice, setScheduleNotice] = useState<{ storyId: string; lines: string[]; at: number } | null>(null);
+
+  /**
+   * Works out a schedule change against the latest story (under the money lock, as it can move
+   * money), saves it, and writes or removes the transcript notes for the payments it ran.
+   */
+  const writeScheduleRun = useCallback(
+    async (storyId: string, compute: (schedule: StoryScheduleState, money: StoryMoneyState | undefined) => ScheduleRun | null) => {
+      const run = await withMoneyLock(storyId, async () => {
+        const fresh = await repository.getStory(storyId);
+        if (!fresh?.schedule) return null;
+        const result = compute(fresh.schedule, fresh.money);
+        if (!result) return null;
+        const nextStory: Story = { ...fresh, schedule: result.schedule, ...(result.money ? { money: result.money } : {}) };
+        await repository.saveStory(nextStory);
+        setStories((current) => current.map((item) => (item.id === storyId ? nextStory : item)));
+        for (const id of result.removedNotes) {
+          if (result.notes.some((note) => note.id === id)) continue;
+          if (await repository.getStoryMessage(id)) await repository.deleteStoryMessage(id);
+        }
+        for (const note of result.notes) {
+          const existing = await repository.getStoryMessage(note.id);
+          await repository.saveStoryMessage({
+            id: note.id,
+            storyId,
+            role: "system",
+            speakerType: "system",
+            content: note.text,
+            // Straight after the turn that moved the calendar.
+            timestamp: existing?.timestamp ?? (note.afterAt ? new Date(Date.parse(note.afterAt) + 1).toISOString() : new Date().toISOString()),
+          });
+        }
+        return result;
+      });
+      if (run && (run.notes.length || run.removedNotes.length)) await hydrate(false);
+      return run;
+    },
+    [hydrate, repository, withMoneyLock],
+  );
+
+  /** Checks new turns for the story moving on ("It's now Thursday") and runs what falls due. */
+  const syncStorySchedule = useCallback(
+    async (storyId: string) => {
+      if (scheduleRunningRef.current.has(storyId)) return;
+      const story = await repository.getStory(storyId);
+      if (!story?.experiments?.schedule || !story.schedule) return;
+      scheduleRunningRef.current.add(storyId);
+      const lines: string[] = [];
+      try {
+        const messages = sortByTimestampAsc(await repository.listStoryMessages(storyId));
+        const hashes = new Map(messages.map((m) => [m.id, messageHash(m)] as const));
+
+        // 1. Changes from turns that were deleted, edited or regenerated unwind (with their payments).
+        const reconciled = await writeScheduleRun(storyId, (schedule, money) => {
+          const result = reconcileSchedule(schedule, money, hashes);
+          return result.changed ? result : null;
+        });
+        if (reconciled?.summary.length) lines.push(...reconciled.summary);
+
+        // 2. Check new turns. Only ones with time words ("Thursday", "later", "next morning") cost a call.
+        const state = (await repository.getStory(storyId))?.schedule;
+        if (!state) return;
+        const candidates = messages
+          .filter((m) => (m.role === "user" || m.role === "assistant") && m.timestamp > state.enabledAt && state.processed[m.id] !== hashes.get(m.id))
+          .slice(-4);
+        for (const message of candidates) {
+          const hash = hashes.get(message.id)!;
+          let found: ReturnType<typeof parseScheduleCheck> = null;
+          if (mentionsTime(message.content)) {
+            const settings = await getNormalizedAISettings();
+            if (!settings) return;
+            const latest = (await repository.getStory(storyId))?.schedule;
+            if (!latest) return;
+            const storyConfig = await repository.getStoryAIConfig(storyId);
+            const providerType = storyConfig?.providerType ?? settings.activeProviderType;
+            const { apiKey, model } = await resolveAIProfile(providerType, storyConfig?.model, "indexing");
+            const prompt = buildScheduleCheckPrompt({
+              today: describeDay(currentCalendar(latest)),
+              speaker: message.role === "assistant" ? "story narration" : "the writer (a player turn or a Director note)",
+              text: message.content,
+            });
+            const response = await generateResponseWithRetry({
+              providerType,
+              provider: createAIProvider(providerType),
+              apiKey,
+              model,
+              messages: [
+                { role: "system", content: prompt.system },
+                { role: "user", content: prompt.user },
+              ],
+              maxTokens: 300,
+              temperature: 0,
+              jsonMode: true,
+            });
+            try {
+              const raw = response.content.slice(response.content.indexOf("{"), response.content.lastIndexOf("}") + 1);
+              found = parseScheduleCheck(JSON.parse(raw));
+            } catch {
+              found = null;
+            }
+          }
+          const run = await writeScheduleRun(storyId, (schedule, money) => {
+            const checked = { ...schedule, processed: { ...schedule.processed, [message.id]: hash } };
+            if (!found) return { schedule: checked, money, notes: [], removedNotes: [], summary: [] };
+            return addScheduleChange(checked, money, {
+              instruction: found.instruction,
+              source: "story",
+              reason: found.reason || message.content.slice(0, 80),
+              messageId: message.id,
+              messageAt: message.timestamp,
+            });
+          });
+          if (found && run) {
+            lines.push(
+              found.instruction.kind === "vague"
+                ? "Time passed, but not how much. Set the day in the schedule."
+                : `It's now ${describeDay(currentCalendar(run.schedule))}.`,
+              ...run.summary,
+            );
+          }
+        }
+      } catch (error) {
+        console.warn("Schedule check failed", error);
+      } finally {
+        scheduleRunningRef.current.delete(storyId);
+        if (lines.length) setScheduleNotice({ storyId, lines, at: Date.now() });
+      }
+    },
+    [getNormalizedAISettings, repository, resolveAIProfile, writeScheduleRun],
+  );
+
+  /** Lyra corrects the calendar by hand (it can go back; payments after the new day are undone). */
+  const changeStorySchedule = useCallback(
+    async (storyId: string, instruction: StoryScheduleInstruction) => {
+      const run = await writeScheduleRun(storyId, (schedule, money) =>
+        addScheduleChange(schedule, money, { instruction, source: "manual", reason: "Set by hand" }),
+      );
+      if (run?.summary.length) setScheduleNotice({ storyId, lines: run.summary, at: Date.now() });
+    },
+    [writeScheduleRun],
+  );
+
+  /** Switches Story Schedule on (starting today, on the day given) or off (the history is kept). */
+  const setStorySchedule = useCallback(
+    async (storyId: string, on: boolean, start?: StoryScheduleState["start"]) => {
+      const fresh = await repository.getStory(storyId);
+      if (!fresh) return;
+      const schedule = on ? fresh.schedule ?? createScheduleState(start ?? {}) : fresh.schedule;
+      const nextStory: Story = {
+        ...fresh,
+        experiments: { ...(fresh.experiments ?? {}), schedule: on },
+        ...(schedule ? { schedule: on && start && !fresh.schedule?.history.length ? { ...schedule, start } : schedule } : {}),
+      };
+      await repository.saveStory(nextStory);
+      setStories((current) => current.map((item) => (item.id === storyId ? nextStory : item)));
+    },
+    [repository],
   );
 
   // ── Vault ───────────────────────────────────────────────────────────────
@@ -5313,6 +5491,7 @@ export function StoryEngineProvider({
         void syncStoryMoney(currentMessage.storyId);
         void syncStoryPhone(currentMessage.storyId);
         void syncStoryHeat(currentMessage.storyId);
+        void syncStorySchedule(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -5341,6 +5520,7 @@ export function StoryEngineProvider({
         void syncStoryMoney(currentMessage.storyId);
         void syncStoryPhone(currentMessage.storyId);
         void syncStoryHeat(currentMessage.storyId);
+        void syncStorySchedule(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -5847,6 +6027,7 @@ export function StoryEngineProvider({
         void syncStoryMoney(storyId);
         void syncStoryPhone(storyId);
         void syncStoryHeat(storyId);
+        void syncStorySchedule(storyId);
 
         return nextAssistantMessage;
       },
@@ -5869,6 +6050,7 @@ export function StoryEngineProvider({
         void syncStoryMoney(currentMessage.storyId);
         void syncStoryPhone(currentMessage.storyId, { extract: false });
         void syncStoryHeat(currentMessage.storyId);
+        void syncStorySchedule(currentMessage.storyId);
       },
       async listDeletedMessages(storyId) {
         const { kept, expired } = partitionDeletedMessages(await repository.listDeletedStoryMessages(storyId));
@@ -5893,6 +6075,7 @@ export function StoryEngineProvider({
         void syncStoryMoney(record.storyId);
         void syncStoryPhone(record.storyId);
         void syncStoryHeat(record.storyId);
+        void syncStorySchedule(record.storyId);
         return record.message;
       },
       async permanentlyDeleteMessage(id) {
@@ -6241,6 +6424,11 @@ export function StoryEngineProvider({
       syncStoryPhone,
       syncStoryHeat,
       setStoryHeatLevel,
+      scheduleNotice,
+      dismissScheduleNotice: () => setScheduleNotice(null),
+      syncStorySchedule,
+      changeStorySchedule,
+      setStorySchedule,
       queueGuidedChapterJob,
       cancelGuidedChapterGeneration,
       generateGuidedChapterPlan,
@@ -6644,6 +6832,13 @@ export function StoryEngineProvider({
         }
         const money = quickSetupMoneyState(draft, playerName, now);
         if (money) await updateStoryMoney(storyId, () => money);
+        // Story Schedule: a start day or scheduled payments switch it on. Nothing runs until the story moves on.
+        if (quickSetupWantsSchedule(draft)) {
+          const start = draft.start?.keep
+            ? { ...(draft.start.weekday !== undefined ? { weekday: draft.start.weekday } : {}), ...(draft.start.date ? { date: draft.start.date } : {}) }
+            : {};
+          await setStorySchedule(storyId, true, start);
+        }
       },
       async generateStoryTitles(input) {
         const settings = await getNormalizedAISettings();
@@ -7043,6 +7238,18 @@ export function StoryEngineProvider({
           } catch (error) {
             if (opts?.signal?.aborted) throw error;
             console.warn("Dice check failed", error);
+          }
+        }
+
+        // Experimental Story Schedule: a turn that moves the story on ("It's now Thursday") is
+        // checked before the reply, so the reply already knows what's due today.
+        if (story.experiments?.schedule && story.schedule && !opts?.skipAssistantResponse && mentionsTime(userMessage.content)) {
+          try {
+            await syncStorySchedule(storyId);
+            const scheduled = await repository.getStory(storyId);
+            if (scheduled) Object.assign(story, { schedule: scheduled.schedule, money: scheduled.money });
+          } catch (error) {
+            console.warn("Schedule check failed", error);
           }
         }
 
@@ -7901,6 +8108,7 @@ export function StoryEngineProvider({
         void syncStoryMoney(storyId);
         void syncStoryPhone(storyId);
         void syncStoryHeat(storyId);
+        void syncStorySchedule(storyId);
 
         return { message: assistantMessage };
       },
@@ -7948,6 +8156,10 @@ export function StoryEngineProvider({
     syncStoryPhone,
     syncStoryHeat,
     setStoryHeatLevel,
+    scheduleNotice,
+    syncStorySchedule,
+    changeStorySchedule,
+    setStorySchedule,
   ]);
 
   sendChatMessageRef.current = value.sendChatMessage;
