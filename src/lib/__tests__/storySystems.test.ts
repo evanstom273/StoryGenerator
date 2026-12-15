@@ -323,5 +323,14 @@ describe("texts follow the transcript", () => {
     // A paraphrased text (words not in the story) with no message is left alone.
     const loose = reconcileTexts([chat([{ id: "b", from: "Mac", text: "[asks where he is]" }])], transcript);
     expect(loose.changed).toBe(false);
+
+    // Regenerating a reply drops the paraphrased texts read from the old version…
+    const fromReply = [chat([{ id: "p", from: "Mac", text: "omw", messageId: "r1", messageRevision: 0 }])];
+    const rerolled = reconcileTexts(fromReply, [transcript[0]!, { id: "r1", role: "assistant", content: "Mac leaves him on read.", revision: 1 }]);
+    expect(rerolled.chats).toHaveLength(0);
+    // …but keeps them while the reply is unchanged, and keeps texts the new version still has.
+    expect(reconcileTexts(fromReply, [transcript[0]!, { id: "r1", role: "assistant", content: "Mac says he is on his way.", revision: 0 }]).changed).toBe(false);
+    const kept = reconcileTexts(fromReply, [transcript[0]!, { id: "r1", role: "assistant", content: 'His phone buzzes. Mac: ("omw")', revision: 1 }]);
+    expect(kept.chats[0]!.messages[0]).toMatchObject({ messageRevision: 1, quoted: true });
   });
 });

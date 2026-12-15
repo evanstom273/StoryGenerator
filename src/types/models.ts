@@ -855,6 +855,8 @@ export interface StoryPhoneText {
   messageId?: EntityId;
   /** Its words appear in that message as written, so editing them out of it removes the text. */
   quoted?: boolean;
+  /** The revision of that message it was read from; regenerating the message drops texts it no longer has. */
+  messageRevision?: number;
 }
 
 /** A text conversation (one-to-one or group) and its messages. */

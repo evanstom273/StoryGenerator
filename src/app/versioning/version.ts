@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.17.6";
+export const APP_VERSION = "4.17.7";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.17.7": {
+    title: "Rerolled texts",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "Regenerating a reply now changes its texts on the phone: texts read from the old version go, and the new version's texts are picked up. Texts whose words are still in the new version stay",
+    ],
+    knownIssues: ["Texts picked up before this update aren't tied to a version of their reply, so rerolling one of those older replies won't clear them"],
+  },
   "4.17.6": {
     title: "Settings, reorganised",
     releasedAt: "2026-12-15T00:00:00+00:00",
