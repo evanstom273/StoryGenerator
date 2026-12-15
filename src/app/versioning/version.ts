@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.17.7";
+export const APP_VERSION = "4.17.8";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.17.8": {
+    title: "Rerolled texts, properly",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "Regenerating a reply gives genuinely new texts: the story AI no longer sees the texts from the version it's replacing (they were going to it as \"recent texts\", so it wrote them out again word for word)",
+    ],
+    knownIssues: [],
+  },
   "4.17.7": {
     title: "Rerolled texts",
     releasedAt: "2026-12-15T00:00:00+00:00",

@@ -975,6 +975,18 @@ export function reconcileTexts(
   return { chats: changed ? kept : chats, changed };
 }
 
+/**
+ * The index without the texts read from one message: used while that message is being
+ * regenerated, so the story AI doesn't see the old version's texts and write them again.
+ */
+export function withoutTextsFrom<T extends Pick<StoryIndex, "phone">>(index: T | null, messageId: EntityId): T | null {
+  if (!index?.phone?.some((chat) => chat.messages.some((m) => m.messageId === messageId))) return index;
+  return {
+    ...index,
+    phone: index.phone.map((chat) => ({ ...chat, messages: chat.messages.filter((m) => m.messageId !== messageId) })),
+  };
+}
+
 /** Finds where a text's words first appear in the transcript (for texts with no source message). */
 export function transcriptLocator(transcript: Array<{ content: string }>): (text: string) => number | undefined {
   const keys = transcript.map((m) => looseKey(m.content));

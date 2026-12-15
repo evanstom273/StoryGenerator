@@ -267,6 +267,7 @@ import {
   transcriptLocator,
   payOutBets,
   reconcileTexts,
+  withoutTextsFrom,
 } from "../../lib/storySystems";
 import {
   buildDiceJudgePrompt,
@@ -5354,12 +5355,14 @@ export function StoryEngineProvider({
           throw new Error("Story references missing player character.");
         }
 
-        const [summaries, storyConfig, storyState, storyIndex] = await Promise.all([
+        const [summaries, storyConfig, storyState, storedIndex] = await Promise.all([
           repository.listStorySummaries(storyId),
           repository.getStoryAIConfig(storyId),
           repository.getStoryState(storyId),
           repository.getStoryIndex(storyId),
         ]);
+        // The reply being replaced mustn't feed its own texts back into the new version.
+        const storyIndex = withoutTextsFrom(storedIndex, lastMessage.id);
         const effectiveUniverse = universeContext.universe;
         const effectiveImports = universeContext.imports;
 
