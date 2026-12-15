@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.21.0";
+export const APP_VERSION = "4.21.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.21.1": {
+    title: "Jumped",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "Being attacked, jumped or ambushed, or a fight breaking out, now gets a dice roll even when a Director note sets it up. Before, \"he gets jumped and gets into a fight\" counted as scene-setting and wasn't rolled",
+      "The pop-ups for the party and Story Schedule show on top of everything (they were hidden under an open drawer) and stay up longer",
+    ],
+    knownIssues: [],
+  },
   "4.21.0": {
     title: "RPG",
     releasedAt: "2026-12-15T00:00:00+00:00",
