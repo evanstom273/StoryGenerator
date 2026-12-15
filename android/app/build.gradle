@@ -7,8 +7,8 @@ android {
         applicationId "com.storyengine.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 41708
-        versionName "4.17.8"
+        versionCode 41800
+        versionName "4.18.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

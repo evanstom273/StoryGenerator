@@ -1,0 +1,254 @@
+import type {
+  EntityId,
+  StoryIndexItem,
+  StoryIndexLocation,
+  StoryIndexRoom,
+  StoryMoneyState,
+} from "../types/models";
+import { createEntityId } from "./ids";
+import { createMoneyState, roundMoney } from "./storyMoney";
+
+/**
+ * Quick setup: Lyra describes a new story's starting world in a note (homes, cars,
+ * belongings, money) and one AI call turns it into pinned index entries and a money setup.
+ */
+
+export interface QuickSetupRoom {
+  name: string;
+  description: string;
+  owner?: string;
+}
+
+export interface QuickSetupLocation {
+  name: string;
+  kind?: string;
+  description: string;
+  associations: string[];
+  rooms: QuickSetupRoom[];
+  keep: boolean;
+}
+
+export interface QuickSetupItem {
+  name: string;
+  owner?: string;
+  description: string;
+  whereabouts?: string;
+  keep: boolean;
+}
+
+export interface QuickSetupWallet {
+  name: string;
+  balance: number;
+  isPlayer: boolean;
+}
+
+export interface QuickSetupRecurring {
+  wallet: string;
+  label: string;
+  /** Signed: positive pays in, negative pays out. */
+  amount: number;
+}
+
+export interface QuickSetupPrice {
+  label: string;
+  amount: number;
+}
+
+export interface QuickSetupMoney {
+  currencySymbol?: string;
+  currencyName?: string;
+  wallets: QuickSetupWallet[];
+  recurring: QuickSetupRecurring[];
+  prices: QuickSetupPrice[];
+  keep: boolean;
+}
+
+export interface QuickSetupDraft {
+  locations: QuickSetupLocation[];
+  items: QuickSetupItem[];
+  money: QuickSetupMoney | null;
+}
+
+export function isQuickSetupEmpty(draft: QuickSetupDraft | null): boolean {
+  return !draft || (!draft.locations.length && !draft.items.length && !draft.money);
+}
+
+export function buildQuickSetupPrompt(params: { playerName: string; otherNames: string[]; note: string }): {
+  system: string;
+  user: string;
+} {
+  const system = [
+    "You turn a writer's setup note for a new story into structured starting facts. Return JSON only.",
+    "Use only what the note says. Don't invent places, rooms, objects or amounts it doesn't mention, but do keep every detail it gives (makes, colours, floors, what's in each room).",
+    "",
+    "Return:",
+    "{",
+    '  "locations": [{ "name": "Jamie\'s Apartment", "kind": "home", "description": "…", "associations": ["Jamie lives here"], "rooms": [{ "name": "Bedroom", "description": "…", "owner": "Jamie" }] }],',
+    '  "items": [{ "name": "Jamie\'s Car", "owner": "Jamie", "description": "…", "whereabouts": "In the underground garage" }],',
+    '  "money": { "currencySymbol": "$", "currencyName": null, "wallets": [{ "name": "Jamie", "balance": 2400, "isPlayer": true }], "recurring": [{ "wallet": "Jamie", "label": "Rent", "amount": -1800 }], "prices": [{ "label": "Coffee at the bodega", "amount": 3.5 }] }',
+    "}",
+    "",
+    "- locations: homes, workplaces, hangouts and other places. kind is a short word (home, workplace, school, hangout, shop). Rooms and areas (garage, balcony, a kid's bedroom) go in rooms, with owner when it's someone's room.",
+    "- items: belongings and objects (cars, phones, pets' gear, keepsakes). One person's thing is its own entry. Name it with the owner (\"Jamie's Car\").",
+    `- money: only if the note mentions money. ${params.playerName}'s wallet has isPlayer true. Others (a joint account, a sibling) get their own wallet. recurring is wages, allowance, rent and bills: positive pays in, negative pays out. prices are usual costs of things. Use currencyName instead of a symbol for named currencies ("Septims"). Use null for money if the note has none.`,
+    "- Use people's names as the note gives them.",
+  ].join("\n");
+  const user = [
+    `Player character: ${params.playerName}`,
+    params.otherNames.length ? `Other characters in this story: ${params.otherNames.join(", ")}` : "",
+    "",
+    "Setup note:",
+    params.note.trim(),
+  ]
+    .filter((line, at, all) => line || all[at - 1])
+    .join("\n");
+  return { system, user };
+}
+
+const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+const num = (value: unknown): number | null => {
+  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value.replace(/[^0-9.-]/g, "")) : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const obj = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+export function parseQuickSetup(raw: unknown): QuickSetupDraft {
+  const root = obj(raw);
+  const locations = list(root.locations)
+    .map(obj)
+    .filter((l) => str(l.name))
+    .map<QuickSetupLocation>((l) => ({
+      name: str(l.name),
+      ...(str(l.kind) ? { kind: str(l.kind) } : {}),
+      description: str(l.description),
+      associations: list(l.associations).map(str).filter(Boolean),
+      rooms: list(l.rooms)
+        .map(obj)
+        .filter((r) => str(r.name))
+        .map((r) => ({ name: str(r.name), description: str(r.description), ...(str(r.owner) ? { owner: str(r.owner) } : {}) })),
+      keep: true,
+    }));
+  const items = list(root.items)
+    .map(obj)
+    .filter((i) => str(i.name))
+    .map<QuickSetupItem>((i) => ({
+      name: str(i.name),
+      ...(str(i.owner) ? { owner: str(i.owner) } : {}),
+      description: str(i.description),
+      ...(str(i.whereabouts) ? { whereabouts: str(i.whereabouts) } : {}),
+      keep: true,
+    }));
+  const m = root.money && typeof root.money === "object" ? obj(root.money) : null;
+  let money: QuickSetupMoney | null = null;
+  if (m) {
+    const wallets = list(m.wallets)
+      .map(obj)
+      .filter((w) => str(w.name))
+      .map((w) => ({ name: str(w.name), balance: num(w.balance) ?? 0, isPlayer: w.isPlayer === true }));
+    const recurring = list(m.recurring)
+      .map(obj)
+      .map((r) => ({ wallet: str(r.wallet), label: str(r.label), amount: num(r.amount) ?? 0 }))
+      .filter((r) => r.label && r.amount);
+    const prices = list(m.prices)
+      .map(obj)
+      .map((p) => ({ label: str(p.label), amount: Math.abs(num(p.amount) ?? 0) }))
+      .filter((p) => p.label && p.amount);
+    if (wallets.length || recurring.length || prices.length) {
+      money = {
+        ...(str(m.currencySymbol) ? { currencySymbol: str(m.currencySymbol) } : {}),
+        ...(str(m.currencyName) ? { currencyName: str(m.currencyName) } : {}),
+        wallets,
+        recurring,
+        prices,
+        keep: true,
+      };
+    }
+  }
+  return { locations, items, money };
+}
+
+/** The kept places and belongings as pinned index entries, so indexing never overwrites them. */
+export function quickSetupIndexEntries(
+  draft: QuickSetupDraft,
+  now = new Date().toISOString(),
+): { locations: StoryIndexLocation[]; items: StoryIndexItem[] } {
+  const locations = draft.locations
+    .filter((l) => l.keep)
+    .map<StoryIndexLocation>((l) => ({
+      id: createEntityId("location"),
+      name: l.name,
+      aliases: [],
+      ...(l.kind ? { kind: l.kind } : {}),
+      description: l.description,
+      associations: l.associations,
+      status: "current",
+      developments: [],
+      provenance: [],
+      pinned: true,
+      rooms: l.rooms.map<StoryIndexRoom>((r) => ({
+        id: createEntityId("room"),
+        name: r.name,
+        aliases: [],
+        description: r.description,
+        ...(r.owner ? { owner: r.owner } : {}),
+        moments: [],
+        developments: [],
+        provenance: [],
+        pinned: true,
+        updatedAt: now,
+      })),
+      updatedAt: now,
+    }));
+  const items = draft.items
+    .filter((i) => i.keep)
+    .map<StoryIndexItem>((i) => ({
+      id: createEntityId("item"),
+      name: i.name,
+      aliases: [],
+      ...(i.owner ? { owner: i.owner } : {}),
+      description: i.description,
+      ...(i.whereabouts ? { whereabouts: i.whereabouts } : {}),
+      status: "current",
+      developments: [],
+      provenance: [],
+      pinned: true,
+      updatedAt: now,
+    }));
+  return { locations, items };
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** A fresh money setup from the kept money section (null when there's none to keep). */
+export function quickSetupMoneyState(
+  draft: QuickSetupDraft,
+  playerName: string,
+  now = new Date().toISOString(),
+): StoryMoneyState | null {
+  const money = draft.money;
+  if (!money?.keep) return null;
+  const state = createMoneyState(playerName, money.currencySymbol || "£", now);
+  if (money.currencyName) state.currencyName = money.currencyName;
+  const player = state.wallets[0]!;
+  for (const wallet of money.wallets) {
+    if (wallet.isPlayer || sameName(wallet.name, playerName)) {
+      player.balance = roundMoney(wallet.balance);
+    } else if (!state.wallets.some((w) => sameName(w.name, wallet.name))) {
+      state.wallets.push({ id: createEntityId("wallet"), name: wallet.name, balance: roundMoney(wallet.balance) });
+    }
+  }
+  const walletId = (name: string): EntityId =>
+    state.wallets.find((w) => name && sameName(w.name, name))?.id ?? player.id;
+  state.recurring = money.recurring.map((r) => ({
+    id: createEntityId("recurring"),
+    walletId: walletId(r.wallet),
+    label: r.label,
+    amount: roundMoney(r.amount),
+  }));
+  if (money.prices.length) {
+    state.prices = money.prices.map((p) => ({ id: createEntityId("price"), label: p.label, amount: roundMoney(p.amount) }));
+  }
+  return state;
+}

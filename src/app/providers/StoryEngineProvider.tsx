@@ -1,3 +1,4 @@
+import { buildQuickSetupPrompt, parseQuickSetup, quickSetupIndexEntries, quickSetupMoneyState, type QuickSetupDraft } from "../../lib/storyQuickSetup";
 import { isSkinKey } from "../theming/skins";
 import { freshTitles, parseTitleCandidates, pickTitleAngles } from "../../lib/storyTitleSuggestions";
 import {
@@ -619,6 +620,10 @@ interface StoryEngineContextValue {
     universeId?: string,
     existing?: Partial<PlayerCharacterDraft>,
   ) => Promise<string>;
+  /** Quick setup: reads a note about a new story's places, belongings and money into a draft to preview. */
+  readQuickSetup: (input: { note: string; playerName: string; otherNames: string[] }) => Promise<QuickSetupDraft>;
+  /** Saves the kept parts of a quick setup into a story's index (pinned) and money. */
+  applyQuickSetup: (storyId: string, draft: QuickSetupDraft, playerName: string) => Promise<void>;
   /** A batch of different title ideas for a new story, none of them in avoidTitles. */
   generateStoryTitles: (input: {
     universeIds: string[];
@@ -6585,6 +6590,48 @@ export function StoryEngineProvider({
         }
 
         return draft;
+      },
+      async readQuickSetup(input) {
+        const settings = await getNormalizedAISettings();
+        if (!settings) {
+          throw new Error("Configure an AI provider in Settings before using quick setup.");
+        }
+        const providerType = settings.activeProviderType;
+        const { apiKey, model } = await resolveAIProfile(providerType, undefined, "indexing");
+        const provider = createAIProvider(providerType);
+        const prompt = buildQuickSetupPrompt(input);
+        const response = await generateResponseWithRetry({
+          providerType,
+          provider,
+          apiKey,
+          model,
+          messages: [
+            { role: "system", content: prompt.system },
+            { role: "user", content: prompt.user },
+          ],
+          maxTokens: 4000,
+          temperature: 0,
+          jsonMode: true,
+        });
+        const text = response.content;
+        try {
+          return parseQuickSetup(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)));
+        } catch {
+          throw new Error("Couldn't read the setup. Try again, or reword the note.");
+        }
+      },
+      async applyQuickSetup(storyId, draft, playerName) {
+        const now = new Date().toISOString();
+        const { locations, items } = quickSetupIndexEntries(draft, now);
+        if (locations.length || items.length) {
+          const existing = await repository.getStoryIndex(storyId);
+          await saveStoryIndexEntries(storyId, {
+            locations: [...(existing?.locations ?? []), ...locations],
+            items: [...(existing?.items ?? []), ...items],
+          });
+        }
+        const money = quickSetupMoneyState(draft, playerName, now);
+        if (money) await updateStoryMoney(storyId, () => money);
       },
       async generateStoryTitles(input) {
         const settings = await getNormalizedAISettings();
