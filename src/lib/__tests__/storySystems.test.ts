@@ -334,6 +334,29 @@ describe("texts follow the transcript", () => {
     expect(kept.chats[0]!.messages[0]).toMatchObject({ messageRevision: 1, quoted: true });
   });
 
+  it("settles a bet linked to a scoreboard once the winner's score gets there", async () => {
+    const { settleBetsFromScoreboards, payOutBets } = await import("../storySystems");
+    const bet = { id: "b", name: "Mia's chores", aliases: [], parties: ["Rosa", "Mia"], stakes: "$20", amount: 20, status: "open" as const, winner: "Mia", loser: "Rosa", settleBoard: "mia's chores", settlePoints: 5, description: "", developments: [], provenance: [], updatedAt: now };
+    const board = (points: number) => ({ id: "s", name: "Mia's chores", aliases: [], kind: "custom" as const, scores: [{ name: "Mia Sullivan-Diaz", points }], history: [], developments: [], provenance: [], updatedAt: now });
+
+    const four = { bets: [bet], scoreboards: [board(4)] };
+    expect(settleBetsFromScoreboards(four)).toBe(four);
+
+    const settled = settleBetsFromScoreboards({ bets: [bet], scoreboards: [board(5)] }).bets![0]!;
+    expect(settled).toMatchObject({ status: "settled", winner: "Mia" });
+    expect(settled.developments.at(-1)).toContain("reached 5");
+
+    // And it pays out between their accounts.
+    const money = { enabled: true, enabledAt: now, currencySymbol: "$", wallets: [{ id: "r", name: "Rosa's personal account", balance: 100 }, { id: "m", name: "Mia's savings account", balance: 0 }], ledger: [], recurring: [], pending: [], processed: {} };
+    const { applyEntry } = await import("../storyMoney");
+    const paid = payOutBets(money, [settled], (state, entry) => applyEntry(state, { ...entry, source: "manual" }));
+    expect(paid.wallets.map((w) => w.balance)).toEqual([80, 20]);
+
+    // With no winner set, whoever gets there first wins.
+    const open = settleBetsFromScoreboards({ bets: [{ ...bet, winner: undefined }], scoreboards: [board(6)] }).bets![0]!;
+    expect(open.winner).toBe("Mia Sullivan-Diaz");
+  });
+
   it("finds wallets named for their owner ('Mia's savings account')", async () => {
     const { walletFor } = await import("../storySystems");
     const wallets = [

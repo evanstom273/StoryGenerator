@@ -596,6 +596,37 @@ export function deriveSystemThreads(params: {
 // ── Bets tally and payouts ─────────────────────────────────────────────────────
 
 /** Wins and losses from settled bets, best first. */
+/**
+ * Bets linked to a scoreboard ("settles when Mia's chores reaches 5") settle themselves
+ * once the score gets there, whether the points came from the story or from Lyra's taps.
+ */
+export function settleBetsFromScoreboards<T extends Pick<StoryIndex, "bets" | "scoreboards">>(index: T, now = new Date().toISOString()): T {
+  const bets = index.bets;
+  if (!bets?.some((bet) => bet.status === "open" && bet.settleBoard && bet.settlePoints)) return index;
+  let changed = false;
+  const next = bets.map((bet) => {
+    if (bet.status !== "open" || !bet.settleBoard || !bet.settlePoints) return bet;
+    const board = (index.scoreboards ?? []).find(
+      (b) => nameKey(b.name) === nameKey(bet.settleBoard!) || b.aliases.some((alias) => nameKey(alias) === nameKey(bet.settleBoard!)),
+    );
+    if (!board) return bet;
+    const target = bet.settlePoints;
+    const row = bet.winner
+      ? board.scores.find((score) => samePerson(score.name, bet.winner) && score.points >= target)
+      : [...board.scores].sort((a, b) => b.points - a.points).find((score) => score.points >= target);
+    if (!row) return bet;
+    changed = true;
+    return {
+      ...bet,
+      status: "settled" as const,
+      winner: bet.winner || row.name,
+      developments: [...bet.developments, `Settled: ${row.name} reached ${target} on ${board.name}`],
+      updatedAt: now,
+    };
+  });
+  return changed ? { ...index, bets: next } : index;
+}
+
 export function betTally(bets: StoryIndexBet[]): Array<{ name: string; won: number; lost: number }> {
   const rows: Array<{ name: string; won: number; lost: number }> = [];
   const row = (name: string) => {

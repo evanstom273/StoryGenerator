@@ -1,3 +1,4 @@
+import { settleBetsFromScoreboards } from "./storySystems";
 import type {
   StoryIndexLocation,
   StoryIndexRoom,
@@ -522,7 +523,7 @@ export async function updateStoryIndexToCurrent(
   // Persist only after every pending chapter batch succeeds. A failed batch
   // leaves the previously saved index untouched.
   const latestIndex = await repository.getStoryIndex(storyId);
-  return repository.saveStoryIndex(carryPinnedLocations(currentIndex, latestIndex));
+  return repository.saveStoryIndex(settleBetsFromScoreboards(carryPinnedLocations(currentIndex, latestIndex)));
 }
 
 /**
@@ -615,7 +616,7 @@ export async function rebuildFullStoryIndex(
 
   // Atomically replace previous index with clean rebuilt index
   const latestIndex = await repository.getStoryIndex(storyId);
-  return repository.saveStoryIndex(carryPinnedLocations(stagingIndex, latestIndex, "rebuild"));
+  return repository.saveStoryIndex(settleBetsFromScoreboards(carryPinnedLocations(stagingIndex, latestIndex, "rebuild")));
 }
 
 /**

@@ -269,6 +269,7 @@ import {
   payOutBets,
   reconcileTexts,
   withoutTextsFrom,
+  settleBetsFromScoreboards,
 } from "../../lib/storySystems";
 import {
   buildDiceJudgePrompt,
@@ -2805,11 +2806,13 @@ export function StoryEngineProvider({
     [cancelStoryIndexing, hydrate, repository],
   );
 
+  /** Set below, once the money helpers exist: pays out settled money bets. */
+  const payOutStoryBetsRef = useRef<((storyId: string) => Promise<void>) | null>(null);
   const saveStoryIndexEntries = useCallback(
     async (storyId: string, patch: StoryIndexEntriesPatch) => {
       const now = new Date().toISOString();
       const existing = await repository.getStoryIndex(storyId);
-      const next: StoryIndex = existing
+      const merged: StoryIndex = existing
         ? {
             ...existing,
             ...patch,
@@ -2828,8 +2831,11 @@ export function StoryEngineProvider({
             indexedMessageCount: 0,
             updatedAt: now,
           };
+      // A scoreboard tap can settle a bet linked to it; pay it out straight away.
+      const next = settleBetsFromScoreboards(merged, now);
       const saved = await repository.saveStoryIndex(next);
       setStoryIndexes((current) => [...current.filter((item) => item.storyId !== storyId), saved]);
+      if (next !== merged || patch.bets) void payOutStoryBetsRef.current?.(storyId);
       return saved;
     },
     [repository],
@@ -2881,6 +2887,24 @@ export function StoryEngineProvider({
       withMoneyLock(storyId, () => writeStoryMoney(storyId, update)),
     [withMoneyLock, writeStoryMoney],
   );
+
+  const payOutStoryBets = useCallback(
+    async (storyId: string) => {
+      const storyNow = await repository.getStory(storyId);
+      if (!storyNow?.experiments?.bets || !storyNow.money?.enabled) return;
+      const bets = (await repository.getStoryIndex(storyId))?.bets ?? [];
+      if (!bets.some((bet) => bet.status === "settled" && bet.amount)) return;
+      await withMoneyLock(storyId, () =>
+        writeStoryMoney(storyId, (current) => {
+          if (!current?.enabled) return undefined;
+          const next = payOutBets(current, bets, (state, entry) => applyEntry(state, { ...entry, source: "manual" }));
+          return next === current ? undefined : next;
+        }),
+      );
+    },
+    [repository, withMoneyLock, writeStoryMoney],
+  );
+  payOutStoryBetsRef.current = payOutStoryBets;
 
   const syncStoryMoney = useCallback(
     async (storyId: string) => {
@@ -2956,26 +2980,14 @@ export function StoryEngineProvider({
         }
 
         // 5. Settled money bets pay out between wallets (once each, undoable).
-        const storyNow = await repository.getStory(storyId);
-        if (storyNow?.experiments?.bets) {
-          const bets = (await repository.getStoryIndex(storyId))?.bets ?? [];
-          if (bets.some((bet) => bet.status === "settled" && bet.amount)) {
-            await withMoneyLock(storyId, () =>
-              writeStoryMoney(storyId, (current) => {
-                if (!current?.enabled) return undefined;
-                const next = payOutBets(current, bets, (state, entry) => applyEntry(state, { ...entry, source: "manual" }));
-                return next === current ? undefined : next;
-              }),
-            );
-          }
-        }
+        await payOutStoryBets(storyId);
       } catch (error) {
         console.warn("Money check failed", error);
       } finally {
         moneySyncRunningRef.current.delete(storyId);
       }
     },
-    [getNormalizedAISettings, repository, resolveAIProfile, withMoneyLock, writeStoryMoney],
+    [getNormalizedAISettings, payOutStoryBets, repository, resolveAIProfile, withMoneyLock, writeStoryMoney],
   );
 
   const heatRunningRef = useRef(new Set<string>());

@@ -788,6 +788,9 @@ export interface StoryIndexBet {
   status: "open" | "settled" | "off";
   winner?: string;
   loser?: string;
+  /** Settles itself when a scoreboard (by name) reaches settlePoints for the winner, or for anyone if no winner is set. */
+  settleBoard?: string;
+  settlePoints?: number;
   description: string;
   developments: string[];
   provenance: EntityId[];
