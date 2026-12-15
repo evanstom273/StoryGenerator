@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.21.5";
+export const APP_VERSION = "4.21.6";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.21.6": {
+    title: "Lyra, everywhere",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "When someone in the story goes by a new name, the old name is swept out of the whole index: belongings (names, owners, where they are), places and rooms, everyone else's descriptions and developments, relationships, threads, secrets, the phone and the RPG-style systems. Before, only their own entry and their relationships changed",
+      "It needs no AI call and runs when you open the story and after every index update, so stories already indexed are fixed just by opening them",
+      "Only names change outside the person's own entry (\"Jason finished his coffee\" stays his). Chapter summaries and text messages are history and stay as they were",
+    ],
+    knownIssues: ["If someone else in the story still goes by the old first name, only the full old name is replaced"],
+  },
   "4.21.5": {
     title: "The whole household",
     releasedAt: "2026-12-15T00:00:00+00:00",

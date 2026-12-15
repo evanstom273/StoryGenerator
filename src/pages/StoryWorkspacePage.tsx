@@ -169,6 +169,7 @@ export function StoryWorkspacePage() {
     playerCharacters,
     scheduleNotice,
     dismissScheduleNotice,
+    tidyStoryIndexIdentities,
   } = useStoryEngine();
   const { setStoryThemeOverride, setStorySkinOverride } = useTheme();
   const effectiveSkin = useEffectiveSkinKey();
@@ -374,6 +375,11 @@ export function StoryWorkspacePage() {
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [partyOpen, setPartyOpen] = useState(false);
+  // Someone renamed in the story: sweep their old name out of the index when the story opens (no AI).
+  useEffect(() => {
+    if (storyId) void tidyStoryIndexIdentities(storyId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storyId]);
   // Story Schedule pop-up: shows what moving the calendar did, then fades after a few seconds.
   const visibleScheduleNotice = scheduleNotice && scheduleNotice.storyId === storyId ? scheduleNotice : null;
   useEffect(() => {

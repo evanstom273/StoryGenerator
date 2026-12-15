@@ -279,7 +279,7 @@ export function buildRelationshipPairKey(idA: string, idB: string): string {
   return [idA, idB].sort().join("::");
 }
 
-function replaceIdentityWord(text: string, from: string, to: string): string {
+export function replaceIdentityWord(text: string, from: string, to: string): string {
   if (!from.trim() || normalizeNameKey(from) === normalizeNameKey(to)) return text;
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return text.replace(new RegExp(`\\b${escaped}\\b`, "gi"), (match) => {

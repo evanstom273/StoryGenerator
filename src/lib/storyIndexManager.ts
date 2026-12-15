@@ -1,3 +1,4 @@
+import { tidyIdentities } from "./storyIdentity";
 import { settleBetsFromScoreboards } from "./storySystems";
 import type {
   StoryIndexLocation,
@@ -523,7 +524,10 @@ export async function updateStoryIndexToCurrent(
   // Persist only after every pending chapter batch succeeds. A failed batch
   // leaves the previously saved index untouched.
   const latestIndex = await repository.getStoryIndex(storyId);
-  return repository.saveStoryIndex(settleBetsFromScoreboards(carryPinnedLocations(currentIndex, latestIndex)));
+  // Someone renamed in the story is renamed across the whole index, not just their own entry.
+  return repository.saveStoryIndex(
+    settleBetsFromScoreboards(tidyIdentities(carryPinnedLocations(currentIndex, latestIndex), [playerCharacter, ...(setupSheets ?? [])])),
+  );
 }
 
 /**
@@ -616,7 +620,9 @@ export async function rebuildFullStoryIndex(
 
   // Atomically replace previous index with clean rebuilt index
   const latestIndex = await repository.getStoryIndex(storyId);
-  return repository.saveStoryIndex(settleBetsFromScoreboards(carryPinnedLocations(stagingIndex, latestIndex, "rebuild")));
+  return repository.saveStoryIndex(
+    settleBetsFromScoreboards(tidyIdentities(carryPinnedLocations(stagingIndex, latestIndex, "rebuild"), [playerCharacter, ...(setupSheets ?? [])])),
+  );
 }
 
 /**
