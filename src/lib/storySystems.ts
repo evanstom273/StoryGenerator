@@ -203,7 +203,12 @@ export function parseSystemsExtraction(obj: Record<string, unknown>): SystemsExt
 
 // ── Indexing prompt ────────────────────────────────────────────────────────────
 
-export function buildSystemsPromptSections(experiments: StoryExperiments | undefined, index: Pick<StoryIndex, "bets" | "scoreboards" | "health" | "phone"> | null): {
+export function buildSystemsPromptSections(
+  experiments: StoryExperiments | undefined,
+  index: Pick<StoryIndex, "bets" | "scoreboards" | "health" | "phone"> | null,
+  /** RPG inventory: the party, whose carried things live in the inventory. */
+  partyNames?: string[],
+): {
   existing: string[];
   guidance: string[];
   schema: string[];
@@ -212,6 +217,14 @@ export function buildSystemsPromptSections(experiments: StoryExperiments | undef
   const guidance: string[] = [];
   const schema: string[] = [];
   if (!experiments) return { existing, guidance, schema };
+
+  if (experiments.inventory && partyNames?.length) {
+    guidance.push(
+      "### Inventory:",
+      `- The party (${partyNames.join(", ")}) has its own inventory tracked elsewhere. Don't add new Belongings for things they carry or keep (weapons, potions, gear, loot); Belongings are for everyone else's things and places.`,
+      "",
+    );
+  }
 
   if (experiments.schedule) {
     guidance.push(

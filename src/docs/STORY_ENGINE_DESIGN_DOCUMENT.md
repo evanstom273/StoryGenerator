@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.20.0  
+**Application version:** 4.21.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -839,6 +839,7 @@ Per-story systems, all **off by default**, switched on in Story Settings → Exp
 | Dice | `StoryMessage.roll` | A judge before the reply | Only on turns that look like attempts |
 | Heat | `Story.heat` | A heat check after replies | Only on replies that mention police or crime |
 | Story Schedule | `Story.schedule`, payment schedules, `dueOn` on threads and bets | A day check on turns, the indexer, by hand | Only on turns that mention days or time passing |
+| RPG: character sheet, resources, inventory | `Story.rpg` (three switches) | The dice step, a mechanics check after replies, rest, by hand | Only on exchanges that mention items, injuries, magic, rest or rewards |
 
 ### 16.1 Money
 
@@ -909,7 +910,23 @@ Not a clock. The story moves the calendar ("It's now Thursday", "three days late
 - **Payments:** a regular payment can have a `schedule` (weekly, every two weeks from a `startDay`, monthly on a day — the 31st falls on a short month's last day — or once on a day or date). When a change moves the calendar forward, `runScheduleFrom` pays every occurrence in between in date order through `payRecurring` (transfers stay one atomic payment), each with a stable key `recurringId@day` in `paidOccurrences`, and writes one "Money:" note after the turn. Pay now on a scheduled payment pays the next occurrence early. Story mentions never pay a scheduled payment. Monthly and dated payments wait ("needs a date") until a date is known.
 - **Lifecycle:** each change records its turn and timestamp; `reconcileSchedule` drops changes whose turn was deleted, edited or regenerated, undoes their payments and note, and re-runs the later changes from the corrected day. Going back by hand undoes payments after the new day so they run again. Branches remap turns and notes (`remapScheduleForBranch`). Index rebuilds don't touch payments.
 - **Threads and bets** get an optional `dueOn` (weekday, date or in-n-days from `fromDay`), from the indexer when the story states a concrete day or from the Story State forms. Due and overdue ones go into the story AI's "Story calendar" block until the story resolves them; reaching the day never resolves a thread or decides a bet.
-- **UI:** a calendar button on the bottom bar opens the drawer (today, ±1 day, set weekday or date, due today, overdue, coming up, recently); payment schedules in the Money drawer; "Due on" in the thread and bet forms; a small pop-up when the calendar moves. Quick Setup reads a start day and payment schedules from the note and switches it on without running anything.
+- **UI (schedule):** a calendar button on the bottom bar opens the drawer (today, ±1 day, set weekday or date, due today, overdue, coming up, recently); payment schedules in the Money drawer; "Due on" in the thread and bet forms; a small pop-up when the calendar moves. Quick Setup reads a start day and payment schedules from the note and switches it on without running anything.
+
+### 16.9 RPG systems
+
+Optional tabletop-style mechanics for the **party** only (the player plus companions Lyra adds); everyone else stays story. Three separate switches: **Character sheet** (`sheet`), **Health and resources** (`resources`), **Inventory** (`inventory`). The first one on builds `Story.rpg` from a template (Fantasy, Modern / crime, Superhero, Blank). Code: `src/lib/storyRpg.ts` (pure), `syncStoryRpg` / `updateStoryRpg` / `setStoryRpgSystem` and the dice step in the provider, `StoryPartyDrawer.tsx`.
+
+- **State** (`StoryRpgState`): attribute names, skill definitions, resource definitions (`restores` for stamina/magicka-like pools), the party (`StoryRpgMember`: XP, boosts spent, attribute and skill bonuses, resources current/max, inventory), a `history` of entries and `processed` reply hashes.
+- **Entries** (`StoryRpgEntry`) are the only way automatic changes happen: an item delta with a snapshot (so a used-up stack comes back on undo), a resource delta (stored after clamping), or XP. Each records its turn; `reconcileRpg` undoes entries from deleted turns, and mechanics-check entries from edited or regenerated replies (which are then checked again). Roll damage stays with its turn's roll.
+- **Character sheet:** attributes about −1 to +3, skills +1/+2. Level comes from XP (100, 300, 600…); each level adds 5 max health and a boost Lyra spends on +1 to an attribute or skill. XP only for milestones (small 10, medium 25, large 50).
+- **Dice:** with a sheet, the judge picks the attribute, skill and danger; `rollBonuses` works out attribute + skill + equipped item bonuses + active Health `rollModifier`s, plus at most ±1 for the situation. Without a sheet, dice are unchanged.
+- **Damage:** with resources on, `rollDamage` sets the cost of a failure that could hurt: a 7–9 is light (10% of max health), a miss heavy (25%) or severe (40%); worn armour takes some off. Enemies have no numbers; the roll decides the fight.
+- **Resources:** spells and exertion spend them, potions and healing restore them, a full rest (or a new day with Story Schedule) refills restoring pools and gives back half of max health.
+- **Inventory:** quantities, categories, equipped gear (bonus, armour), consumable effects saved on the item, containers for storage. The party's carried things live here; the indexer is told not to add them to Belongings, and the drawer offers to move existing ones over. Using something the party doesn't have makes the story push back; a Director note always counts.
+- **Mechanics check** (`buildMechanicsCheckPrompt`, gated by `mentionsMechanics`): one call per exchange returns items gained or lost, items used (effects applied from the item), resource changes not covered by a roll, rest and XP. Money for purchases stays with the money check; quests resolve through open threads.
+- **Story AI:** a "The Party" block with stats, resources and what each member carries and stores, and the rules (only use what's listed, nobody spends what they haven't got).
+- **UI:** a shield button on the bottom bar with a compact health bar (stamina/magicka as thin lines) opens the drawer (Character, Inventory, History with undo); roll cards show the bonus breakdown and damage; Health entries get a roll modifier; Quick Setup reads the party's template, stats, resources and gear from the note.
+- **Lifecycle:** branches undo entries from turns not in the branch (`remapRpgForBranch`); sequels keep the party with a fresh history (`carryRpgIntoSequel`).
 
 ---
 

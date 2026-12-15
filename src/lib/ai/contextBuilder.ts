@@ -26,6 +26,7 @@ import { buildDirectorIndexedMemory } from "./storyIndexRetrieval";
 import { formatMoneyForPrompt } from "../storyMoney";
 import { formatSystemsForStoryAI } from "../storySystems";
 import { formatScheduleForStoryAI } from "../storySchedule";
+import { formatRpgForStoryAI } from "../storyRpg";
 import { DICE_GM_GUIDANCE, OUTCOME_LABEL, formatHeatForStoryAI, formatRollForStoryAI } from "../storyDice";
 import { detectRunningBits, formatRunningBitsNudge } from "./runningBits";
 import {
@@ -345,6 +346,9 @@ export function buildStoryChatContext({
     story.experiments?.schedule && story.schedule
       ? formatScheduleForStoryAI(story.schedule, { money: story.money, threads: storyIndex?.threads, bets: story.experiments.bets ? storyIndex?.bets : undefined })
       : "";
+  // Experimental RPG systems: the party's sheets, resources and what they carry.
+  const rpgOn = Boolean(story.experiments?.sheet || story.experiments?.resources || story.experiments?.inventory);
+  const rpgBlock = rpgOn && story.rpg ? formatRpgForStoryAI(story.rpg, story.experiments ?? {}) : "";
   const systemsBlock = formatSystemsForStoryAI(
     storyIndex ?? null,
     story.experiments,
@@ -666,6 +670,7 @@ export function buildStoryChatContext({
       : []),
     ...(heatBlock ? [{ role: "system" as const, content: `Police Heat (tracked by StoryEngine)\n\n${heatBlock}` }] : []),
     ...(scheduleBlock ? [{ role: "system" as const, content: `Story Schedule (tracked by StoryEngine)\n\n${scheduleBlock}` }] : []),
+    ...(rpgBlock ? [{ role: "system" as const, content: `The Party (RPG, tracked by StoryEngine)\n\n${rpgBlock}` }] : []),
     ...(diceBlock ? [{ role: "system" as const, content: `Dice (binding)\n\n${diceBlock}` }] : []),
     ...(directorIntentBlock
       ? [{ role: "system" as const, content: `Director Intent\n\n${directorIntentBlock}` }]

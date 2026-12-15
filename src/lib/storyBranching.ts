@@ -1,3 +1,4 @@
+import { remapRpgForBranch } from "./storyRpg";
 import { remapScheduleForBranch } from "./storySchedule";
 import { remapMoneyForBranch } from "./storyMoney";
 import type { EntityId, Story, StoryChapter, StoryMessage } from "../types/models";
@@ -89,11 +90,13 @@ export function buildBranchRecords(params: {
 }
 
 /** Money and Story Schedule follow the copied turns into the branch. */
-function branchMoneyAndSchedule(story: Story, idMap: Map<EntityId, EntityId>, now: string): Pick<Story, "money" | "schedule"> {
+function branchMoneyAndSchedule(story: Story, idMap: Map<EntityId, EntityId>, now: string): Pick<Story, "money" | "schedule" | "rpg"> {
 	const money = story.money ? remapMoneyForBranch(story.money, idMap, now) : undefined;
-	if (!story.schedule) return money ? { money } : {};
+	// RPG: changes from turns that aren't in the branch are undone.
+	const rpg = story.rpg ? { rpg: remapRpgForBranch(story.rpg, idMap, now) } : {};
+	if (!story.schedule) return { ...(money ? { money } : {}), ...rpg };
 	const remapped = remapScheduleForBranch(story.schedule, money, idMap, now);
-	return { schedule: remapped.schedule, ...(remapped.money ? { money: remapped.money } : {}) };
+	return { schedule: remapped.schedule, ...(remapped.money ? { money: remapped.money } : {}), ...rpg };
 }
 
 /**

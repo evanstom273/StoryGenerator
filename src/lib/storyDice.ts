@@ -50,6 +50,11 @@ export interface DiceJudgement {
   reason: string;
   /** The police could notice or are involved (heat penalty applies). */
   policeMatter: boolean;
+  /** RPG character sheet: the attribute and skill the attempt uses (the bonus is then worked out). */
+  attribute?: string;
+  skill?: string;
+  /** RPG resources: how badly failing could hurt the character physically. */
+  danger?: "none" | "light" | "heavy" | "severe";
 }
 
 export function buildDiceJudgePrompt(params: {
@@ -59,7 +64,12 @@ export function buildDiceJudgePrompt(params: {
   turn: string;
   forced: boolean;
   heat?: number;
+  /** RPG character sheet: the stats to pick from (the AI picks, the app does the maths). */
+  sheet?: { attributes: string[]; skills: string[] };
+  /** RPG resources: also judge how much failing could hurt. */
+  askDanger?: boolean;
 }): { system: string; user: string } {
+  const sheet = params.sheet;
   return {
     system: "You judge whether a story turn is a risky attempt that needs a dice roll. Return strict JSON only.",
     user: [
@@ -80,10 +90,15 @@ export function buildDiceJudgePrompt(params: {
         ? "- The player asked for a roll, so this IS a roll: work out what's being attempted."
         : "- risky is true only when the turn attempts something whose success is genuinely uncertain and failing would matter: picking or cloning a lock, stealing, escaping or chasing, fighting, bluffing or persuading someone resistant, sneaking past someone. Ordinary actions, talking, moving around, and anything that just sets a scene are NOT risky. A Director note that stages an attempt (\"he tries the cloner\") counts; one that only sets the scene doesn't.",
       "- attempt: what's being tried, in a few words (\"Clone the Comet's key fob\").",
-      "- modifier from -2 to +2 from the character's skills and the situation (+2 their speciality, +1 good at it or good conditions, 0 average, -1 weak at it or bad conditions, -2 badly out of their depth). reason: one short line saying why (\"Key cloning is his speciality: +2\").",
+      sheet
+        ? `- The character has a sheet, so DON'T judge their ability: pick the attribute (one of: ${sheet.attributes.join(", ") || "none"}) and the skill (one of: ${sheet.skills.join(", ") || "none"}) the attempt uses, or omit one that doesn't fit. modifier is ONLY the situation, -1 (bad conditions, outnumbered) to +1 (good conditions, a clever setup), usually 0. reason: one short line about the situation, or empty.`
+        : "- modifier from -2 to +2 from the character's skills and the situation (+2 their speciality, +1 good at it or good conditions, 0 average, -1 weak at it or bad conditions, -2 badly out of their depth). reason: one short line saying why (\"Key cloning is his speciality: +2\").",
       "- policeMatter: true if police are involved or could notice (a chase, a robbery, a theft in public).",
+      params.askDanger
+        ? '- danger: how badly failing could physically hurt them: "none" (talking, sneaking where nobody fights back, picking a lock), "light" (a scuffle, a fall), "heavy" (a real fight, a dangerous jump), "severe" (a dragon, a gunfight, a burning building).'
+        : "",
       "",
-      'Return: { "risky": true, "attempt": "...", "modifier": 0, "reason": "...", "policeMatter": false }',
+      `Return: { "risky": true, "attempt": "...", "modifier": 0, "reason": "...", "policeMatter": false${sheet ? ', "attribute": "...", "skill": "..."' : ""}${params.askDanger ? ', "danger": "none"' : ""} }`,
     ]
       .filter((line) => line !== "")
       .join("\n"),
@@ -100,20 +115,37 @@ export function parseDiceJudgement(text: string): DiceJudgement | null {
       modifier,
       reason: typeof raw.reason === "string" ? raw.reason.trim().slice(0, 200) : "",
       policeMatter: raw.policeMatter === true,
+      ...(typeof raw.attribute === "string" && raw.attribute.trim() ? { attribute: raw.attribute.trim() } : {}),
+      ...(typeof raw.skill === "string" && raw.skill.trim() ? { skill: raw.skill.trim() } : {}),
+      ...(raw.danger === "light" || raw.danger === "heavy" || raw.danger === "severe" || raw.danger === "none" ? { danger: raw.danger } : {}),
     };
   } catch {
     return null;
   }
 }
 
-export function makeRoll(judgement: DiceJudgement, heat: number | undefined, forced: boolean, now = new Date().toISOString(), random?: () => number): StoryRoll {
+export function makeRoll(
+  judgement: DiceJudgement,
+  heat: number | undefined,
+  forced: boolean,
+  now = new Date().toISOString(),
+  random?: () => number,
+  /** RPG character sheet: the worked-out bonuses (the judge's modifier is then only the situation, ±1). */
+  sheetBonuses?: Array<{ label: string; amount: number }>,
+): StoryRoll {
   const dice = roll2d6(random);
   const penalty = judgement.policeMatter ? heatPenalty(heat) : 0;
-  const total = dice[0] + dice[1] + judgement.modifier - penalty;
+  const bonuses = sheetBonuses
+    ? [...sheetBonuses, ...(judgement.modifier ? [{ label: "Situation", amount: Math.max(-1, Math.min(1, judgement.modifier)) }] : [])]
+    : undefined;
+  const modifier = bonuses ? bonuses.reduce((sum, bonus) => sum + bonus.amount, 0) : judgement.modifier;
+  const total = dice[0] + dice[1] + modifier - penalty;
   return {
     attempt: judgement.attempt || "The attempt",
     dice,
-    modifier: judgement.modifier,
+    modifier,
+    ...(bonuses ? { bonuses } : {}),
+    ...(judgement.danger ? { danger: judgement.danger } : {}),
     ...(judgement.reason ? { reason: judgement.reason } : {}),
     ...(penalty ? { heatPenalty: penalty } : {}),
     total,
@@ -131,7 +163,9 @@ export const OUTCOME_LABEL: Record<StoryRollOutcome, string> = {
 
 export function describeRoll(roll: StoryRoll): string {
   const parts = [`${roll.dice[0]}+${roll.dice[1]}`];
-  if (roll.modifier) parts.push(`${roll.modifier > 0 ? "+" : "−"}${Math.abs(roll.modifier)}`);
+  if (roll.bonuses?.length) {
+    for (const bonus of roll.bonuses) if (bonus.amount) parts.push(`${bonus.amount > 0 ? "+" : "−"}${Math.abs(bonus.amount)} ${bonus.label}`);
+  } else if (roll.modifier) parts.push(`${roll.modifier > 0 ? "+" : "−"}${Math.abs(roll.modifier)}`);
   if (roll.heatPenalty) parts.push(`−${roll.heatPenalty} heat`);
   return `${parts.join(" ")} = ${roll.total}`;
 }
@@ -149,6 +183,9 @@ export function formatRollForStoryAI(roll: StoryRoll): string {
     `The player's attempt was rolled: ${roll.attempt}. Dice ${describeRoll(roll)} → ${OUTCOME_LABEL[roll.outcome].toUpperCase()}.`,
     roll.reason ? `(${roll.reason})` : "",
     meaning[roll.outcome],
+    roll.damage
+      ? `It hurt: they took a ${roll.outcome === "mixed" ? "light" : roll.danger === "severe" ? "severe" : "heavy"} hit (${roll.damage.amount} health${roll.damage.armour ? `, armour took ${roll.damage.armour}` : ""}). Show the injury in proportion; it's already counted.`
+      : "",
     "The result is binding, but it serves the writer's story. If the player's or Director's turn already wrote how it ends, treat that as what they were hoping for: on a success it happens as written; on success with a cost it happens, with the cost; on a miss it does NOT happen as written. Keep their setup, their characters' choices and the spirit of the scene, but turn the ending against them.",
     "Keep consequences in proportion to the stakes and fail forward: a miss changes the situation and keeps the story moving, it doesn't punish the writer or derail their plans for good. Don't mention dice or numbers in the story.",
   ]

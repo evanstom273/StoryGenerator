@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
 import { CURRENCY_PRESETS, activeDenominations, createMoneyState, describeExchange, formatMoney } from "../../lib/storyMoney";
+import { RPG_TEMPLATES } from "../../lib/storyRpg";
 import { WEEKDAYS, currentCalendar, describeDay, parseCalendarDate, parseWeekday } from "../../lib/storySchedule";
 import type { Story, StoryCurrencyDenomination, StoryExperiments, StoryMoneyState } from "../../types/models";
 import { cn } from "../../utils/cn";
@@ -144,6 +145,7 @@ export function StoryExperimentalSettings({ story, playerName }: { story: Story;
         ) : null}
       </div>
       <StoryScheduleToggle story={story} />
+      <StoryRpgToggles story={story} />
       <StorySystemsToggles story={story} />
     </div>
   );
@@ -408,6 +410,97 @@ function CurrencyEditor({ money, onChange }: { money: StoryMoneyState; onChange:
           Changing the currency doesn't convert balances you already have. Set them again in the money panel if needed.
         </p>
       ) : null}
+    </div>
+  );
+}
+
+const RPG_SYSTEMS: Array<{ key: "sheet" | "resources" | "inventory"; title: string; blurb: string }> = [
+  {
+    key: "sheet",
+    title: "Character sheet",
+    blurb: "Attributes, skills, levels and XP for the party. With Dice on, the roll bonus is worked out from the sheet (Strength +2, Athletics +1) instead of guessed. XP comes from real milestones; each level-up you pick a boost.",
+  },
+  {
+    key: "resources",
+    title: "Health and resources",
+    blurb: "Health plus stamina, magicka or energy for the party. Dice failures that could hurt cost health (armour softens it), spells and exertion spend the rest, potions and rest bring it back.",
+  },
+  {
+    key: "inventory",
+    title: "Inventory",
+    blurb: "What the party carries and stores, with quantities, equipped gear and effects (a healing potion restores 25 health). Using, finding, buying and losing things in the story updates it. The party's carried belongings live here instead of in Belongings.",
+  },
+];
+
+/** RPG: three switches; the first one on asks for a starting template. */
+function StoryRpgToggles({ story }: { story: Story }) {
+  const { setStoryRpgSystem } = useStoryEngine();
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"sheet" | "resources" | "inventory" | null>(null);
+  const [template, setTemplate] = useState("fantasy");
+
+  const turn = async (key: "sheet" | "resources" | "inventory", on: boolean) => {
+    setBusy(true);
+    try {
+      await setStoryRpgSystem(story.id, key, on, template);
+      setPending(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-[10px] border border-divider/40 bg-panel-muted/30 p-3 space-y-3">
+      <div>
+        <div className="text-[13px] font-semibold text-ink">RPG</div>
+        <div className="mt-0.5 text-[11px] leading-snug text-ink-muted">
+          For stories you want to play more like a tabletop RPG. Only the party (you and companions you add) gets numbers; everyone else stays story. Each part is separate. A character button on the bottom bar opens the sheet and inventory. Exchanges that mention items, injuries, magic or rewards cost a small extra AI call.
+        </div>
+      </div>
+      {RPG_SYSTEMS.map((system) => {
+        const on = Boolean(story.experiments?.[system.key]);
+        return (
+          <div key={system.key} className="space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[12px] font-semibold text-ink">{system.title}</div>
+                <div className="mt-0.5 text-[11px] leading-snug text-ink-muted">{system.blurb}</div>
+              </div>
+              <Switch
+                on={on}
+                label={system.title}
+                disabled={busy}
+                onToggle={() => {
+                  if (on) void turn(system.key, false);
+                  else if (story.rpg) void turn(system.key, true);
+                  else setPending((value) => (value === system.key ? null : system.key));
+                }}
+              />
+            </div>
+            {pending === system.key && !story.rpg ? (
+              <div className="space-y-2 rounded-[8px] border border-divider/40 bg-panel-muted/20 p-2.5">
+                <div className="text-[11px] text-ink-muted">Start from a template (you can rename, add and remove everything after):</div>
+                <select className="w-full rounded-[6px] border border-divider/50 bg-panel px-2 py-1.5 text-[12px] text-ink" value={template} onChange={(e) => setTemplate(e.target.value)}>
+                  {Object.entries(RPG_TEMPLATES).map(([key, value]) => (
+                    <option key={key} value={key}>
+                      {value.label}
+                      {value.attributes.length ? ` (${value.attributes.join(", ")})` : ""}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="rounded-[6px] px-3 py-1.5 text-[12px] text-ink-muted hover:text-ink" onClick={() => setPending(null)}>
+                    Cancel
+                  </button>
+                  <button type="button" disabled={busy} className="rounded-[6px] bg-accent/80 px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50" onClick={() => void turn(system.key, true)}>
+                    Switch on
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

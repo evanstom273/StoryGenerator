@@ -118,6 +118,26 @@ export function QuickSetupPanel(props: {
                 </ul>
               </div>
             ) : null}
+            {draft.rpg ? (
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-muted">RPG</div>
+                <label className="mt-2 flex items-start gap-2.5">
+                  <input type="checkbox" className="mt-1" checked={draft.rpg.keep} onChange={() => onDraftChange({ ...draft, rpg: { ...draft.rpg!, keep: !draft.rpg!.keep } })} />
+                  <span className="space-y-0.5 text-ink-muted">
+                    <span className="block text-ink">Switch RPG on ({draft.rpg.template}) for the party:</span>
+                    {draft.rpg.party.map((member, at) => (
+                      <span key={`m${at}`} className="block">
+                        <span className="text-ink">{member.name}</span>
+                        {Object.keys(member.attributes).length ? ` · ${Object.entries(member.attributes).map(([k, v]) => `${k} ${v >= 0 ? "+" : ""}${v}`).join(", ")}` : ""}
+                        {Object.keys(member.skills).length ? ` · ${Object.entries(member.skills).map(([k, v]) => `${k} +${v}`).join(", ")}` : ""}
+                        {Object.keys(member.resources).length ? ` · ${Object.entries(member.resources).map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}
+                        {member.inventory.length ? ` · ${member.inventory.map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`).join(", ")}` : ""}
+                      </span>
+                    ))}
+                  </span>
+                </label>
+              </div>
+            ) : null}
             {draft.start ? (
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-muted">Story Schedule</div>

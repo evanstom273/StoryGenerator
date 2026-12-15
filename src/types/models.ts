@@ -223,6 +223,8 @@ export interface Story {
   money?: StoryMoneyState;
   /** Experimental Story Schedule: what day it is in the story and how it got there. */
   schedule?: StoryScheduleState;
+  /** Experimental RPG systems: the party's sheets, resources and inventories. */
+  rpg?: StoryRpgState;
   guidedGenerationMeta?: {
     historyChapterCount?: number;
     historyDividerMessageId?: string;
@@ -259,6 +261,92 @@ export interface StoryMoneyEntry {
   at: Timestamp;
   /** Set when undone (by hand, or because its message was deleted/regenerated). */
   undoneAt?: Timestamp;
+}
+
+export type StoryItemCategory = "weapon" | "armour" | "clothing" | "tool" | "consumable" | "material" | "misc";
+
+/** One thing (or a stack of them) a party member carries or keeps in storage. */
+export interface StoryInventoryItem {
+  id: EntityId;
+  name: string;
+  quantity: number;
+  category: StoryItemCategory;
+  description?: string;
+  /** Where it's kept when not on them: "Satchel", "Chest at home", "Car boot". Empty = carried. */
+  container?: string;
+  equipped?: boolean;
+  /** While equipped: a roll bonus to a skill or attribute (a good bow: +1 Archery). */
+  bonus?: { stat: string; amount: number };
+  /** While equipped: health a hit costs is reduced by this much. */
+  armour?: number;
+  /** When used up (one at a time): what it does to resources (Healing potion: +25 health). */
+  effect?: Array<{ resource: string; amount: number }>;
+}
+
+export interface StoryRpgResource {
+  current: number;
+  max: number;
+}
+
+/** Someone in the party: tracked with numbers. Everyone else stays story. */
+export interface StoryRpgMember {
+  id: EntityId;
+  name: string;
+  isPlayer?: boolean;
+  /** Total XP; the level comes from it (levelForXp). */
+  xp: number;
+  /** Level-up boosts already picked (the rest are waiting). */
+  boostsSpent?: number;
+  /** Attribute name -> bonus (about −1 to +3). */
+  attributes: Record<string, number>;
+  /** Skill name -> bonus (+1 or +2). */
+  skills: Record<string, number>;
+  /** Resource key -> current/max. */
+  resources: Record<string, StoryRpgResource>;
+  inventory: StoryInventoryItem[];
+}
+
+export interface StoryRpgSkillDef {
+  name: string;
+  /** The attribute it usually goes with (Archery: Agility). */
+  attribute?: string;
+}
+
+export interface StoryRpgResourceDef {
+  key: string;
+  label: string;
+  /** Comes back with rest (stamina, magicka); health comes back partly. */
+  restores?: boolean;
+}
+
+/** One change to the party, tied to the turn that caused it so it can be undone. */
+export interface StoryRpgEntry {
+  id: EntityId;
+  memberId: EntityId;
+  reason: string;
+  /** story: the mechanics check; roll: a dice result; rest: recovery; manual: by hand. */
+  source: "story" | "roll" | "rest" | "manual";
+  messageId?: EntityId;
+  /** Items: the item as it was (to restore it) and the change in quantity. */
+  item?: { snapshot: StoryInventoryItem; delta: number };
+  /** Resources: the change actually applied (after clamping). */
+  resource?: { key: string; delta: number };
+  xp?: number;
+  at: Timestamp;
+  undoneAt?: Timestamp;
+}
+
+export interface StoryRpgState {
+  enabledAt: Timestamp;
+  /** Which template it started from ("fantasy", "modern", "superhero", "blank"). */
+  template: string;
+  attributes: string[];
+  skills: StoryRpgSkillDef[];
+  resources: StoryRpgResourceDef[];
+  party: StoryRpgMember[];
+  history: StoryRpgEntry[];
+  /** messageId -> content hash of turns already checked by the mechanics check. */
+  processed: Record<EntityId, string>;
 }
 
 /** A calendar date the story established. The year is only set when the story gave one. */
@@ -469,6 +557,11 @@ export interface StoryRoll {
   /** Lyra pressed the dice button. */
   forced?: boolean;
   rolledAt: Timestamp;
+  /** RPG: where the bonus came from (Strength +2, Athletics +1, Exhausted −1). */
+  bonuses?: Array<{ label: string; amount: number }>;
+  /** RPG: how much a failure hurts, and what it cost (set by the roll, not the AI). */
+  danger?: "none" | "light" | "heavy" | "severe";
+  damage?: { amount: number; armour: number };
 }
 
 export interface StoryHeatEntry {
@@ -854,6 +947,12 @@ export interface StoryExperiments {
   heat?: boolean;
   /** Story Schedule: the narrative day/date, scheduled payments, due threads and bets. */
   schedule?: boolean;
+  /** RPG: attributes, skills, levels and XP for the party (feeds the dice). */
+  sheet?: boolean;
+  /** RPG: health, stamina, magicka and other resources for the party. */
+  resources?: boolean;
+  /** RPG: the party's inventory (quantities, equipped, containers). */
+  inventory?: boolean;
   bets?: boolean;
   scoreboards?: boolean;
   health?: boolean;
@@ -930,6 +1029,8 @@ export interface StoryIndexHealth {
   description: string;
   /** How it's managed (conditions, meds): "CGM and pump, carb counts at meals". */
   management?: string;
+  /** RPG: while active, added to this person's rolls (Exhausted: −1). */
+  rollModifier?: number;
   /** Linked belonging, by name (meds and supplies). */
   item?: string;
   /** Appointments: when. */

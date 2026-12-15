@@ -9,6 +9,7 @@ import type {
 } from "../types/models";
 import { createEntityId } from "./ids";
 import { parseCalendarDate, parseWeekday } from "./storySchedule";
+import { parseQuickSetupRpg, type QuickSetupRpg } from "./storyRpg";
 import { createMoneyState, roundMoney } from "./storyMoney";
 
 /**
@@ -76,10 +77,12 @@ export interface QuickSetupDraft {
   money: QuickSetupMoney | null;
   /** Story Schedule: the day the story starts on, when the note says. */
   start?: { weekday?: number; date?: StoryCalendarDate; keep: boolean } | null;
+  /** RPG: the party's template, stats, resources and gear, when the note describes them. */
+  rpg?: (QuickSetupRpg & { keep: boolean }) | null;
 }
 
 export function isQuickSetupEmpty(draft: QuickSetupDraft | null): boolean {
-  return !draft || (!draft.locations.length && !draft.items.length && !draft.money && !draft.start);
+  return !draft || (!draft.locations.length && !draft.items.length && !draft.money && !draft.start && !draft.rpg);
 }
 
 /** Whether applying this draft should switch Story Schedule on. */
@@ -100,9 +103,11 @@ export function buildQuickSetupPrompt(params: { playerName: string; otherNames: 
     '  "locations": [{ "name": "Jamie\'s Apartment", "kind": "home", "description": "…", "associations": ["Jamie lives here"], "rooms": [{ "name": "Bedroom", "description": "…", "owner": "Jamie" }] }],',
     '  "items": [{ "name": "Jamie\'s Car", "owner": "Jamie", "description": "…", "whereabouts": "In the underground garage" }],',
     '  "money": { "currencySymbol": "$", "currencyName": null, "wallets": [{ "name": "Jamie", "balance": 2400, "isPlayer": true }], "recurring": [{ "wallet": "Jamie", "label": "Rent", "amount": -1800 }, { "wallet": "Jamie", "to": "Joint savings", "label": "Savings transfer", "amount": -750 }], "prices": [{ "label": "Coffee at the bodega", "amount": 3.5 }] }',
-    '  "start": { "weekday": "Monday", "date": "06-22" }',
+    '  "start": { "weekday": "Monday", "date": "06-22" },',
+    '  "rpg": { "template": "fantasy", "party": [{ "name": "Jamie", "attributes": { "Strength": 2 }, "skills": { "Archery": 1 }, "resources": { "health": 120, "magicka": 50 }, "inventory": [{ "name": "Hunting bow", "quantity": 1, "category": "weapon", "equipped": true, "bonus": { "stat": "Archery", "amount": 1 } }, { "name": "Healing potion", "quantity": 3, "category": "consumable", "effect": [{ "resource": "health", "amount": 25 }] }, { "name": "Iron armour", "category": "armour", "equipped": true, "armour": 5 }, { "name": "Spare arrows", "quantity": 40, "category": "weapon", "container": "Chest at home" }] }] }',
     "}",
     "",
+    "- rpg: only if the note describes RPG stats, skills, health/stamina/magicka, a party or the party's gear; otherwise null. template is fantasy, modern, superhero or blank (whichever fits). party: the player character first, then companions. attributes run about -1 to +3, skills +1 or +2; leave out what the note doesn't say. resources: maximums only. inventory: what each party member carries (container empty) or keeps somewhere (container named), with quantities, equipped gear, bonuses, armour and what consumables do. When rpg is given, the party's own gear goes ONLY in rpg, not in items.",
     "- start: only if the note says what day or date the story begins on. date is \"MM-DD\", or \"YYYY-MM-DD\" when it gives a year; omit what it doesn't say. Never invent a year. Use null when the note says neither.",
     '- A regular payment with a day gets "schedule": {"kind": "monthly", "dayOfMonth": 25}, {"kind": "weekly", "weekday": "Friday", "everyWeeks": 1} (2 for every two weeks), or {"kind": "once", "date": "07-01"}. Omit schedule when the note gives no day.',
     "- locations: homes, workplaces, hangouts and other places. kind is a short word (home, workplace, school, hangout, shop). Rooms and areas (garage, balcony, a kid's bedroom) go in rooms, with owner when it's someone's room.",
@@ -192,7 +197,8 @@ export function parseQuickSetup(raw: unknown): QuickSetupDraft {
   const start = startDate || startWeekday !== undefined
     ? { ...(startWeekday !== undefined ? { weekday: startWeekday } : {}), ...(startDate ? { date: startDate } : {}), keep: true }
     : null;
-  return { locations, items, money, start };
+  const parsedRpg = parseQuickSetupRpg(root.rpg);
+  return { locations, items, money, start, rpg: parsedRpg ? { ...parsedRpg, keep: true } : null };
 }
 
 /** The kept places and belongings as pinned index entries, so indexing never overwrites them. */

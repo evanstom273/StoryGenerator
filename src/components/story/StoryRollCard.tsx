@@ -30,6 +30,11 @@ export function StoryRollCard({ roll, className }: { roll: StoryRoll; className?
           {describeRoll(roll)}
           {roll.reason ? ` · ${roll.reason}` : ""}
         </div>
+        {roll.damage ? (
+          <div className="text-[11px] font-semibold opacity-90">
+            −{roll.damage.amount} health{roll.damage.armour ? ` (armour took ${roll.damage.armour})` : ""}
+          </div>
+        ) : null}
       </div>
       <div className="shrink-0 text-right text-[11px] font-bold uppercase tracking-wider">{OUTCOME_LABEL[roll.outcome]}</div>
     </div>

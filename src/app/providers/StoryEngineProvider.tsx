@@ -1,3 +1,4 @@
+import { applyMechanics, buildMechanicsCheckPrompt, carryRpgIntoSequel, createRpgState, quickSetupRpgState, findMember, mentionsMechanics, parseMechanicsCheck, reconcileRpg, recordRpgChange, restChanges, rollBonuses, rollDamage, type MechanicsResult } from "../../lib/storyRpg";
 import { addScheduleChange, buildScheduleCheckPrompt, createScheduleState, currentCalendar, describeDay, mentionsTime, nextOccurrence, parseScheduleCheck, reconcileSchedule, type ScheduleRun } from "../../lib/storySchedule";
 import { buildQuickSetupPrompt, parseQuickSetup, quickSetupIndexEntries, quickSetupMoneyState, quickSetupWantsSchedule, type QuickSetupDraft } from "../../lib/storyQuickSetup";
 import { isSkinKey } from "../theming/skins";
@@ -320,6 +321,7 @@ import type {
   StoryMoneyState,
   StoryScheduleInstruction,
   StoryScheduleState,
+  StoryRpgState,
   StoryExportBundle,
   StoryChapter,
   StoryIndexesV2,
@@ -545,7 +547,13 @@ interface StoryEngineContextValue {
   /** Experimental money: change a story's money state (null switches it off and clears it). */
   updateStoryMoney: (storyId: string, update: (current: StoryMoneyState | undefined) => StoryMoneyState | null) => Promise<Story | null>;
   /** Story Schedule: the latest "what just happened" pop-up (date moved, payments ran). */
-  scheduleNotice: { storyId: string; lines: string[]; at: number } | null;
+  scheduleNotice: { storyId: string; title?: string; lines: string[]; at: number } | null;
+  /** RPG: undoes changes from edited or deleted turns and reads the newest exchange (runs after replies, edits and deletes). */
+  syncStoryRpg: (storyId: string) => Promise<void>;
+  /** RPG: change the party by hand. */
+  updateStoryRpg: (storyId: string, update: (current: StoryRpgState) => StoryRpgState | undefined) => Promise<void>;
+  /** RPG: switch the character sheet, resources or inventory on or off (the first one on sets up the party). */
+  setStoryRpgSystem: (storyId: string, key: "sheet" | "resources" | "inventory", on: boolean, template?: string) => Promise<void>;
   dismissScheduleNotice: () => void;
   /** Checks new turns for the story moving on and runs what falls due (runs after replies, edits and deletes). */
   syncStorySchedule: (storyId: string) => Promise<void>;
@@ -3003,6 +3011,23 @@ export function StoryEngineProvider({
   );
 
   const heatRunningRef = useRef(new Set<string>());
+  // ── RPG systems ─────────────────────────────────────────────────────────
+  const rpgRunningRef = useRef(new Set<string>());
+  /** Changes a story's RPG state against the latest copy (undefined = leave it). */
+  const writeStoryRpg = useCallback(
+    async (storyId: string, update: (current: StoryRpgState) => StoryRpgState | undefined) => {
+      const fresh = await repository.getStory(storyId);
+      if (!fresh?.rpg) return null;
+      const next = update(fresh.rpg);
+      if (!next || next === fresh.rpg) return fresh;
+      const nextStory: Story = { ...fresh, rpg: next };
+      await repository.saveStory(nextStory);
+      setStories((current) => current.map((item) => (item.id === storyId ? nextStory : item)));
+      return nextStory;
+    },
+    [repository],
+  );
+
   const writeStoryHeat = useCallback(
     async (storyId: string, update: (current: Story["heat"]) => Story["heat"] | undefined) => {
       const fresh = await repository.getStory(storyId);
@@ -3211,7 +3236,7 @@ export function StoryEngineProvider({
 
   // ── Story Schedule ──────────────────────────────────────────────────────
   const scheduleRunningRef = useRef(new Set<string>());
-  const [scheduleNotice, setScheduleNotice] = useState<{ storyId: string; lines: string[]; at: number } | null>(null);
+  const [scheduleNotice, setScheduleNotice] = useState<{ storyId: string; title?: string; lines: string[]; at: number } | null>(null);
 
   /**
    * Works out a schedule change against the latest story (under the money lock, as it can move
@@ -3323,6 +3348,22 @@ export function StoryEngineProvider({
               messageAt: message.timestamp,
             });
           });
+          // RPG: a new day after a night's rest gives the party a full rest.
+          if (found && run) {
+            const moved = run.schedule.history.find((change) => change.messageId === message.id && !change.undoneAt);
+            const fresh = await repository.getStory(storyId);
+            if (moved && moved.toDay > moved.fromDay && fresh?.experiments?.resources && fresh.rpg) {
+              await writeStoryRpg(storyId, (current) => {
+                let next = current;
+                for (const member of current.party) {
+                  for (const change of restChanges(next, next.party.find((m) => m.id === member.id)!, "full")) {
+                    next = recordRpgChange(next, { memberId: member.id, reason: "A new day", source: "rest", messageId: message.id, resource: change });
+                  }
+                }
+                return next;
+              });
+            }
+          }
           if (found && run) {
             lines.push(
               found.instruction.kind === "vague"
@@ -3339,7 +3380,103 @@ export function StoryEngineProvider({
         if (lines.length) setScheduleNotice({ storyId, lines, at: Date.now() });
       }
     },
-    [getNormalizedAISettings, repository, resolveAIProfile, writeScheduleRun],
+    [getNormalizedAISettings, repository, resolveAIProfile, writeScheduleRun, writeStoryRpg],
+  );
+
+  /** RPG: undoes changes from edited or deleted turns, then reads the newest exchange for item, health and XP changes. */
+  const syncStoryRpg = useCallback(
+    async (storyId: string) => {
+      if (rpgRunningRef.current.has(storyId)) return;
+      const story = await repository.getStory(storyId);
+      const experiments = story?.experiments ?? {};
+      if (!story?.rpg || !(experiments.sheet || experiments.resources || experiments.inventory)) return;
+      rpgRunningRef.current.add(storyId);
+      let summary: string[] = [];
+      try {
+        const messages = sortByTimestampAsc(await repository.listStoryMessages(storyId));
+        const hashes = new Map(messages.map((m) => [m.id, messageHash(m)] as const));
+        await writeStoryRpg(storyId, (current) => {
+          const result = reconcileRpg(current, hashes);
+          return result.changed ? result.state : undefined;
+        });
+
+        const reply = [...messages].reverse().find((m) => m.role === "assistant");
+        const state = (await repository.getStory(storyId))?.rpg;
+        if (!reply || !state || reply.timestamp < state.enabledAt) return;
+        const hash = hashes.get(reply.id)!;
+        if (state.processed[reply.id] === hash) return;
+        const at = messages.indexOf(reply);
+        const turn = [...messages.slice(0, at)].reverse().find((m) => m.role === "user");
+        const markChecked = (current: StoryRpgState) => ({ ...current, processed: { ...current.processed, [reply.id]: hash } });
+        if (!mentionsMechanics(`${turn?.content ?? ""}\n${reply.content}`)) {
+          await writeStoryRpg(storyId, markChecked);
+          return;
+        }
+        const settings = await getNormalizedAISettings();
+        if (!settings) return;
+        const storyConfig = await repository.getStoryAIConfig(storyId);
+        const providerType = storyConfig?.providerType ?? settings.activeProviderType;
+        const { apiKey, model } = await resolveAIProfile(providerType, storyConfig?.model, "indexing");
+        const prompt = buildMechanicsCheckPrompt({ state, experiments, turn: turn?.content ?? "", reply: reply.content, rolled: Boolean(turn?.roll) });
+        const response = await generateResponseWithRetry({
+          providerType,
+          provider: createAIProvider(providerType),
+          apiKey,
+          model,
+          messages: [
+            { role: "system", content: prompt.system },
+            { role: "user", content: prompt.user },
+          ],
+          maxTokens: 900,
+          temperature: 0,
+          jsonMode: true,
+        });
+        let result: MechanicsResult;
+        try {
+          result = parseMechanicsCheck(JSON.parse(response.content.slice(response.content.indexOf("{"), response.content.lastIndexOf("}") + 1)));
+        } catch {
+          await writeStoryRpg(storyId, markChecked);
+          return;
+        }
+        await writeStoryRpg(storyId, (current) => {
+          if (current.processed[reply.id] === hash) return undefined;
+          const applied = applyMechanics(current, result, { messageId: reply.id, experiments });
+          summary = applied.summary;
+          return markChecked(applied.state);
+        });
+      } catch (error) {
+        console.warn("RPG check failed", error);
+      } finally {
+        rpgRunningRef.current.delete(storyId);
+        if (summary.length) setScheduleNotice({ storyId, title: "Party", lines: summary, at: Date.now() });
+      }
+    },
+    [getNormalizedAISettings, repository, resolveAIProfile, writeStoryRpg],
+  );
+
+  /** RPG: change a story's RPG state by hand (stats, items, resources, party). */
+  const updateStoryRpg = useCallback(
+    async (storyId: string, update: (current: StoryRpgState) => StoryRpgState | undefined) => {
+      await writeStoryRpg(storyId, update);
+    },
+    [writeStoryRpg],
+  );
+
+  /** RPG: switches one of the three systems on or off; the first one on sets the party up from a template. */
+  const setStoryRpgSystem = useCallback(
+    async (storyId: string, key: "sheet" | "resources" | "inventory", on: boolean, template = "blank") => {
+      const fresh = await repository.getStory(storyId);
+      if (!fresh) return;
+      let rpg = fresh.rpg;
+      if (on && !rpg) {
+        const player = await repository.getPlayerCharacter(fresh.playerCharacterId);
+        rpg = createRpgState(template, player?.name ?? "Player");
+      }
+      const nextStory: Story = { ...fresh, experiments: { ...(fresh.experiments ?? {}), [key]: on }, ...(rpg ? { rpg } : {}) };
+      await repository.saveStory(nextStory);
+      setStories((current) => current.map((item) => (item.id === storyId ? nextStory : item)));
+    },
+    [repository],
   );
 
   /** Lyra corrects the calendar by hand (it can go back; payments after the new day are undone). */
@@ -5082,6 +5219,8 @@ export function StoryEngineProvider({
           currentSummary: "",
           guidedGenerationMeta: undefined,
           ...(parentStory.money ? { money: carryMoneyIntoSequel(parentStory.money, now) } : {}),
+          // RPG: the party carries on as they are, with a fresh history.
+          ...(parentStory.rpg ? { rpg: carryRpgIntoSequel(parentStory.rpg, now) } : {}),
           createdAt: now,
           updatedAt: now,
         };
@@ -5492,6 +5631,7 @@ export function StoryEngineProvider({
         void syncStoryPhone(currentMessage.storyId);
         void syncStoryHeat(currentMessage.storyId);
         void syncStorySchedule(currentMessage.storyId);
+        void syncStoryRpg(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -5521,6 +5661,7 @@ export function StoryEngineProvider({
         void syncStoryPhone(currentMessage.storyId);
         void syncStoryHeat(currentMessage.storyId);
         void syncStorySchedule(currentMessage.storyId);
+        void syncStoryRpg(currentMessage.storyId);
 
         return nextMessage;
       },
@@ -6028,6 +6169,7 @@ export function StoryEngineProvider({
         void syncStoryPhone(storyId);
         void syncStoryHeat(storyId);
         void syncStorySchedule(storyId);
+        void syncStoryRpg(storyId);
 
         return nextAssistantMessage;
       },
@@ -6051,6 +6193,7 @@ export function StoryEngineProvider({
         void syncStoryPhone(currentMessage.storyId, { extract: false });
         void syncStoryHeat(currentMessage.storyId);
         void syncStorySchedule(currentMessage.storyId);
+        void syncStoryRpg(currentMessage.storyId);
       },
       async listDeletedMessages(storyId) {
         const { kept, expired } = partitionDeletedMessages(await repository.listDeletedStoryMessages(storyId));
@@ -6076,6 +6219,7 @@ export function StoryEngineProvider({
         void syncStoryPhone(record.storyId);
         void syncStoryHeat(record.storyId);
         void syncStorySchedule(record.storyId);
+        void syncStoryRpg(record.storyId);
         return record.message;
       },
       async permanentlyDeleteMessage(id) {
@@ -6429,6 +6573,9 @@ export function StoryEngineProvider({
       syncStorySchedule,
       changeStorySchedule,
       setStorySchedule,
+      syncStoryRpg,
+      updateStoryRpg,
+      setStoryRpgSystem,
       queueGuidedChapterJob,
       cancelGuidedChapterGeneration,
       generateGuidedChapterPlan,
@@ -6832,6 +6979,26 @@ export function StoryEngineProvider({
         }
         const money = quickSetupMoneyState(draft, playerName, now);
         if (money) await updateStoryMoney(storyId, () => money);
+        // RPG: the party from the note, with the parts it describes switched on.
+        if (draft.rpg?.keep) {
+          const rpg = quickSetupRpgState(draft.rpg, playerName, now);
+          const party = draft.rpg.party;
+          const has = (pick: (m: (typeof party)[number]) => number) => party.some((m) => pick(m) > 0);
+          const sheet = has((m) => Object.keys(m.attributes).length + Object.keys(m.skills).length);
+          const resources = has((m) => Object.keys(m.resources).length);
+          const inventory = has((m) => m.inventory.length);
+          const fresh = await repository.getStory(storyId);
+          if (fresh) {
+            const all = !sheet && !resources && !inventory;
+            const nextStory: Story = {
+              ...fresh,
+              rpg,
+              experiments: { ...(fresh.experiments ?? {}), sheet: sheet || all, resources: resources || all, inventory: inventory || all },
+            };
+            await repository.saveStory(nextStory);
+            setStories((current) => current.map((item) => (item.id === storyId ? nextStory : item)));
+          }
+        }
         // Story Schedule: a start day or scheduled payments switch it on. Nothing runs until the story moves on.
         if (quickSetupWantsSchedule(draft)) {
           const start = draft.start?.keep
@@ -7213,6 +7380,11 @@ export function StoryEngineProvider({
                 turn: `${expectedUserSpeakerType === "director" ? "Director: " : ""}${strippedUserContent}`,
                 forced: Boolean(opts?.forceRoll),
                 heat: story.experiments?.heat ? story.heat?.level : undefined,
+                // RPG: with a character sheet the judge only picks the stats; the bonus is worked out.
+                ...(story.experiments?.sheet && story.rpg
+                  ? { sheet: { attributes: story.rpg.attributes, skills: story.rpg.skills.map((s) => s.name) } }
+                  : {}),
+                askDanger: Boolean(story.experiments?.resources && story.rpg),
               });
               const judged = await generateResponseWithRetry({
                 providerType: diceProviderType,
@@ -7230,7 +7402,28 @@ export function StoryEngineProvider({
               });
               const judgement = parseDiceJudgement(judged.content);
               if (judgement && (judgement.risky || opts?.forceRoll)) {
-                const roll = makeRoll(judgement, story.experiments?.heat ? story.heat?.level : undefined, Boolean(opts?.forceRoll));
+                const rpg = story.rpg;
+                const rpgPlayer = rpg ? findMember(rpg, undefined) : undefined;
+                const healthEntries = story.experiments?.sheet && rpg ? (await repository.getStoryIndex(storyId))?.health ?? [] : [];
+                const sheetBonuses =
+                  story.experiments?.sheet && rpg && rpgPlayer
+                    ? rollBonuses(rpg, rpgPlayer, { attribute: judgement.attribute, skill: judgement.skill }, healthEntries)
+                    : undefined;
+                const roll = makeRoll(judgement, story.experiments?.heat ? story.heat?.level : undefined, Boolean(opts?.forceRoll), undefined, undefined, sheetBonuses);
+                // RPG: a failure that could hurt costs health, set by the roll (armour softens it).
+                const damage = story.experiments?.resources && rpgPlayer ? rollDamage(rpgPlayer, roll.outcome, roll.danger) : null;
+                if (damage) {
+                  roll.damage = damage;
+                  await writeStoryRpg(storyId, (current) =>
+                    recordRpgChange(current, {
+                      memberId: rpgPlayer!.id,
+                      reason: `${roll.attempt} (${roll.outcome === "mixed" ? "a cost" : "a miss"})`,
+                      source: "roll",
+                      messageId: userMessage.id,
+                      resource: { key: "health", delta: -damage.amount },
+                    }),
+                  );
+                }
                 userMessage.roll = roll;
                 await repository.saveStoryMessage({ ...((await repository.getStoryMessage(userMessage.id)) ?? userMessage), roll });
               }
@@ -8109,6 +8302,7 @@ export function StoryEngineProvider({
         void syncStoryPhone(storyId);
         void syncStoryHeat(storyId);
         void syncStorySchedule(storyId);
+        void syncStoryRpg(storyId);
 
         return { message: assistantMessage };
       },
@@ -8160,6 +8354,9 @@ export function StoryEngineProvider({
     syncStorySchedule,
     changeStorySchedule,
     setStorySchedule,
+    syncStoryRpg,
+    updateStoryRpg,
+    setStoryRpgSystem,
   ]);
 
   sendChatMessageRef.current = value.sendChatMessage;
