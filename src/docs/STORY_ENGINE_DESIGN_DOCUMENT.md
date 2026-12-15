@@ -1,8 +1,8 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
-**Document version:** 1.0  
-**Application version:** 3.5.0
-**Last updated:** 2026-08-07  
+**Document version:** 2.0  
+**Application version:** 4.17.5  
+**Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
 
@@ -14,10 +14,11 @@ This is the **single authoritative design reference** for Story Engine. It is wr
 
 - Developers onboarding to the codebase
 - Architects evaluating extensions or integrations
-- Power users who need a complete mental model of how the app works
+- Power users who want a complete mental model of how the app works
+- AI assistants connected through the AI connection (`get_design_document`)
 - Future maintainers deciding where new features belong
 
-It describes the system **as implemented** in the codebase at v3.5.0, not aspirational features.
+It describes the system **as implemented** at v4.17.4, not aspirational features. Version 2.0 of this document replaces v1.0 (written at app v3.5.0): RP Mode, Gemini text-to-speech, the Media Library and the AI Document Generator have been removed from the app and from this document, and the Story Index, cloud sync, the Vault, the AI connection, reading mode, skins and the experimental story systems have been added. [Appendix E](#appendix-e-removed-features) records what was removed and when.
 
 ---
 
@@ -37,50 +38,52 @@ It describes the system **as implemented** in the codebase at v3.5.0, not aspira
 12. [Story text format and processing](#12-story-text-format-and-processing)
 13. [Director, Continue, and Author directives](#13-director-continue-and-author-directives)
 14. [Validation, sanitization, and rewrite loop](#14-validation-sanitization-and-rewrite-loop)
-15. [Story state, indexing, and memory](#15-story-state-indexing-and-memory)
-16. [Relationships and character tracking](#16-relationships-and-character-tracking)
-17. [RP mode](#17-rp-mode)
-18. [Guided chapter generation](#18-guided-chapter-generation)
-19. [MetaChat](#19-metachat)
-20. [Audiobook and text-to-speech](#20-audiobook-and-text-to-speech)
-21. [Media library](#21-media-library)
-22. [AI documents and podcast generation](#22-ai-documents-and-podcast-generation)
-23. [Import, export, and backup](#23-import-export-and-backup)
+15. [The Story Index (long-term memory)](#15-the-story-index-long-term-memory)
+16. [Experimental story systems](#16-experimental-story-systems)
+17. [Guided chapter generation](#17-guided-chapter-generation)
+18. [MetaChat](#18-metachat)
+19. [Reading mode, the book and audiobooks](#19-reading-mode-the-book-and-audiobooks)
+20. [Skins, theming and accessibility](#20-skins-theming-and-accessibility)
+21. [Cloud: sync, backups and the Vault](#21-cloud-sync-backups-and-the-vault)
+22. [The AI connection (MCP)](#22-the-ai-connection-mcp)
+23. [Import, export and local backup](#23-import-export-and-local-backup)
 24. [Settings and configuration](#24-settings-and-configuration)
-25. [Theming, accessibility, and UI preferences](#25-theming-accessibility-and-ui-preferences)
-26. [PWA and mobile (Capacitor)](#26-pwa-and-mobile-capacitor)
-27. [Background jobs and task queue](#27-background-jobs-and-task-queue)
-28. [Security, privacy, and mature fiction policy](#28-security-privacy-and-mature-fiction-policy)
-29. [Testing strategy](#29-testing-strategy)
-30. [Build, deployment, and release](#30-build-deployment-and-release)
-31. [File structure reference](#31-file-structure-reference)
-32. [Key modules quick reference](#32-key-modules-quick-reference)
-33. [Extension points and conventions](#33-extension-points-and-conventions)
-34. [Glossary](#34-glossary)
-35. [Appendix A: IndexedDB schema detail](#appendix-a-indexeddb-schema-detail)
-36. [Appendix B: Background job types](#appendix-b-background-job-types)
-37. [Appendix C: Story message speaker types](#appendix-c-story-message-speaker-types)
-38. [Appendix D: Export format matrix](#appendix-d-export-format-matrix)
+25. [PWA and mobile (Capacitor)](#25-pwa-and-mobile-capacitor)
+26. [Background jobs and task queue](#26-background-jobs-and-task-queue)
+27. [Security, privacy and content policy](#27-security-privacy-and-content-policy)
+28. [Testing strategy](#28-testing-strategy)
+29. [Build, deployment and release](#29-build-deployment-and-release)
+30. [File structure reference](#30-file-structure-reference)
+31. [Key modules quick reference](#31-key-modules-quick-reference)
+32. [Extension points and conventions](#32-extension-points-and-conventions)
+33. [Glossary](#33-glossary)
+34. [Appendix A: IndexedDB schema detail](#appendix-a-indexeddb-schema-detail)
+35. [Appendix B: Background job types](#appendix-b-background-job-types)
+36. [Appendix C: Story message speaker types](#appendix-c-story-message-speaker-types)
+37. [Appendix D: Export format matrix](#appendix-d-export-format-matrix)
+38. [Appendix E: Removed features](#appendix-e-removed-features)
 
 ---
 
 ## 1. Executive summary
 
-**Story Engine** is a local-first, single-user interactive fiction and roleplay application. A player creates **Universes** (canon containers), **Player Characters** (protagonist sheets), and **Stories** (play sessions). The AI generates world responses, NPC dialogue, and narration while enforcing strict **player authorship** rules: the player owns their character's thoughts, words, and voluntary actions.
+**Story Engine** is a local-first, single-user **collaborative storytelling** application. A player creates **Universes** (canon containers), **Player Characters** (character sheets) and **Stories** (play sessions). The AI writes the world, the other characters and the narration while enforcing strict **player authorship**: the player owns their character's thoughts, words and voluntary actions.
 
-All story data lives on-device in **IndexedDB**. Network access is required only for AI provider calls and optional universe wiki imports. The app ships as a **Progressive Web App (PWA)** and an **Android Capacitor** wrapper.
+All story data lives on-device in **IndexedDB**. The app works with no server of its own: AI calls go straight from the browser to the provider the player chose, with the player's own key. An **optional, self-hosted Cloudflare Worker** adds cross-device sync (D1), cloud backups, an archive called the Vault and audiobook storage (R2), and an **AI connection (MCP)** that lets ChatGPT or Claude read the library. The app ships as a **Progressive Web App** and an **Android Capacitor** wrapper.
 
 ### What makes Story Engine distinctive
 
 | Concern | Story Engine approach |
 |---------|----------------------|
-| Player agency | Post-generation validation blocks AI from writing player actions/dialogue |
-| Canon | Transcript + universe imports + player sheet are authoritative |
-| Memory | Deep indexing extracts structured story state, relationships, threads |
-| Format | Screenplay-style transcript with speaker labels, `*action*` beats, quoted dialogue |
-| Director mode | Out-of-character staging notes drive scene without appearing in prose/audiobook |
-| Audiobook | Gemini TTS with per-character voices, chapter listen, full-story export |
-| Long sessions | Background job queue, streaming with visible rewrite attempts, auto-indexing |
+| Player agency | Post-generation validation blocks the AI from writing the player's actions or dialogue |
+| Canon | Transcript, character sheets and universe imports are authoritative |
+| Memory | The **Story Index**: chapter summaries, characters, relationships, places and rooms, belongings, running bits, who-knows-what and open threads, kept up to date as the story runs |
+| Format | Screenplay-style transcript with speaker labels, `*action*` beats and quoted dialogue |
+| Director mode | Out-of-character staging notes drive the scene without appearing in the prose |
+| Optional systems | Per-story experiments: money, bets, scoreboards, health, a phone, dice and police heat, all off by default |
+| Reading | Reading mode as a typeset book with page turns, plus ElevenLabs audiobooks |
+| Multi-device | Optional self-hosted sync, backups, Vault and an AI connection on Cloudflare |
+| Long sessions | Background job queue, streaming with visible rewrite attempts, automatic indexing |
 
 ---
 
@@ -88,26 +91,38 @@ All story data lives on-device in **IndexedDB**. Network access is required only
 
 ### 2.1 Core narrative contract
 
-1. **The player authors the protagonist.** The AI must never narrate the player character's internal thoughts, voluntary actions, or spoken dialogue unless explicitly allowed (Director-directed scenes).
-2. **The AI owns the world.** NPCs, consequences, environment, and scene progression are AI-generated within canon constraints.
-3. **The transcript is truth.** Message 1 onward forms the canonical record. Retcons use Author directives and are tracked in story state.
-4. **The player character sheet is authoritative** for identity facts: legal name, aliases, age, gender, pronouns, species, role, disabilities. The AI must not contradict these or infer pronouns from stereotypes.
+1. **The player authors their character.** The AI never narrates the player character's inner thoughts, voluntary actions or spoken dialogue, except where a Director note stages them.
+2. **The AI owns the world.** Other characters, consequences, environment and scene progression are AI-generated within canon.
+3. **The transcript is truth.** The message history is the canonical record. Everything derived from it (the Story Index, money, heat, the phone) follows the transcript: deleting or regenerating a reply undoes what it caused.
+4. **The character sheet is authoritative** for identity: name, aliases, age, gender, pronouns, species, background. The AI must not contradict it or infer pronouns from stereotypes.
+5. **It is a storytelling tool, not a game.** Optional systems add stakes and texture but never take the story away from the writer. Every system can be switched off per story; dice can be skipped per turn; a roll keeps the writer's intent even when it fails.
 
 ### 2.2 Engineering principles
 
 | Principle | Implementation |
 |-----------|----------------|
-| Local-first | IndexedDB primary store; no backend server |
-| Offline-friendly | UI, reading, exports work offline; AI calls need network |
-| Thin repository | `repository.ts` centralizes persistence; pages consume providers |
-| Provider orchestration | `StoryEngineProvider` is the domain brain (~8k+ lines) |
-| Safety rails | Sanitization, validation, rewrite loops on every assistant turn |
-| Stream as source of truth | Live stream shown during generation; good streams are saved |
+| Local-first | IndexedDB is the primary store; the app is fully usable with no backend |
+| Bring your own key | AI calls go from the browser to the chosen provider; keys never leave the device or reach the cloud |
+| Optional cloud | Sync, backups, Vault and the AI connection run on the owner's own Worker, behind one sync key |
+| Thin repository | `repository.ts` centralises persistence; pages consume providers |
+| Provider orchestration | `StoryEngineProvider` is the domain brain |
+| Safety rails | Sanitisation, validation and rewrite loops on every assistant turn |
+| Stream as source of truth | The live stream is shown during generation; good streams are saved |
+| Cheap by default | Extra AI calls (money, phone, dice, heat) are gated by quick word checks, so most replies cost nothing extra |
+| Hand edits win | Anything the player adds or edits in the Story Index is pinned and survives re-indexing |
 | Maintainability | Plain React + TypeScript; minimal abstraction layers |
 
-### 2.3 Mature fiction mode
+### 2.3 Content modes
 
-When enabled on a story, a shared **mature fiction policy** block is injected into generation, indexing, and MetaChat contexts. Crime, combat, trauma, and recovery themes are treated as legitimate narrative material rather than being reflexively refused.
+Each story has an `adultContentMode`:
+
+| Mode | Behaviour |
+|------|-----------|
+| `standard` | Default safety behaviour |
+| `mature_non_graphic` | Crime, combat, trauma and recovery are treated as legitimate narrative material, written non-graphically |
+| `explicit_consensual_adults` | Explicit content between consenting adults, where the provider allows it (not supported with Anthropic) |
+
+The same policy block is shared across generation, indexing and MetaChat (`matureFictionPolicy.ts`). `matureFictionMode` is a legacy flag kept for compatibility.
 
 ---
 
@@ -119,21 +134,32 @@ flowchart LR
   App[Story Engine PWA / Android]
   IDB[(IndexedDB)]
   LS[(localStorage)]
-  AI[AI Providers]
-  Wiki[Universe Wiki URLs]
+  AI[AI providers]
+  EL[ElevenLabs]
+  Wiki[Wiki pages via allorigins]
+  Worker[Owner's Cloudflare Worker]
+  D1[(D1: sync)]
+  R2[(R2: backups, Vault, audio)]
+  MCP[ChatGPT / Claude]
 
   User <--> App
   App <--> IDB
   App <--> LS
-  App <-->|HTTPS| AI
-  App <-->|HTTPS| Wiki
+  App <-->|HTTPS, player's key| AI
+  App <-->|HTTPS, player's key| EL
+  App -->|HTTPS| Wiki
+  App <-->|sync key| Worker
+  Worker <--> D1
+  Worker <--> R2
+  MCP <-->|private link| Worker
 ```
 
 **External dependencies:**
 
-- **AI providers:** Google Gemini (primary UI-visible), OpenAI, Anthropic, OpenRouter (supported in code, configurable)
-- **Gemini TTS:** Audiobook and per-message speech synthesis
-- **No Story Engine backend:** API keys are stored locally in IndexedDB
+- **AI providers:** Google Gemini and Anthropic are shown in the UI; OpenAI and OpenRouter remain supported in code and saved configs (`providerConfig.ts`).
+- **ElevenLabs** (optional): audiobook voices, using the player's own key, stored only on the device.
+- **allorigins.win:** a public CORS proxy used to fetch wiki pages for universe imports.
+- **The owner's Cloudflare Worker** (optional): serves the built app and provides `/api/*` (sync, backups, Vault, audio, AI connection link) and `/mcp` (the AI connection).
 
 ---
 
@@ -141,45 +167,52 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  subgraph UI["Presentation Layer"]
+  subgraph UI["Presentation"]
     Pages[Pages /src/pages]
     Components[Components /src/components]
-    Shell[V2Shell + Drawers]
+    Shell[V2Shell + drawers]
   end
 
-  subgraph State["Application State"]
+  subgraph State["Application state"]
     SEP[StoryEngineProvider]
-    TTS[GeminiTtsPlaybackProvider]
-    ML[MediaLibraryProvider]
+    Meta[MetaChatProvider]
     Theme[ThemeProvider]
     CL[ChangelogProvider]
-    UIprefs[UiPrefsContext]
+    Sched[CloudSyncScheduler + CharacterTagScheduler]
   end
 
-  subgraph Domain["Domain Logic /src/lib"]
-    Repo[repository.ts]
+  subgraph Domain["Domain logic /src/lib"]
+    Repo[repository.ts + idb.ts]
     AI[ai/*]
     ST[storyText/*]
-    GCG[guidedChapterGeneration/*]
-    MLlib[mediaLibrary/*]
-    Export[storyExport.ts]
+    Index[storyIndexManager + storyIndexingPipeline]
+    Sys[storyMoney / storySystems / storyDice]
+    Book[book/* + audiobook/*]
+    Sync[sync/* + vault.ts]
   end
 
-  subgraph Storage
-    IDB[(IndexedDB v10)]
+  subgraph Device["Device storage"]
+    IDB[(IndexedDB v15)]
     LS[(localStorage)]
+  end
+
+  subgraph Cloud["Optional: Cloudflare Worker /worker"]
+    API[api.ts]
+    MCPep[mcp/*]
   end
 
   Pages --> SEP
   Shell --> SEP
   SEP --> Repo
   SEP --> AI
+  SEP --> Index
+  SEP --> Sys
   AI --> ST
-  SEP --> GCG
-  TTS --> MLlib
   Repo --> IDB
   Theme --> LS
-  UIprefs --> LS
+  Sched --> Sync
+  Sync --> API
+  MCPep --> API
 ```
 
 ### Layer responsibilities
@@ -187,11 +220,12 @@ flowchart TB
 | Layer | Responsibility |
 |-------|----------------|
 | **Pages** | Route-level composition; wire providers to feature UI |
-| **Components** | Reusable UI: story workspace, settings, forms, media cards |
-| **Providers** | Load/cache entities, orchestrate AI, playback, jobs |
-| **lib/** | Pure domain logic: parsing, validation, export, indexing |
+| **Components** | Reusable UI: workspace, Story State, drawers, book, settings, Vault |
+| **Providers** | Load and cache entities, orchestrate AI, jobs, money/phone/heat syncs |
+| **lib/** | Pure domain logic: parsing, validation, indexing, systems, export, sync |
 | **types/** | Shared TypeScript contracts (`models.ts`) |
-| **idb + repository** | Schema, migrations, CRUD, bundle import/export |
+| **idb + repository** | Schema, migrations, CRUD, bundle import/export, sync outbox |
+| **worker/** | Cloudflare Worker: static app, private API, AI connection |
 
 ---
 
@@ -205,14 +239,15 @@ flowchart TB
 | Build | Vite | 5.4 |
 | CSS | Tailwind CSS | 3.4 |
 | Testing | Vitest | 4.1 |
+| End-to-end | Playwright | (e2e/) |
 | PWA | vite-plugin-pwa + Workbox | 1.3 |
 | Mobile | Capacitor | 8.3 |
 | PDF | jsPDF | 4.2 |
-| Markdown | marked | 18.0 |
+| Markdown | marked + DOMPurify | 18.0 / 3.4 |
 | Compression | fflate | 0.8 |
-| Audio mux | webm-muxer | 5.1 |
+| Hosting and cloud | Cloudflare Workers, D1, R2 | — |
 
-**Not used:** Redux, Zustand, Next.js, a custom backend, GraphQL.
+**Not used:** Redux, Zustand, Next.js, GraphQL, user accounts.
 
 ---
 
@@ -231,73 +266,70 @@ index.html
 
 Outermost to innermost:
 
-1. `ThemeProvider` — global accent theme, per-story override
-2. `StoryEngineProvider` — all domain data and AI orchestration
-3. `MediaLibraryProvider` — audio asset index
-4. `GeminiTtsPlaybackProvider` — TTS/audiobook playback
-5. `ChangelogProvider` — welcome + version changelog modals
-6. `AppBootstrap` — splash screen, then `RouterProvider`
+1. `ThemeProvider`: accent themes and skins
+2. `StoryEngineProvider`: all domain data and AI orchestration
+3. `CloudSyncScheduler`: runs cloud sync every minute and when the app becomes visible (only when sync is set up)
+4. `CharacterTagScheduler`: background tagging of same-named character sheets
+5. `MetaChatProvider`: the independent MetaChat subsystem
+6. `ChangelogProvider`: welcome and version changelog modals
+7. `AppBootstrap`: splash screen, then `RouterProvider`
 
 ### 6.3 AppBootstrap (`src/app/bootstrap/AppBootstrap.tsx`)
 
 - Waits for `StoryEngineProvider.loading === false`
-- Shows `LaunchSplash` for minimum 1.4s (respects `prefers-reduced-motion`)
-- Mounts router after data load
+- Shows `LaunchSplash` (respects `prefers-reduced-motion`)
+- Mounts the router after data load
 
 ### 6.4 V2Shell (`src/app/layout/V2Shell.tsx`)
 
 The responsive application chrome:
 
-- Left sidebar navigation (`V2LeftSidebar`)
-- Right contextual sidebar (`V2RightSidebar`)
-- Mobile nav overlay
-- Global MetaChat access
+- Left sidebar navigation and mobile nav overlay
+- Right contextual sidebar
 - Library search overlay (`LibrarySearchContext`)
-- PWA install/update banners
-- Background tasks button
-- Fixed bottom `StoryAudioPlayerBar` when audio is playing
+- PWA install and update banners
+- Background tasks button and job notices
+- Story settings drawer (`StorySettingsDrawer.tsx`)
 - `UiPrefsContext` provider (reader mode, text size, chrome visibility)
 
 ---
 
 ## 7. Routing and pages
 
-**Router:** `src/app/router.tsx` — all routes render inside `V2Shell`.
+**Router:** `src/app/router.tsx`. All routes render inside `V2Shell`.
 
 | Path | Page | Primary responsibility |
 |------|------|------------------------|
-| `/` | `HomePage` | Dashboard: now playing, recent stories, media library panel |
-| `/media-library` | `MediaLibraryPage` | Browse/play/delete saved audio assets |
-| `/stories` | `StoriesPage` | Story list with archive filter |
+| `/` | `HomePage` | Dashboard: recent stories, library at a glance |
+| `/metachat` | `MetaChatPage` | Out-of-canon conversation about the library |
+| `/stories` | `StoriesPage` | Story list with archive and favourites |
 | `/stories/new` | `StoryCreatePage` | New story, sequel mode, guided history option |
-| `/stories/:storyId` | `StoryWorkspacePage` | **Core UX:** transcript, composer, streaming, MetaChat, RP overlays |
+| `/stories/:storyId` | `StoryWorkspacePage` | **Core UX:** transcript or book, composer, streaming, Story State, bottom bar |
 | `/player-characters` | `PlayerCharactersPage` | Character library |
-| `/player-characters/new` | `PlayerCharacterFormPage` | Create character + AI fill |
-| `/player-characters/:id` | `PlayerCharacterDetailPage` | Read-only character view |
-| `/player-characters/:id/edit` | `PlayerCharacterFormPage` | Edit character sheet |
+| `/player-characters/new` | `PlayerCharacterFormPage` | Create a sheet, with AI fill |
+| `/player-characters/:characterId` | `PlayerCharacterDetailPage` | Read-only sheet |
+| `/player-characters/:characterId/edit` | `PlayerCharacterFormPage` | Edit a sheet |
 | `/universes` | `UniversesPage` | Universe library |
-| `/universes/new` | `UniverseFormPage` | Create universe |
-| `/universes/import` | `UniverseFormPage` | Import universe pack |
-| `/universes/:id` | `UniverseDetailPage` | Universe detail + linked stories |
-| `/universes/:id/edit` | `UniverseFormPage` | Edit universe |
-| `/settings` | `SettingsPage` | Global AI, theme, data, storage, tutorial |
-| `/developer-notes/*` | Developer notes CRUD | In-app bug tracker, feature requests |
+| `/universes/new` | `UniverseFormPage` | Create a universe |
+| `/universes/import` | `UniverseFormPage` | Import a universe pack |
+| `/universes/:universeId` | `UniverseDetailPage` | Universe detail and linked stories |
+| `/universes/:universeId/edit` | `UniverseFormPage` | Edit a universe |
+| `/settings` | `SettingsPage` | Theme, AI, data, storage, tutorial |
+| `/vault` | `VaultPage` | Stories and sheets archived to the cloud |
+| `/developer-notes/*` | Developer notes | Bugs, feature requests, testing notes, export |
 | `*` | `NotFoundPage` | 404 |
 
-### StoryWorkspacePage — the heart of the product
+### StoryWorkspacePage, the heart of the product
 
-`src/pages/StoryWorkspacePage.tsx` (~2,100 lines) coordinates:
+`src/pages/StoryWorkspacePage.tsx` coordinates:
 
-- Transcript view (screenplay default) vs bubble view (BTS message list)
-- Composer: player turn, Director, Continue, Author directives
-- Streaming draft display with validation attempt counter
-- Full-page MetaChat
-- Archive view (indexes, evidence, relationships)
-- RP overlays: character sheet, relationships, dice rolls
-- Guided chapter generation modal and progress
-- Chapter navigation (jump to latest chapter)
-- Story settings drawer (indexing, export, audiobook, sequel/branch)
-- Audio player integration
+- The transcript (default or skinned) and the bubble view (shows Director and Continue turns)
+- Reading mode as a book (`StoryBook`)
+- The composer: player turns, Director, Continue, Author directives, player assist, the dice button
+- The streaming draft with its validation attempt counter
+- The bottom bar: entry count, money, heat stars, phone, settings, Story State
+- Drawers, portalled above the bottom bar: Story State (`StoryIndexDrawer`), money, phone
+- Guided chapter generation and chapter navigation
 
 ---
 
@@ -307,58 +339,32 @@ The responsive application chrome:
 
 **File:** `src/app/providers/StoryEngineProvider.tsx`
 
-The central application brain. On mount, loads all IndexedDB entities into React state.
+The central application brain. On mount it loads the IndexedDB entities into React state.
 
-**Entity caches:**
-- `universes`, `playerCharacters`, `stories`
-- `messages`, `metaMessages`, `chapters`
-- `backgroundJobs`
-- `aiSettings`, developer notes entities
+**Entity caches:** `universes`, `playerCharacters`, `stories`, `messages`, `chapters`, `storyIndexes`, `backgroundJobs`, `aiSettings`, developer notes.
 
 **Major API surface (grouped):**
 
 | Group | Examples |
 |-------|----------|
-| Entity CRUD | `createStory`, `updatePlayerCharacter`, `deleteMessage` |
-| Chat | `sendChatMessage`, `regenerateLastAssistantMessage`, `editAssistantMessage` |
-| MetaChat | Independent `ConversationService` (outside StoryEngineProvider) |
-| Indexing | `refreshStoryState`, `updateIndexesDeep`, `queueStoryIndexJob` |
-| Background jobs | `queueAudiobookJob`, `queueGuidedChapterJob`, `queueAiDocumentJob` |
-| Import/export | `exportStory`, `importStoryBundle`, `exportWorkspaceBackup` |
-| Lineage | `createSequel`, `createBranch` |
-| RP | `updateRpStats`, relationship index refresh |
-| Generation helpers | `generatePlayerAssist`, `generateCharacterConcept` |
+| Entity CRUD | `createStory`, `updateStory`, `updatePlayerCharacter`, `deleteMessage`, `restoreDeletedMessage` |
+| Chat | `sendChatMessage` (with `forceRoll` / `skipRoll`), `regenerateLastAssistantMessage`, `editAssistantMessage`, `selectAssistantMessageCandidate` |
+| Story Index | `updateStoryIndex`, `fullReindexStory`, `clearStoryIndex`, `saveStoryIndexEntries` and per-section savers |
+| Story systems | `updateStoryMoney`, `payStoryRecurring`, `syncStoryMoney`, `syncStoryPhone`, `syncStoryHeat`, `setStoryHeatLevel` |
+| Background jobs | `queueGuidedChapterJob`, index jobs, export jobs |
+| Lineage | sequels and branches |
+| Vault | `vaultStories`, `vaultCharacters`, `restoreFromVault`, `deleteFromVault` |
+| Generation helpers | player assist, character concept and sheet generation |
 
-### 8.2 GeminiTtsPlaybackProvider
+After a reply is saved, edited, regenerated, deleted or restored, the provider runs the follow-up syncs in the background: `syncStoryMoney`, `syncStoryPhone` and `syncStoryHeat` (each a no-op unless its system is switched on), and automatic indexing when the cadence says so.
 
-**File:** `src/app/providers/GeminiTtsPlaybackProvider.tsx`
+### 8.2 ThemeProvider
 
-Unified playback for:
-- Per-message TTS (play button on messages)
-- Chapter listen (banner on chapter start)
-- Full-story audiobook
-- Media library assets
+**File:** `src/app/theming/ThemeContext.tsx`. Global accent theme and custom accent, per-story accent override, and the app skin (see [section 20](#20-skins-theming-and-accessibility)).
 
-Manages synthesis queue, abort controllers, IndexedDB TTS cache, Media Session API (lock screen controls on Android via `@capgo/capacitor-media-session`).
+### 8.3 UiPrefsContext
 
-### 8.3 MediaLibraryProvider
-
-**File:** `src/app/providers/MediaLibraryProvider.tsx`
-
-Lists `MediaAsset` records, marks orphans when linked story deleted, exposes `refresh`, `deleteAsset`, `getByCategory`.
-
-### 8.4 ThemeProvider
-
-**File:** `src/app/theming/ThemeContext.tsx`
-
-- Global theme key + custom accent hex
-- Per-story accent override (`storyThemeOverride`)
-- Persists to `story-engine:theme`, `story-engine:theme:customAccent`
-- Derives CSS variables: accent, muted, border, glow, gradients
-
-### 8.5 UiPrefsContext
-
-**File:** `src/app/ui/UiPrefsContext.tsx` (provided by V2Shell)
+**File:** `src/app/ui/UiPrefsContext.tsx` (provided by V2Shell).
 
 | Preference | localStorage key |
 |------------|------------------|
@@ -368,13 +374,13 @@ Lists `MediaAsset` records, marks orphans when linked story deleted, exposes `re
 | Show archived stories | `story-engine:v2:show-archived-stories` |
 | Text size | `story-engine:v2:text-size` |
 
-### 8.6 ChangelogProvider
+### 8.4 ChangelogProvider
 
-**File:** `src/app/versioning/ChangelogContext.tsx`
+**File:** `src/app/versioning/ChangelogContext.tsx`. Auto-opens the welcome modal on first launch, shows missed versions on upgrade, tracks `story-engine:changelog:last-viewed`.
 
-- Auto-opens welcome modal on first launch
-- Shows missed-version changelog on upgrade
-- Tracks `story-engine:changelog:last-viewed` in localStorage
+### 8.5 MetaChatProvider
+
+**File:** `src/features/metachat/MetaChatProvider.tsx`. See [section 18](#18-metachat).
 
 ---
 
@@ -383,24 +389,26 @@ Lists `MediaAsset` records, marks orphans when linked story deleted, exposes `re
 ### 9.1 IndexedDB
 
 **Database:** `story-engine-db`  
-**Version:** 10  
+**Version:** 15  
 **Schema file:** `src/lib/idb.ts`  
 **Repository:** `src/lib/repository.ts`
 
-See [Appendix A](#appendix-a-indexeddb-schema-detail) for full store list.
+See [Appendix A](#appendix-a-indexeddb-schema-detail) for the full store list. Writes to synced stores also record a change in `syncOutbox`, which cloud sync uploads (see [section 21](#21-cloud-sync-backups-and-the-vault)).
 
 ### 9.2 localStorage (non-entity)
 
 | Key | Purpose |
 |-----|---------|
-| `story-engine:theme` | Active theme |
-| `story-engine:theme:customAccent` | Custom accent color |
+| `story-engine:theme`, `story-engine:theme:customAccent` | Accent theme |
+| `story-engine:skin`, `story-engine:skin:accent` | App skin |
 | `story-engine:v2:*` | UI preferences |
-| `story-engine:changelog:last-viewed` | Changelog dismiss tracking |
-| `story-engine:welcome:dismissed` | Welcome modal |
-| `story-engine:backup:lastBackupAt` | Auto-backup schedule |
-| `story-engine:backup:intervalHours` | Backup interval |
-| `story-engine:pwa-install-dismissed` | PWA install banner |
+| `story-engine:changelog:last-viewed`, `story-engine:welcome:dismissed` | Changelog and welcome |
+| `story-engine:backup:*` | Auto-backup schedule |
+| `story-engine:sync:*` | Cloud sync key, device ID, cursor, status |
+| `story-engine:mcp:lastLink` | The last AI connection link shown |
+| `story-engine:elevenlabs:key`, `story-engine:elevenlabs:rates` | ElevenLabs key (device only) and learned credit rates |
+| `story-engine:book:font-size`, `story-engine:book:place:<storyId>` | Reading mode size and saved place |
+| `story-engine:pwa-*` | PWA install and update banners |
 
 ### 9.3 Repository pattern
 
@@ -410,15 +418,19 @@ See [Appendix A](#appendix-a-indexeddb-schema-detail) for full store list.
 - Bundle import with deduplication
 - `exportWorkspaceBackup()` / `importWorkspaceBackup()` (merge or replace)
 - Cascade deletes for bulk operations
-- UI prefs snapshot included in workspace backup (`StoryEngineBackupV1`)
+- Story vault records (`getStoryVaultRecords`) for archiving to the Vault
 
-### 9.4 Auto-backup
+### 9.4 Deleted messages bin
 
-**Files:** `src/lib/autoBackup.ts`, `src/lib/autoBackupSchedule.ts`, `src/lib/autoBackupStorage.ts`
+Deleted transcript messages are kept in `deletedMessages` for 30 days and can be restored to their original place (`StoryDeletedMessagesBin.tsx`).
 
-- Scheduled JSON backups to IndexedDB `autoBackups` store
-- Android: writes to filesystem + share prompt via Capacitor
-- Configurable interval in Settings → Data tab
+### 9.5 Auto-backup
+
+**Files:** `src/lib/autoBackup.ts`, `autoBackupSchedule.ts`, `autoBackupStorage.ts`
+
+- Scheduled JSON backups to the IndexedDB `autoBackups` store
+- Android: written to the filesystem with a share prompt
+- Uploaded to the cloud too when cloud backups are on (with AI settings and keys removed)
 
 ---
 
@@ -430,40 +442,38 @@ See [Appendix A](#appendix-a-indexeddb-schema-detail) for full store list.
 
 | Type | Purpose |
 |------|---------|
-| `Universe` | Canon container: name, description, wiki URLs, mode (`referenced` \| `custom`), blueprint fields |
-| `UniverseImport` | Fetched wiki page text linked to universe |
-| `UniversePackSnapshotV1` | Frozen universe state bound to a story (prevents canon drift) |
-| `UniverseDraft` | Creation form state |
+| `Universe` | Canon container: name, description, wiki URLs, mode (`referenced` or `custom`), blueprint fields |
+| `UniverseImport` | Fetched wiki page text linked to a universe |
+| `UniversePackSnapshotV1` | Frozen universe state bound to a story |
 | `UniverseExportBundleV1` | Portable universe export |
-
-**Universe modes:**
-- **referenced:** Links to external wiki URLs; imports fetched HTML/text
-- **custom:** User-defined lore arrays (factions, locations, rules, etc.)
 
 ### 10.2 Player character
 
 | Field group | Fields |
 |-------------|--------|
 | Identity | `name`, `aliases`, `age`, `gender`, `pronouns`, `species` |
-| Sheet | `appearance`, `personality`, `background`, `goals`, `quirks` |
+| Sheet | `characterConcept`, `appearance`, `personality`, `speechStyle`, `background`, `goals`, `notes` |
 | Scope | `scope`: `library` (reusable) or `story` (single-story) |
-| Links | `universeId`, `universeIds`, `knownTies` |
+| Links | `universeId`, `universeIds`, `linkedCharacterIds`, known ties |
+| Variants | A short tag telling apart sheets that share a name ("Skipped a grade") |
 
-The player character sheet is injected into every story generation context and validated against during output checks.
+Sheets can be imported into a story as extra characters (`Story.importedCharacterIds`). The player's sheet, imported sheets and sheets they link to form the story's **setup context**, used by generation and by the indexer's starting cast.
 
 ### 10.3 Story
 
 | Field | Purpose |
 |-------|---------|
-| `universeId`, `playerCharacterId` | Required links |
-| `parentStoryId`, `lineageKind` | Sequel (`sequel`) or branch (`branch`) lineage |
-| `matureFictionMode` | Enables mature fiction policy |
-| `rpMode`, `rpConfig` | Roleplay stats mode |
-| `autoIndexMode`, `autoIndexInterval` | Automatic indexing cadence |
-| `accentThemeKey` | Per-story accent override |
-| `guidedGenerationMeta` | Guided chapter generation state |
-| `readOnly` | Prequel lock (view-only) |
-| `archived` | Soft archive flag |
+| `universeId`, `universeIds`, `playerCharacterId` | Required links |
+| `importedCharacterIds` | Extra character sheets in this story |
+| `parentStoryId`, `lineageKind` | Sequel or branch lineage |
+| `adultContentMode` | Content mode ([section 2.3](#23-content-modes)) |
+| `indexingCadence`, `autoIndexMode`, `autoIndexInterval` | When the Story Index updates |
+| `accentThemeKey`, `skinKey` | Per-story accent and skin |
+| `audiobook` | Audiobook voice settings (no keys) |
+| `money` | Money state ([section 16.1](#161-money)) |
+| `experiments` | Switched-on systems: `dice`, `heat`, `bets`, `scoreboards`, `health`, `phone` |
+| `heat` | Police heat state ([section 16.7](#167-heat)) |
+| `isArchived`, `isFavorite` | Archive and favourite (favourites are protected from deletion) |
 
 ### 10.4 StoryMessage
 
@@ -471,49 +481,40 @@ The atomic unit of the transcript.
 
 | Field | Purpose |
 |-------|---------|
-| `role` | `user` \| `assistant` \| `system` |
+| `role` | `user`, `assistant` or `system` |
 | `content` | Transcript text (screenplay format) |
 | `speakerType` | See [Appendix C](#appendix-c-story-message-speaker-types) |
-| `speakerName` | Display label (player alias, NPC name, etc.) |
-| `directorIntent` | Parsed Director command metadata |
-| `authorDirective` | Canon/Secret/Reveal/Retcon tracking |
-| `chapterBoundary` | Chapter start/end marker |
-| `guidedChapterSetup` | Embedded guided generation plan snapshot |
-| `storyTime` | RP mode timestamp |
+| `speakerName` | Display label |
+| `directorIntent` | Parsed Director metadata (time skips, scene cuts, targets) |
+| `authorDirective` | Canon / Secret / Reveal / Retcon |
+| `chapterBoundary` | Chapter start or end marker |
+| `guidedChapterSetup` | Embedded guided generation plan |
+| `roll` | A dice roll made for this player turn ([section 16.6](#166-dice)) |
+| `editedAt`, `regeneratedAt`, `revision` | Edit history |
 
-### 10.5 Story state (memory)
+### 10.5 Story Index
 
-| Type | Purpose |
-|------|---------|
-| `StoryState` | Wrapper: `{ id, storyId, stateJson }` |
-| `StoryStateData` | Parsed JSON: characters, worldFacts, threads, indexes, scene, rpStats |
-| `StoryIndexesV2` | Evidence-backed entity indexes |
-| `RelationshipIndexEntry` | Pairwise relationship with metrics and tier |
-| `IndexedEntity` | Character/location/item with evidence snippets |
+`StoryIndex` (one per story, keyed by `storyId`) is the long-term memory. See [section 15](#15-the-story-index-long-term-memory) for its sections and lifecycle.
 
 ### 10.6 AI configuration
 
 | Type | Purpose |
 |------|---------|
-| `AISettings` | Global: provider keys, per-role models, Gemini TTS, max concurrent tasks |
-| `StoryAIConfig` | Per-story override: provider, model, audiobook parallel chapters, performance mode |
+| `AISettings` | Global: active provider, keys, per-role models, max concurrent tasks |
+| `StoryAIConfig` | Per-story override of provider and model |
 
 **Model roles** (`src/lib/ai/models.ts`):
 
 | Role | Used for |
 |------|----------|
 | `story` | Live generation, Director, Continue, guided chapters |
-| `metachat` | MetaChat only |
-| `indexing` | Deep indexing, summaries, relationship extraction |
-| `creation` | Character/universe/concept generation |
+| `indexing` | The Story Index, and the small checks: money, phone, dice judging, heat |
+| `metachat` | MetaChat |
+| `creation` | Character and universe generation, titles |
 
 ### 10.7 Background jobs
 
-`BackgroundJob` — typed async work with `progress.steps`, rich `payload`/`result` for UI navigation hints.
-
-### 10.8 Media assets
-
-`MediaAsset` — binary audio in IndexedDB (`audioBytes: Uint8Array`), resume position, orphan flag, category (audiobook, chapter, ai_document, podcast).
+`BackgroundJob`: typed async work with progress steps and a result for UI navigation. See [Appendix B](#appendix-b-background-job-types).
 
 ---
 
@@ -526,14 +527,20 @@ sequenceDiagram
   participant User
   participant Workspace as StoryWorkspacePage
   participant SEP as StoryEngineProvider
+  participant Judge as Dice judge (indexing model)
   participant Ctx as contextBuilder
-  participant Prov as AI Provider
+  participant Prov as AI provider
   participant Val as transcriptSanitizer
   participant IDB as IndexedDB
 
   User->>Workspace: Submit composer text
-  Workspace->>SEP: sendChatMessage(storyId, content)
-  SEP->>SEP: Parse Director/Continue/Author/time/dice
+  Workspace->>SEP: sendChatMessage(storyId, content, opts)
+  SEP->>SEP: Parse speaker prefix, Director, Continue, Author, chapter markers
+  SEP->>IDB: save the player turn
+  opt dice on and the turn looks like an attempt (or forced)
+    SEP->>Judge: risky? bonus? police matter?
+    SEP->>IDB: save the roll on the turn
+  end
   SEP->>Ctx: buildStoryChatContext()
   Ctx-->>SEP: system + timeline messages
   SEP->>Prov: stream chat completion
@@ -544,8 +551,7 @@ sequenceDiagram
     Prov-->>Workspace: rewrite stream
   end
   SEP->>IDB: save StoryMessage
-  SEP->>SEP: queue auto-index if configured
-  SEP->>SEP: extract RP stat changes
+  SEP->>SEP: money, phone and heat syncs; auto-index if due
 ```
 
 ### 11.2 Input preprocessing
@@ -554,54 +560,65 @@ Before context assembly, `sendChatMessage` detects:
 
 | Input type | Module | Effect |
 |------------|--------|--------|
-| Director note | `directorMode.ts`, `directorSyntax.ts` | Staging without player authorship; hidden from prose/audiobook |
-| Continue | `continueMode.ts` | AI continues scene without player turn |
-| Author directive | `authorDirectives.ts` | Canon/Secret/Reveal/Retcon state merge |
-| `/time` command | `directorIntent.ts` | RP time skip |
-| Natural language time | `directorIntent.ts` | Parsed time advancement |
-| Dice roll trigger | `diceStatSelector.ts` | Opens dice modal, applies results |
-| Input safety | `storyInputSafety.ts` | Blocks or flags unsafe input |
+| Speaker prefix (`Jamie:`) | `extractSpeakerPrefix.ts` | Who the turn is from; the prefix is optional for the player |
+| Director note | `directorMode.ts`, `directorSyntax.ts` | Staging without player authorship; hidden from prose |
+| Continue | `continueMode.ts` | The AI continues the scene without a player turn |
+| Author directive | `authorDirectives.ts` | Canon / Secret / Reveal / Retcon |
+| Director intent | `directorIntent.ts` | Time skips and scene cuts, applied as temporal guidance |
+| Chapter markers | `chapterDetection.ts` | Chapter start and end |
+| Dice | `storyDice.ts` | Judge and roll for risky attempts ([section 16.6](#166-dice)) |
+| Input safety | `storyInputSafety.ts` | Fictional-roleplay cue analysis |
 
 ### 11.3 Context assembly
 
-**File:** `src/lib/ai/contextBuilder.ts` — `buildStoryChatContext()`
+**File:** `src/lib/ai/contextBuilder.ts`, `buildStoryChatContext()`
 
-Assembles system + timeline from:
+Assembles the system messages and timeline from:
 
-1. Universe lore and imports (capped ~12k chars)
-2. Player character identity (aliases, scene name, pronouns, sheet)
-3. Story summaries and `StoryStateData` (memory, scene, author directives)
-4. Recent messages (max 30) with role-specific formatting
-5. Mature fiction policy block (if enabled)
-6. Director intent and guided chapter context
-7. RP time/stats snapshot
-8. Scene word targets from `sceneSizing.ts`
-9. Director syntax guidance (`directorSyntax.ts`)
+1. Universe lore and imports (capped)
+2. Player character identity (aliases, scene name, pronouns, sheet) and imported or linked sheets
+3. Story Index memory (`buildDirectorIndexedMemory`): summaries, characters, relationships and nicknames, places and the rooms in recent scenes, belongings, running bits with rest nudges, who-knows-what, open threads
+4. Recent messages (rolled turns carry a `[DICE for this turn: …]` line)
+5. The content mode policy block
+6. Author declarations, Director intent and temporal consequences
+7. Story systems when switched on: money, the systems block (bets, scoreboards, health, recent texts), police heat, and the binding dice block with game-master guidance
+8. Scene sizing (`sceneSizing.ts`) and Director syntax guidance
 
-**Scene name resolution:** `resolvePlayerCharacterSceneName()` prefers in-story `displayName` from story state over legal sheet name to preserve alias surprises.
+**Scene name resolution:** `resolvePlayerCharacterSceneName()` prefers an in-story name over the legal sheet name.
+
+**Prompt size guard:** `narrativeQualityPrompt.test.ts` pins the size of the player-turn and Director-turn prompts so they can't grow by accident; deliberate growth raises the baseline with a comment.
 
 ### 11.4 AI providers
 
 | File | Provider |
 |------|----------|
-| `geminiProvider.ts` | Google Gemini (primary in UI) |
-| `openaiProvider.ts` | OpenAI |
+| `geminiProvider.ts` | Google Gemini |
 | `anthropicProvider.ts` | Anthropic |
+| `openaiProvider.ts` | OpenAI |
 | `openrouterProvider.ts` | OpenRouter |
 
-Factory: `src/lib/ai/providerFactory.ts`  
-UI visibility: `providerConfig.ts` — currently exposes Gemini in pickers; others remain in saved configs.
+Factory: `src/lib/ai/providerFactory.ts`. UI visibility: `providerConfig.ts` (`VISIBLE_AI_PROVIDERS` = Gemini and Anthropic); the others remain usable from saved configs. Calls go directly from the browser to the provider.
 
 ### 11.5 Streaming policy
 
-- **Stream is source of truth:** A good streamed response is saved rather than discarded for a hidden non-streaming retry
+- **Stream is source of truth:** a good streamed response is saved rather than discarded for a hidden retry
 - **Max attempts:** `STREAM_VALIDATION_MAX_ATTEMPTS = 10` (`streamValidationPolicy.ts`)
-- **Idle timeout:** 180s on stream
-- **UI feedback:** Streaming panel shows "Attempt N/10"; rewrites stream visibly in workspace
+- **UI feedback:** the streaming panel shows "Attempt N/10"; rewrites stream visibly
 
 ### 11.6 Player assist
 
-When the composer is empty and the story has scenes, **Generate Response** defaults to **Director** mode with full transcript context (`playerAssistContext.ts`, `playerAssist.ts`).
+When the composer is empty and the story has scenes, **Generate Response** defaults to a Director note with full transcript context (`playerAssistContext.ts`, `playerAssist.ts`). A draft that starts with `Director:` stays a Director note.
+
+### 11.7 After the reply
+
+Each runs in the background after a reply is saved, edited, regenerated, deleted or restored, and does nothing unless its system is on:
+
+| Sync | What it does |
+|------|--------------|
+| `syncStoryMoney` | Undoes money from changed or deleted replies, checks new replies that mention money, pays out settled money bets |
+| `syncStoryPhone` | Removes texts whose message is gone or edited, then reads the newest exchange for texts (only if it mentions texting) |
+| `syncStoryHeat` | Undoes heat from changed or deleted replies, then checks the newest reply (only if it mentions police or crime) |
+| Auto-index | Updates the Story Index when the cadence says so |
 
 ---
 
@@ -612,56 +629,51 @@ When the composer is empty and the story has scenes, **Generate Response** defau
 Story Engine uses a **screenplay-style transcript**:
 
 ```
-Jake:
-*He leans in slightly, his voice dropping to a gentle and low.*
-"Did you get a look at his face?"
+Jake: *He leans in slightly, his voice dropping low.* "Did you get a look at his face?"
 
-Narrator:
-The squad watches intently as the man stands motionless in the center of the room.
+Narrator: *The squad watches as the man stands motionless in the centre of the room.*
 
-Mark:
-*He stares down into the dark liquid in his mug.*
-"I saw him in the rain."
+Dr. Henderson: *He checks the chart.* "Pulse is coming down nicely."
 ```
 
 **Rules:**
-- Speaker label followed by colon (or em dash)
-- Action beats in `*asterisks*` with subject pronoun + trailing period (display-normalized)
-- Dialogue in `"double quotes"`
-- Narrator blocks: omniscient prose, no speaker label shown in UI
-- Director and Continue: hidden from default transcript and audiobook; visible in bubble (BTS) view
+
+- Speaker label followed by a colon (or em dash)
+- Action beats in `*asterisks*`, dialogue in `"double quotes"`
+- Narrator blocks: prose with no speaker shown in the UI
+- Director and Continue turns are hidden from the default transcript and the book; visible in the bubble view
+- Every speaker gets a label that tells them apart: names with titles where known ("Officer Dan:", "Nurse Gwen:"), otherwise distinct labels ("Older officer:", "Paramedic 2:")
 
 ### 12.2 Processing pipeline modules
 
 | Module | Path | Responsibility |
 |--------|------|----------------|
-| `parseSceneBlocks` | `storyText/parseSceneBlocks.ts` | Split transcript into speaker blocks; validate labels |
-| `parseActionSegments` | `storyText/parseActionSegments.ts` | Parse `*action*` / prose / `"dialogue"` segments |
-| `storyStandardizer` | `storyText/storyStandardizer.ts` | Normalize assistant output to Story Engine format |
-| `transcriptSanitizer` | `storyText/transcriptSanitizer.ts` | Generation-time validation; legacy display wrapper preserves canonical content |
-| `transcriptFormatRepair` | `storyText/transcriptFormatRepair.ts` | Repair newly generated output before it is accepted as canonical |
-| `speakerLabels` | `storyText/speakerLabels.ts` | Speaker name normalization |
-| `playerSceneName` | `storyText/playerSceneName.ts` | Extract explicit player-authored in-story name/pronoun changes |
+| `parseSceneBlocks` | `storyText/parseSceneBlocks.ts` | Split transcript into speaker blocks; validate labels; rejoin split title labels |
+| `parseActionSegments` | `storyText/parseActionSegments.ts` | Parse `*action*`, prose and `"dialogue"` segments |
+| `storyStandardizer` | `storyText/storyStandardizer.ts` | Normalise assistant output to the transcript format |
+| `transcriptSanitizer` | `storyText/transcriptSanitizer.ts` | Generation-time validation |
+| `transcriptFormatRepair` | `storyText/transcriptFormatRepair.ts` | Repair new output before it is accepted (run-on speaker lines, orphan actions) |
+| `transcriptRepairPipeline` | `storyText/transcriptRepairPipeline.ts` | Orders the repair passes |
+| `speakerLabels` | `storyText/speakerLabels.ts` | Label normalisation, denylist, title abbreviations |
+| `playerSceneName` | `storyText/playerSceneName.ts` | Player-authored in-story name and pronoun changes |
 | `playerProtection` | `storyText/playerProtection.ts` | Player authorship violation detection |
-| `messageSpeechText` | `storyText/messageSpeechText.ts` | Speech synthesis plan for TTS/audiobook |
-| `directorSyntax` | `storyText/directorSyntax.ts` | Director beat syntax with gist convention |
+| `directorSyntax` | `storyText/directorSyntax.ts` | Director beat syntax with the gist convention |
 | `dialogueQuoteRegions` | `storyText/dialogueQuoteRegions.ts` | Quote-aware text processing |
+| `clockTimeInProse` | `storyText/clockTimeInProse.ts` | Keeps clock times ("10:30") from being read as speaker labels |
 
 ### 12.3 Canonical transcript rendering
 
-`StoryMessage.content` is the canonical saved text. Transcript and bubble views parse it structurally into narrator, speaker, action, and dialogue blocks; rendering must preserve its wording. `sanitizeMessageForDisplay()` remains as a compatibility wrapper and returns the stored content unchanged.
+`StoryMessage.content` is the canonical saved text. The transcript and bubble views parse it structurally into narrator, speaker, action and dialogue blocks; rendering preserves its wording. Assistant validation runs on newly generated output only, never when rendering stored messages or saving a user edit. A manual edit replaces the canonical content and increments the message revision.
 
-Assistant semantic and format validation runs on newly generated output before it is accepted as canonical. It does not run when rendering stored messages, rebuilding Archive state, or saving a user edit. A manual edit replaces the canonical content and increments the message revision.
+Consecutive blocks with the same label are merged into one bubble, which is why distinct labels for different people matter.
 
-Archive freshness is tied to a deterministic fingerprint of ordered canonical messages (IDs, revisions, roles, timestamps, and per-content hashes). An edit or replacement therefore invalidates derived indexing even when message count and IDs remain unchanged.
+### 12.4 Speaker labels
 
-### 12.4 Speaker label validation
+`parseSceneBlocks.ts` rejects labels that are denylisted words (`He`, `The`, weather words), possessive pseudo-labels (`Jamie's:`), longer than four words, or continuations of narration.
 
-`parseSceneBlocks.ts` rejects labels that are:
-- Denylisted words (`He`, `The`, `Narrator`, weather words, etc.) — see `relationshipIndex.SPEAKER_LABEL_DENYLIST`
-- Possessive pseudo-labels (`Jamie's:`)
-- More than 4 words
-- Lowercase-first continuations (narration, not dialogue)
+`normalizeSceneSpeakerLabel()` shortens a plain full name to the first name ("Jake Peralta" → "Jake") but keeps titles, roles and descriptive labels whole ("Nurse Gwen", "Officer Dan", "Dr. Henderson", "Older officer", "Paramedic 2"). It runs both when a reply is saved and when it is shown.
+
+Titles written with a full stop (`Dr`, `Mr`, `Mrs`, `Sgt`, `Det`, …, `TITLE_ABBREVIATIONS`) are never treated as sentence ends when splitting run-on lines, and `rejoinSplitTitleLabels()` repairs older replies that were split as "Dr.⏎Henderson:".
 
 ---
 
@@ -669,40 +681,30 @@ Archive freshness is tied to a deterministic fingerprint of ordered canonical me
 
 ### 13.1 Director mode
 
-**Purpose:** Out-of-character scene staging. The player describes what should happen; the AI generates the scene.
+**Purpose:** out-of-character scene staging. The player describes what should happen; the AI writes the scene.
 
 **Syntax** (`directorSyntax.ts`):
+
 ```
 Director: *beat description* ("approximate dialogue gist")
 ```
 
-**Visibility:**
-- Hidden from default transcript prose view
-- Hidden from audiobook
-- Visible in bubble (BTS) view with edit/delete
-
-**Default:** When story has scenes and composer assist is triggered, defaults to Director (not PC).
+Director notes are hidden from the prose view and the book, and visible in the bubble view with edit and delete. With dice on, a Director note that stages a risky attempt is rolled like any other attempt.
 
 ### 13.2 Continue mode
 
-**Purpose:** AI continues the current scene without a player turn.
-
-- Detected by `continueMode.ts`
-- Hidden from transcript/audiobook like Director
-- Visible in BTS bubble view
+The AI continues the current scene without a player turn (`continueMode.ts`). Hidden from the transcript like Director.
 
 ### 13.3 Author directives
 
-**Purpose:** Persistent canon management outside normal play.
-
 | Directive | Effect |
 |-----------|--------|
-| Canon | Establishes fact in story state |
-| Secret | Hidden from AI context until Reveal |
-| Reveal | Promotes secret to active canon |
-| Retcon | Overrides prior canon with audit trail |
+| Canon | Establishes a fact |
+| Secret | Hidden from the AI until revealed |
+| Reveal | Promotes a secret to active canon |
+| Retcon | Overrides prior canon with an audit trail |
 
-**Module:** `authorDirectives.ts` — parsed from user messages, merged into `StoryStateData.authorDirectives`.
+**Module:** `authorDirectives.ts`, merged into the story's runtime state (`storyRuntimeState.ts`) and shown to the AI as Author Declarations.
 
 ---
 
@@ -714,351 +716,370 @@ Director: *beat description* ("approximate dialogue gist")
 
 | Stage | Code | Trigger |
 |-------|------|---------|
-| Insubstantial | `insubstantial` | Text too short (< 80 chars) |
+| Insubstantial | `insubstantial` | Text too short |
 | Speaker attribution | `speaker_attribution` | Misattributed player-labelled content or repeated unlabelled dialogue |
 | Format | `format` | `storyStandardizer` failures |
 | Ownership | `ownership` | Player authorship violation |
 | Hidden dialogue | `hidden_dialogue` | Dialogue without quotes |
-| Scene state | `scene_state` | Re-narration of user's scene |
+| Scene state | `scene_state` | Re-narration of the player's scene |
 
-Speaker-attribution failures expose content-free structured metadata (`kind`, line,
-block, current speaker, evidence, confidence, and reason). The two issue kinds are
-`misattributed_player` and `unlabelled_dialogue`; diagnostics report their counts
-and locations without copying transcript prose.
+Speaker-attribution failures expose content-free structured metadata (kind, line, block, speaker, evidence, confidence, reason).
 
 ### 14.2 Rewrite loop
 
-Each provider response first runs deterministic normalization, semantic speaker
-repair, and validation to a local fixed point. Local passes do not consume a
-provider attempt, and repeated or unchanged candidates terminate the loop.
+Each provider response first runs deterministic normalisation, semantic speaker repair and validation to a local fixed point; local passes do not consume a provider attempt.
 
-For rewriteable failures in standard and mature non-graphic modes,
-`StoryEngineProvider` issues a stage-specific correction prompt. The budget is 10
-total provider generations: the initial response plus at most 9 validation
-rewrites. The streaming UI displays the live attempt and actual limit. Explicit
-consensual-adult mode never sends generated prose back for a provider rewrite, so
-its validation budget is shown and reported as 1/1; an unresolved draft is kept
-available for recovery but is not saved into the story.
+For rewriteable failures in `standard` and `mature_non_graphic` modes, `StoryEngineProvider` issues a stage-specific correction prompt, within a budget of 10 provider generations. `explicit_consensual_adults` never sends generated prose back for a rewrite (budget shown as 1/1); an unresolved draft is kept for recovery but not saved.
 
-A confirmed Gemini prompt-level `PROHIBITED_CONTENT` refusal may trigger one
-separate mature non-graphic fallback. That request is assembled from a constant
-continuation directive and the speaker-name registry only: it omits the refused
-turn, prior assistant prose, and any partial generated draft. It asks only for a
-neutral transition/aftermath beat and does not retry or disguise the refused
-explicit request. Response-stage blocks, unknown refusal origins, and a refused
-fallback terminate immediately. Non-retryable refusals report their effective
-automatic attempt budget (for example, 1/1 rather than the model's transient
-error ceiling of 1/5).
+A confirmed Gemini prompt-level `PROHIBITED_CONTENT` refusal may trigger one separate mature non-graphic fallback, assembled from a constant continuation directive and the speaker-name registry only. It asks for a neutral transition beat and never retries or disguises the refused request.
 
 ### 14.3 Ingestion sanitization
 
-`sanitizeAssistantTranscript()` runs on save (broader than display):
-
-- Strip reasoning preamble
-- Remove echo of user message
-- Strip narrator headers (with exceptions)
-- Fix bare name headers, dialogue colons, action periods
-- Normalize third-person actions
-- Repair unlabeled narration blocks
-- Standardize format
+`sanitizeAssistantTranscript()` runs on save: strips reasoning preambles and echoes of the player's turn, fixes bare name headers, dialogue colons and action periods, normalises third-person actions, repairs unlabelled narration, and standardises the format.
 
 ### 14.4 Player protection
 
-`getPlayerCharacterAuthorshipViolation()` (`playerProtection.ts`) detects:
-- AI writing player dialogue without quotes
-- AI narrating player internal thoughts
-- AI attributing actions to player speaker block
+`getPlayerCharacterAuthorshipViolation()` (`playerProtection.ts`) detects the AI writing player dialogue, narrating the player's inner thoughts, or attributing actions to the player's speaker block.
 
 ---
 
-## 15. Story state, indexing, and memory
+## 15. The Story Index (long-term memory)
 
-### 15.1 Lifecycle
+The Story Index replaced the older story-state memory in v4.0. It is one `StoryIndex` record per story, built by an indexing model reading the transcript chapter by chapter.
+
+### 15.1 Sections
+
+| Section | Type | What it holds |
+|---------|------|---------------|
+| Chapter summaries | `StoryIndexChapterSummary` | A detailed summary per chapter, scoped to that chapter only |
+| Characters | `StoryIndexCharacter` | Name, aliases, pronouns, description, current status, developments |
+| Relationships | `StoryIndexRelationship` | Nature, current state, developments, what they call each other (with hand-added and removed nicknames) |
+| Places | `StoryIndexLocation` | Kind, who lives or works there, description, status, changes; **rooms** (`StoryIndexRoom`) with owner, moments and changes; an optional locked room layout |
+| Belongings | `StoryIndexItem` | Owner, whereabouts, current or gone, developments |
+| Running bits | `StoryIndexRunningBit` | Verbal, situational or topic jokes, whose they are, keep/rest status |
+| Who knows what | `StoryIndexKnowledge` | Facts where knowing matters, known by and unknown to |
+| Open threads | `StoryIndexThread` | Promises, plans, events, debts, deadlines; due only when stated; open or resolved |
+| Experimental | bets, scoreboards, health, phone | See [section 16](#16-experimental-story-systems) |
+
+### 15.2 Lifecycle
 
 ```mermaid
 flowchart LR
-  Messages[Story Messages] --> Extract[storyStateExtractor]
-  Extract --> Parse[storyStateV2 normalize]
-  Parse --> State[StoryState.stateJson]
-  State --> Context[contextBuilder]
-  Context --> Generation[Next AI turn]
+  Messages[New messages] --> Group[Group by chapter]
+  Group --> Prompt[buildIndexingPrompt]
+  Prompt --> Model[Indexing model, JSON]
+  Model --> Parse[parseAndValidateIndexingExtraction]
+  Parse --> Merge[applyExtractionToIndex + merge functions]
+  Merge --> Carry[carryPinnedLocations: keep hand edits]
+  Carry --> Save[(storyIndexes)]
+  Save --> Context[contextBuilder memory]
 ```
 
-### 15.2 Indexing modes
+- **Files:** `src/lib/storyIndexManager.ts` (update, rebuild, clear, carry), `src/lib/ai/storyIndexingPipeline.ts` (prompt, parse, merge), `src/lib/ai/storyIndexRetrieval.ts` (memory for the story AI), `src/lib/storySystems.ts` (experimental sections).
+- **Update** indexes only messages after the last indexed one, chapter by chapter, and saves once at the end, so a failed batch leaves the saved index untouched.
+- **Rebuild** starts from a fresh staging index (or the parent's, for sequels), re-indexes everything and replaces the saved index only on success.
 
-Per-story `autoIndexMode`:
+### 15.3 Cadence
 
-| Mode | Behavior |
-|------|----------|
-| `disabled` | Manual indexing only |
-| `messages` | Index every N messages |
-| `chapter` | Index on chapter boundaries |
+Per story, `indexingCadence`: `every_message`, `every_5_messages` (default), `every_10_messages`, `every_15_messages`, `every_20_messages` or `every_chapter`. Updates can also be run by hand from Story State.
 
-Intervals: 5, 10, 15, or 20 messages.
+### 15.4 What the indexer is told
 
-### 15.3 Deep indexing
+The indexing prompt (`buildIndexingPrompt`) carries the existing index with IDs (so the model matches rather than duplicates) and strict rules. The main ones:
 
-**Files:** `rebuildMemory.ts`, `storyStateExtractor.ts`, `storyStateV2.ts`
+- **Canonise conservatively:** never upgrade symptoms to diagnoses, tension to hostility or plans to completed actions; record what happened in plain words, not the jokes used to say it.
+- **Places:** every place a scene is set, including crime scenes, stashes, hideouts and streets where something big happened; smaller spots become rooms; places named in a description get their rooms.
+- **Characters:** anyone with a real scene with the player character, even unnamed, under a stable descriptive name until the story names them.
+- **Belongings:** gifts and treats always (one per item, kept when used up), vehicles from the first mention, everyday things from the second, each person's things as separate entries, money left to the money system.
+- **Running bits:** topic bits after three jokes; rests set by StoryEngine end after two chapters.
+- **Starting cast:** sheeted characters are seeded before indexing; characters the sheets name with a role are created as "Not yet appeared", with the relationships the sheets state.
 
-- Chunked per-message extraction (`INDEXING_CHUNK_SIZE = 1`)
-- AI returns structured JSON merged into `StoryStateData`
-- Relationship index updated via `relationshipIndex.ts`
-- Character status bullets via `characterStatus.ts`
+### 15.5 Pinning and hand edits
 
-### 15.4 Sequel and branch seeding
+Anything added or edited by hand in Story State is **pinned**. `carryPinnedLocations()` runs on every save in three modes:
 
-- **Sequel:** `createSequelStoryStateData()` — distilled canon without full transcript copy
-- **Branch:** Copies transcript + state + config from branch point
+| Mode | When | Pinned entries |
+|------|------|----------------|
+| `update` | Normal index update | The player's wording is kept; new aliases, developments and live fields (whereabouts, scores, readings, texts, a bet's result) come from the indexer |
+| `seed` | Start of a full rebuild | Put back with the player's wording and no developments, so the rebuild re-derives them |
+| `rebuild` | End of a full rebuild | The player's wording, with developments only from the rebuild |
 
----
+Manual nicknames and deletions on relationships, pinned rooms, and **locked room layouts** (a place whose exact rooms survive a full rebuild while normal updates can still add) are carried the same way.
 
-## 16. Relationships and character tracking
+### 15.6 The story AI's memory
 
-### 16.1 Relationship index
+`buildDirectorIndexedMemory()` formats the index for generation: summaries, characters, relationships and nicknames, places with their rooms (and the last few moments in rooms mentioned recently), belongings, running bits with rest nudges, knowledge and threads.
 
-**File:** `src/lib/relationshipIndex.ts`
+### 15.7 Sequels and branches
 
-`RelationshipIndexEntry` fields:
-- Pair: `a`, `b` (character names)
-- Metrics: trust, respect, friendship, loyalty, fear, attraction, rivalry, tension (numeric 0–100)
-- `tier`: stranger → acquaintance → friend → close friend → family / lover / nemesis / etc.
-- `history`: evidence-backed event log
-- `npcInnerLife`, `arc`: narrative metadata
+- **Sequel:** `createInheritedStoryIndex()` seeds the new story's index from its parent, tagging inherited summaries with their origin.
+- **Branch:** `buildBranchRecords()` copies the transcript up to the branch point; the branch is then re-indexed from its own transcript so nothing after the branch point leaks in.
 
-### 16.2 UI
+### 15.8 Story State UI
 
-- `RelationshipsOverlay.tsx` — browse relationships in story workspace
-- `RelationshipOverviewList.tsx` — in story settings / archive
-- Toolbar chips updated by RP extractor
-
-### 16.3 Story-state characters
-
-`StoryStateCharacterState` per NPC:
-- `canonicalName`, `displayName`, `aliases`
-- `pronouns`, `gender`
-- `statusBullets`, `characterStateTransient`
-- `relationships` map
-
-Used for: display alias masking, action beat pronoun resolution, TTS gender hints.
+`StoryIndexSection.tsx` inside `StoryIndexDrawer` shows every section, with add, edit, pin, unpin and delete (`StoryIndexLocations.tsx` holds the shared pinnable section; `PlaceRooms.tsx` the rooms; `StoryScoreboards.tsx` the boards; `RelationshipNicknames.tsx` the nicknames). Update, full rebuild and clear live here too.
 
 ---
 
-## 17. RP mode
+## 16. Experimental story systems
 
-When `story.rpMode` is enabled:
+Per-story systems, all **off by default**, switched on in Story Settings → Experimental (`StoryExperimentalSettings.tsx`). They follow three rules: they never take the story away from the writer, hand edits win, and extra AI calls are gated by quick word checks.
 
-### 17.1 Configuration (`RpConfig`)
+| System | Stored in | Updated by | Extra AI calls |
+|--------|-----------|------------|----------------|
+| Money | `Story.money` | Money check after replies | Only on replies that mention money |
+| Bets | `StoryIndex.bets` | The indexer | None |
+| Scoreboards | `StoryIndex.scoreboards` | The indexer and by hand | None |
+| Health | `StoryIndex.health` | The indexer | None |
+| Phone | `StoryIndex.phone` | The indexer and a live check after replies | Only on exchanges that mention texting |
+| Dice | `StoryMessage.roll` | A judge before the reply | Only on turns that look like attempts |
+| Heat | `Story.heat` | A heat check after replies | Only on replies that mention police or crime |
 
-- Currency name, starting gold
-- HP max, dice modifiers
-- Calendar: days per month, month names, era label
-- Recurring events
+### 16.1 Money
 
-### 17.2 Runtime stats (`RpStats`)
+**Files:** `src/lib/storyMoney.ts`, `StoryMoneyBar.tsx`, `StoryMoneyDrawer.tsx`
 
-- `hp`, `gold`, `npcHp` map
-- Core stats: STR, DEX, CON, INT, WIS, CHA
-- `conditions`, `changelog`, `eventLog`
-- `timeState` (RP calendar clock)
+- **Wallets** with balances; the player's is shown on the bottom bar.
+- **Currencies:** a symbol, a named currency, or several coins (Galleons/Sickles/Knuts), with whole-number option.
+- **Ledger:** every change with its reason and source (`story`, `manual`, `payday`), undoable; changes from a deleted or edited reply are undone automatically.
+- **Regular payments** (rent, allowance) with a payday button that writes a "Money:" note into the transcript.
+- **Usual prices** (`prices`): set prices such as a Pay 'n' Spray at $150, charged automatically when the story has the thing happen without naming a price.
+- **Pending charges:** prices quoted but not yet paid.
+- **Detection:** after each reply, `mentionsMoney()` gates a small extraction call that reads the player's turn and the reply (first-person turns count, spelled-out amounts count) and returns transactions, pending charges and paydays.
+- The story AI sees the balances, regular payments and usual prices, and is told characters can't spend money they don't have.
 
-### 17.3 Gameplay integration
+### 16.2 Bets
 
-- Dice roll modal (`DiceRollModal.tsx`) triggered from composer
-- Stat changes extracted from narrator text (`rpStatsExtractor.ts`)
-- `/time` and natural language time skips
-- Zero-HP consequence prompts
+Real wagers with agreed stakes (`StoryIndexBet`): parties, stakes, money amount, status (open, settled, off), winner and loser.
 
-### 17.4 Character sheet overlay
+- A settled **money** bet pays out between wallets once (`payOutBets`, keyed by `betKey` in `money.betsPaid`), skipped if the money check already caught the cash changing hands.
+- A settled bet with **other stakes** ("a week of washing up") opens a thread for the loser until it's paid (`deriveSystemThreads`).
 
-`RPCharacterSheetOverlay.tsx` — tabs: profile, HP, currency, event log, time, changelog, config. Export as JSON/Markdown/TXT/PDF via `rpExport.ts`.
+### 16.3 Scoreboards
+
+Running tallies (`StoryIndexScoreboard`): the bets record (computed from settled bets), recurring contests found by the indexer (heists, game nights), and boards the player makes with a rule for what earns a point. Points can be nudged by hand, which pins the board. A full rebuild recounts points from the story.
+
+### 16.4 Health
+
+`StoryIndexHealth` per person: conditions with how they are managed, readings over time (blood sugar, oxygen, temperature), medications and supplies linked to belongings, injuries, illnesses and appointments. Appointments open a thread and resolve it when they happen.
+
+### 16.5 Phone
+
+`StoryIndexPhoneChat`: one-to-one and group chats with members and texts.
+
+- **Phone drawer** (`StoryPhoneDrawer.tsx`) from a bottom-bar button: read any character's phone; send texts from the player's own.
+- **Sending** posts a Director turn, `Director: *Jamie texts Mac: ("…")*`, and the story replies.
+- **Live:** `syncStoryPhone` reads the newest exchange for texts straight after the reply; the indexer later confirms them.
+- **Texts follow the transcript:** each text records its source message (`messageId`, `quoted`); a text whose message is deleted, or whose words are edited out, is removed (`reconcileTexts`); texts are shown in story order (`orderTexts`); a chat left empty disappears.
+- **Privacy:** the story AI is told each chat is private to its members unless the story shows it being passed on.
+
+### 16.6 Dice
+
+**Files:** `src/lib/storyDice.ts`, `StoryRollCard.tsx`
+
+- **When:** a turn that looks like an attempt (`looksLikeAttempt`), or any turn with the dice button set to "Roll this". "No roll" skips the dice for a turn.
+- **Judge:** a small call (indexing model) decides whether the attempt is genuinely risky, what it is, a bonus from −2 to +2 from the character sheet and the situation, and whether the police could notice.
+- **Roll:** 2d6 + bonus (− heat penalty for police matters): **10+** success, **7–9** success with a cost, **6 or less** miss. Random from `crypto.getRandomValues`.
+- **Binding but fair:** the result sits beside the turn in the timeline and in a "Dice (binding)" block. If the writer's turn already wrote the ending, a hit plays it as written, a mixed result adds a cost, and a miss keeps the setup and spirit but turns the ending against them, in proportion and failing forward. The player character is never killed outright.
+- **Game master:** with dice on, the story AI is told to add its own complications, make escapes earned and keep consequences.
+- **Sticky:** the roll is stored on the player turn, so regenerating the reply keeps it; deleting the turn clears it.
+
+### 16.7 Heat
+
+`StoryHeatState` on the story: a 0–5 wanted level with history.
+
+- **Stars** on the bottom bar (`StoryHeatBar.tsx`); tap to see why and set by hand.
+- **Raised** by reported thefts, chases, robberies and being identified; **lowered** by time lying low, a respray or ditching the car, and paying someone off. Judged by `syncStoryHeat` on replies that mention police, crime or the passage of time.
+- **Follows the transcript:** each change records its reply; deleting or regenerating the reply undoes it (`reconcileHeat`).
+- **Effects:** at 3+ stars, police-related rolls take a −1 (−2 at 5), and the story AI is told how present the police are.
 
 ---
 
-## 18. Guided chapter generation
+## 17. Guided chapter generation
 
 **Directory:** `src/lib/guidedChapterGeneration/`
 
-### 18.1 Entry points
+### 17.1 Entry points
 
-- Story creation: optional "Story History" (`StoryDraft.guidedStoryHistory`)
-- Workspace: "Generate Chapters" button → `GuidedChapterPlanModal`
+- Story creation: optional "Story History"
+- Workspace: "Generate Chapters" → `GuidedChapterSetupModal` / `GuidedChapterPlanModal`
 
-### 18.2 Flow per chapter
+### 17.2 Flow per chapter
 
 ```mermaid
 flowchart TD
-  Plan[AI chapter plan] --> Banner[Chapter start banner message]
-  Banner --> Scene1[Scene I: Director beat optional]
+  Plan[AI chapter plan] --> Banner[Chapter start banner]
+  Banner --> Scene1[Scene I: Director beat]
   Scene1 --> Gen1[sendChatMessage guidedGenerationInternal]
   Gen1 --> Scene2[Scene II...]
-  Scene2 --> End[Chapter end message]
-  End --> Index[Incremental deep index]
+  Scene2 --> End[Chapter end]
+  End --> Index[Story Index update]
 ```
 
-### 18.3 Key modules
+### 17.3 Key modules
 
 | File | Role |
 |------|------|
-| `planGeneration.ts` | AI chapter plan JSON |
+| `planGeneration.ts` | AI chapter plan |
 | `runGuidedChapters.ts` | Main orchestrator |
-| `directorBeat.ts` | AI-generated Director staging per scene |
+| `directorBeat.ts`, `directorBeatPolish.ts` | AI-generated Director staging per scene |
 | `guidedChapterContinuity.ts` | Per-chapter continuity ledger |
-| `priorChapterContext.ts` | Continuation context from closed chapters |
+| `priorChapterContext.ts` | Context from closed chapters |
 | `eligibility.ts` | When workspace generation is allowed |
 | `storyHistoryDivider.ts` | Divider message for story-history mode |
 
-Runs as `guided_chapter_generate` background job.
+Runs as a `guided_chapter_generate` background job.
 
 ---
 
-## 19. MetaChat
+## 18. MetaChat
 
-MetaChat 2.0 is a separate out-of-canon conversational subsystem in `src/features/metachat`.
-The existing full-page UI in `MetaChatPage.tsx` connects to its own provider and services.
+MetaChat is a separate out-of-canon conversation in `src/features/metachat`, with its own provider, services and page (`/metachat`).
 
 | Aspect | Detail |
 |--------|--------|
-| Persistence | Independent `metaChatThreads` records in IndexedDB v13; original legacy stores retained |
-| Model role | Dedicated `metachat` configuration, independent of story/Director overrides |
-| Context | Intent-aware semantic index, Story State, chapter transcript and resource retrieval with bounded evidence |
-| Memory | Complete history, recent turns, compact discussion summaries, exact earlier quotations and archived edits |
-| Library changes | Structured character/universe proposals; explicit review; atomic confirmation and dependency checks |
-| Isolation | Read-only story access; no transcript, chapter or Story State mutations |
-| Requests | Local cancellation/retry and restart recovery; retired MetaChat background jobs never run |
+| Persistence | `metaChatThreads` in IndexedDB; legacy stores retained |
+| Model role | Dedicated `metachat` configuration |
+| Context | Intent-aware retrieval over stories, chapters and sheets with bounded evidence |
+| Library changes | Structured character and universe proposals, reviewed and confirmed by the player |
+| Isolation | Read-only story access; never edits transcripts or the Story Index |
 
-See [MetaChat subsystem documentation](../features/metachat/README.md) for migration, limits and verification.
+For most library questions the AI connection ([section 22](#22-the-ai-connection-mcp)) now covers the same ground from ChatGPT or Claude. See `src/features/metachat/README.md` for MetaChat internals.
 
 ---
 
-## 20. Audiobook and text-to-speech
+## 19. Reading mode, the book and audiobooks
 
-### 20.1 Stack
+### 19.1 The book
 
-| File | Role |
-|------|------|
-| `geminiTts.ts` | Low-level Gemini TTS API |
-| `geminiTtsSynthesis.ts` | Plan → chunked synthesis, silence gaps, loudness normalization |
-| `geminiTtsVoices.ts` | 30-voice catalog; narration vs character settings |
-| `geminiTtsCache.ts` | IndexedDB + in-memory cache by content digest |
-| `storyAudiobook.ts` | Full-story/chapter segment planning |
-| `storyAudiobookParallel.ts` | Parallel chapter synthesis (1–5) |
-| `audiobookPerformance.ts` | `radio_drama` vs `single_narrator` modes |
+Reading mode (`story-engine:v2:reader-mode`) shows the story as a book (`src/components/book/StoryBook.tsx`, `src/lib/book/*`):
 
-### 20.2 Speech planning rules (`messageSpeechText.ts`)
+- **Layout:** CSS-column pages with a 3D page turn; a two-page spread on wide screens (foldables); title and contents pages; chapter openings.
+- **Typesetting:** `BookProse.tsx` and `novelize.ts` turn screenplay lines into novel prose with "said/asked" tags; Director and Continue turns are left out.
+- **Place:** the reading position is saved per story with a ribbon in the margin (`loadBookPlace`, `saveBookPlace`).
+- Follows the active skin.
 
-| Content | Voice |
-|---------|-------|
-| Quoted dialogue | Character voice |
-| `*action*` beats | Narrator voice (character name prefixed, pronouns stripped) |
-| Player first-person staging | Character voice |
-| Director lines | Excluded from speech |
-| Continue lines | Excluded |
-| Narrator prose | Narrator voice |
+### 19.2 Audiobooks (ElevenLabs)
 
-**Alias masking:** Legal player name replaced with scene alias in narrator speech.
+**Files:** `src/lib/audiobook/*`, `src/components/book/BookListenPanel.tsx`, `useBookAudiobook.ts`
 
-### 20.3 Playback surfaces
-
-- Per-message play button
-- Chapter listen banner
-- Full-story listen + `StoryAudioPlayerBar`
-- Media library playback
-- Android lock screen controls (Media Session API)
-
-### 20.4 Performance modes
-
-| Mode | Behavior |
-|------|----------|
-| `radio_drama` | Separate character voices for dialogue |
-| `single_narrator` | All speech via narrator voice |
+- Available only in reading mode, from the Listen panel.
+- **Voices:** a narrator, or a cast with a voice per character (`voices.ts`, `script.ts`).
+- **Key:** the player's own ElevenLabs key in `story-engine:elevenlabs:key`, on the device only, never synced or backed up.
+- **Cost:** an estimate shown before generating, refined from learned credit-per-character rates (`story-engine:elevenlabs:rates`).
+- **Storage:** generated chapters are stored in R2 under `audio/<storyId>/` through the Worker (`/api/audio`), so they play on any device.
 
 ---
 
-## 21. Media library
+## 20. Skins, theming and accessibility
 
-**Directory:** `src/lib/mediaLibrary/`
+### 20.1 Skins
 
-### 21.1 Categories
+Whole-app looks, chosen globally or per story (`Story.skinKey`): **Default**, **Manuscript**, **Case File**, **Starship**, **Grimoire**, **Retro** and **Neon** (`src/app/theming/skins.ts`, `skins.css`). Skins restyle the transcript (`StorySkinTranscript.tsx`), drawers and the book, can use accent themes, and give player lines (including AI-written ones) the player's style.
 
-| Category | Source |
-|----------|--------|
-| `audiobook` | Full-story audiobook export or manual save |
-| `chapter` | Chapter listen audio |
-| `ai_document` | AI document narration |
-| `podcast` | Podcast audio generation |
+### 20.2 Accent themes
 
-### 21.2 Storage
+Preset accents plus a custom hex, with a per-story override (`Story.accentThemeKey`). CSS variables are applied to `:root` and the workspace.
 
-- `MediaAsset` in IndexedDB `mediaLibrary` store
-- Binary audio: `audioBytes: Uint8Array`
-- Opus transcode when WebCodecs supported (`transcodeToOpus.ts`)
-- Resume position persisted per asset
+### 20.3 Text size and reader mode
 
-### 21.3 Ingest paths
+Four text sizes (`sm`, `md`, `lg`, `xl`). Reader mode switches the workspace to the book.
 
-- Auto-ingest on AI document/podcast/audiobook job completion
-- Manual "Save to Library" from playback bar
-- Story Settings → Save Story Audiobook to Library
+### 20.4 Accessibility
 
-### 21.4 Orphan handling
-
-When linked `storyId` is deleted, asset marked orphaned but retained.
+- Focus rings on interactive elements
+- `prefers-reduced-motion` respected in the splash, page turns and animations
+- Semantic transcript structure (speaker labels, narration blocks)
+- Help tooltips with viewport-aware positioning
 
 ---
 
-## 22. AI documents and podcast generation
+## 21. Cloud: sync, backups and the Vault
 
-**Directory:** `src/lib/aiDocumentGenerator/`
+All cloud features are optional and run on the owner's own Cloudflare Worker (`worker/`), deployed with the app. Every `/api/*` request needs the **sync key** (`SYNC_TOKEN`, a Worker secret set by the owner) as a Bearer token, compared in constant time.
 
-### 22.1 Presets
+### 21.1 Worker bindings (`wrangler.jsonc`)
 
-| Preset ID | Output |
-|-----------|--------|
-| `character-analysis` | Character deep-dive |
-| `relationship-analysis` | Relationship report |
-| `novelisation` | Prose novelisation |
-| `story-summary` | Plot summary |
-| `lore-bible` | World lore compilation |
-| `timeline` | Chronological events |
-| `podcast-chapter-breakdown` | Podcast structure |
-| `podcast-discussion` | Discussion script |
-| `custom` | User-defined prompt |
+| Binding | Type | Purpose |
+|---------|------|---------|
+| `ASSETS` | Static assets | The built app (`dist`), single-page fallback |
+| `SYNC_DB` | D1 | Sync records and the AI connection link |
+| `BACKUPS` | R2 | Cloud backups, the Vault and audiobook audio |
 
-### 22.2 Generation
+Requests to `/api/*`, `/mcp` and `/.well-known/oauth*` run the Worker first; everything else serves the app.
 
-- Runs as `ai_document` or `podcast_audio` background jobs
-- Optional Gemini TTS audio output
-- Auto-saved to media library when audio generated
-- Settings tab: `AiDocumentGeneratorTab.tsx`
+### 21.2 Cloud sync
+
+**Files:** `src/lib/sync/syncEngine.ts`, `syncStores.ts`, `syncConfig.ts`, `CloudSyncScheduler.tsx`, `CloudSyncPanel.tsx`
+
+- **Synced stores:** universes, player characters, stories, messages, deleted messages, chapters, summaries, story states, story AI configs, universe imports and Story Indexes. **AI settings and keys are never synced.**
+- **Outbox:** local writes to synced stores are queued in `syncOutbox`; switching sync on seeds the outbox with everything.
+- **Push / pull:** batches of up to 100 changes pushed, up to 500 pulled from a cursor; each record carries `updatedAt` and the later write wins; records over ~1.8 MB are rejected.
+- **Schedule:** every minute and when the app becomes visible.
+
+### 21.3 Cloud backups
+
+Workspace backups can be uploaded to R2 under `backups/` (`cloudBackup.ts`), with AI settings and keys stripped (`stripSecretsFromBackup`). The newest 30 are kept. Backups can be listed and downloaded from Settings → Data.
+
+### 21.4 The Vault
+
+**Files:** `src/lib/vault.ts`, `vaultShared.ts`, `VaultPage.tsx`, `VaultDialogs.tsx`
+
+- Moves stories (with their messages, chapters, index and characters only they use) or unused character sheets off the device into R2.
+- Nothing is deleted locally until the vault copy is uploaded and its SHA-256 checked against what R2 holds.
+- Vaulted items are read-only, listed on `/vault`, and can be restored to the library or deleted.
+- Suggests stories untouched for three months (favourites excluded) and sheets no story uses.
+- The AI connection can read vaulted items.
 
 ---
 
-## 23. Import, export, and backup
+## 22. The AI connection (MCP)
+
+**Files:** `worker/mcp/*` (`endpoint.ts`, `rpc.ts`, `tools.ts`, `storyData.ts`, `vaultData.ts`, `link.ts`, `designDocument.ts`), `src/lib/sync/aiConnection.ts`, `AiConnectionSection.tsx`
+
+An MCP server on the Worker at `/mcp/<secret>` that lets ChatGPT or Claude read (and optionally edit) the library, from the synced copy in D1 plus the Vault.
+
+- **Link:** created in Settings → Data (under cloud sync) with `read` or `edit` access; the secret path is the credential (no OAuth). Turning it off deletes the link.
+- **Tools:**
+
+| Tool | Purpose |
+|------|---------|
+| `search` | Stories, sheets and universes by words |
+| `list_stories`, `get_story`, `read_chapter` | Stories, chapter lists and transcripts (with dice rolls marked) |
+| `get_story_index` | The full Story Index, including rooms, pins, locked layouts and the experimental sections |
+| `list_characters`, `get_character` | All character sheets, newest first, no cut-off |
+| `list_universes`, `get_universe` | Universes |
+| `get_changelog`, `get_design_document` | Version history and this document |
+| `generate_character` (edit) | Queues a sheet for StoryEngine's own generator, run on the device |
+| `create_character`, `update_character` (edit) | Create or change sheets |
+
+- Transcripts mark the player's own turns (YOU) separately from StoryEngine's replies.
+
+---
+
+## 23. Import, export and local backup
 
 ### 23.1 Story export formats
 
-See [Appendix D](#appendix-d-export-format-matrix).
-
-**Implementation:** `src/lib/storyExport.ts`, `storyExportPdf.ts`, `storyArchiveContent.ts`, `storyArchivePdf.ts`
+JSON, Markdown, plain text and PDF (`ExportFormat`), from Story Settings. See [Appendix D](#appendix-d-export-format-matrix). **Implementation:** `src/lib/storyExport.ts`, `storyExportPdf.ts`, `pdfLayout.ts`.
 
 ### 23.2 Entity bundles
 
-| Bundle | Type constant |
-|--------|---------------|
-| Story + messages + state | `StoryExportBundle` |
+| Bundle | Type |
+|--------|------|
+| Story + messages + chapters + index | `StoryExportBundle` |
 | Universe + imports | `UniverseExportBundleV1` |
 | Player character | `PlayerCharacterExportBundleV1` |
 | Full workspace | `StoryEngineBackupV1` |
+| Vault item | `VaultBundle` |
 
 ### 23.3 Support bundle
 
-`src/lib/supportBundle.ts` — ZIP with story JSON, archive PDF, diagnostics for troubleshooting.
+`src/lib/supportBundle.ts`: a ZIP with the story JSON and diagnostics, made only on request.
 
 ### 23.4 Universe import
 
-- Wiki URL fetch via `src/lib/ingestion/`
-- HTML text extraction
-- Universe pack import with version validation
+Wiki URLs are fetched through allorigins (`src/lib/ingestion/fetchHtml.ts`), reduced to text and attached as `UniverseImport` records. Universe packs import with version validation.
 
 ---
 
@@ -1070,231 +1091,209 @@ See [Appendix D](#appendix-d-export-format-matrix).
 
 | Tab | Content |
 |-----|---------|
-| `theme` | Theme picker, text size, version/changelog/**design document download** |
-| `ai` | Provider, API keys, per-role models, Gemini TTS voices, max concurrent tasks |
-| `data` | Workspace backup/restore, per-item export/import, auto-backup schedule |
-| `storage` | IndexedDB stats, bulk delete danger zone |
-| `tutorial` | Onboarding tutorial (`/settings?tab=tutorial`) |
-| `documents` | AI document generator (`/settings?tab=documents`) |
+| `theme` | Accent themes, skins, text size, version, changelog, design document download |
+| `ai` | Provider, API keys, per-role models, max concurrent tasks, ElevenLabs key |
+| `data` | Workspace backup and restore, per-item export and import, auto-backup schedule, cloud sync, cloud backups and the AI connection |
+| `storage` | IndexedDB stats, bulk delete |
+| `tutorial` | Onboarding tutorial |
 
 ### 24.2 Per-story settings
 
-`StorySettingsDrawer.tsx` — archive/index viewer, relationships, indexing controls, export, audiobook settings, AI config override, sequel/branch actions.
+`StorySettingsDrawer.tsx`: AI override, content mode, accent and skin, imported characters, swap the player character, sequel and branch, export, and **Experimental** (money and the six systems). The indexing cadence is set in Story State.
 
 ### 24.3 Changelog
 
-- Source: `src/app/versioning/version.ts` — `CHANGELOG` record keyed by semver
+- Source: `src/app/versioning/version.ts`, `CHANGELOG` keyed by version
 - Modals: `ChangelogModal`, `ChangelogHistoryModal`, `WelcomeModal`
-- Export: `changelogExport.ts` — JSON, Markdown, TXT, PDF
+- Export: `changelogExport.ts` (JSON, Markdown, TXT, PDF)
 
 ---
 
-## 25. Theming, accessibility, and UI preferences
+## 25. PWA and mobile (Capacitor)
 
-### 25.1 Theme system
+### 25.1 PWA (`vite.config.ts`)
 
-- Preset accent themes + custom hex
-- Per-story accent override on `Story.accentThemeKey`
-- CSS variables applied to `:root` and story workspace
-- Dark-first design; light themes supported
+- `registerType: "autoUpdate"`, Workbox caching of the app shell
+- `navigateFallback: /index.html`
+- `PwaUpdateBanner` and `PwaInstallBanner`
+- Service worker skipped on Capacitor native
 
-### 25.2 Text size
-
-Four levels: `sm`, `md`, `lg`, `xl` — scales transcript and UI prose.
-
-### 25.3 Reader mode
-
-Hides chrome for distraction-free reading; persisted in localStorage.
-
-### 25.4 Accessibility
-
-- Focus rings on interactive elements
-- `prefers-reduced-motion` respected in splash and animations
-- Semantic structure in transcript (speaker labels, narration blocks)
-- Help tooltips with viewport-aware positioning
-
----
-
-## 26. PWA and mobile (Capacitor)
-
-### 26.1 PWA (`vite.config.ts`)
-
-- `registerType: "autoUpdate"`
-- Workbox caches JS/CSS/HTML/icons
-- `navigateFallback: /index.html` (SPA)
-- `PwaUpdateBanner` on `story-engine:pwa-update-available`
-- Service worker **skipped on Capacitor native**
-
-### 26.2 Capacitor Android
+### 25.2 Capacitor Android
 
 | File | Detail |
 |------|--------|
 | `capacitor.config.ts` | `appId: com.storyengine.app`, `webDir: dist` |
-| `android/app/build.gradle` | `versionCode 30500`, `versionName "3.5.0"` |
+| `android/app/build.gradle` | `versionCode` and `versionName` follow the app version |
 | Plugins | App, Filesystem, Share, Media Session |
 
-**Workflow:** `npm run build` → `npx cap sync android` → Android Studio
-
-### 26.3 Deploy
-
-- **Web:** Vercel (`vercel.json` — SPA rewrite, no-cache for SW)
-- **Android:** Local build via Gradle
+**Workflow:** `npm run build` → `npx cap sync android` → Android Studio.
 
 ---
 
-## 27. Background jobs and task queue
-
-### 27.1 Job types
-
-See [Appendix B](#appendix-b-background-job-types).
-
-### 27.2 Queue management
+## 26. Background jobs and task queue
 
 **File:** `src/lib/backgroundTasks.ts`
 
-- Default max concurrent: **2** (configurable 1–5 in Settings → AI)
-- Global queue in `StoryEngineProvider`
-- UI: Background Tasks button in app bar — progress, cancel, reorder, tap-to-navigate
+- Default max concurrent: **2** (1–5 in Settings → AI)
+- Global queue in `StoryEngineProvider`; the Background Tasks button shows progress, cancel and tap-to-navigate
+- Jobs live in the `backgroundJobs` store and resume on reload
 
-### 27.3 Persistence
-
-Jobs stored in IndexedDB `backgroundJobs` store with `storyId` and `status` indexes. Survive page navigation; resume on reload.
+See [Appendix B](#appendix-b-background-job-types) for job types. The money, phone, heat and dice checks are not jobs: they are short calls run inline after (or before) a reply.
 
 ---
 
-## 28. Security, privacy, and mature fiction policy
+## 27. Security, privacy and content policy
 
-### 28.1 Privacy model
+### 27.1 Privacy model
 
-- All story data stays on-device
-- API keys stored in IndexedDB `aiSettings` (not sent anywhere except chosen provider)
-- No analytics backend in core app
-- Support bundle is explicit user action
+- Story data stays on the device unless the owner sets up their own Worker.
+- **No accounts.** Nothing passes through a Story Engine server: AI calls go from the browser to the provider the player chose.
+- **Keys never leave the device:** AI keys in IndexedDB `aiSettings`, the ElevenLabs key in localStorage; both are excluded from sync and stripped from cloud backups.
+- The cloud API is locked behind the owner's sync key; the AI connection behind its secret link, which can be turned off at any time.
+- Support bundles are made only on request.
 
-### 28.2 Input/output safety
+### 27.2 Input and output safety
 
-- `storyInputSafety.ts` — input analysis before generation
-- `transmitSafe.ts` — sanitize content before provider transmission
-- `matureFictionPolicy.ts` — shared policy block
+- `storyInputSafety.ts`: fictional-roleplay cue analysis before generation
+- `transmitSafe.ts`: sanitise content before it goes to a provider
+- `matureFictionPolicy.ts`: the shared content policy block
+- Markdown rendered as HTML (MetaChat) is sanitised with DOMPurify; everything else is rendered as text by React
 
-### 28.3 Content policy
+### 27.3 Known gaps before a public release
 
-Mature fiction mode enables nuanced handling of adult themes. When disabled, standard safety applies. Policy is consistent across generation, indexing, and MetaChat.
+- The public site should be a separate Worker with no D1 or R2 bindings, so the owner's data endpoint isn't published.
+- `navigator.storage.persist()` is not requested yet; browsers (Safari especially) may clear IndexedDB.
+- No Content Security Policy header yet.
+- Wiki imports rely on a third-party proxy (allorigins).
+- Some user-facing text and connector descriptions refer to the owner by name.
+- A privacy note and terms would be needed even without accounts.
 
 ---
 
-## 29. Testing strategy
+## 28. Testing strategy
 
-### 29.1 Runner
+### 28.1 Runners
 
 ```bash
-npm test   # vitest run
+npm test          # vitest run (unit)
+npm run typecheck # tsc --noEmit
+npm run test:e2e  # playwright test
 ```
 
-### 29.2 Coverage
+The Worker is type-checked separately: `npx tsc --noEmit -p tsconfig.worker.json`.
 
-~52 test files under `src/lib/__tests__/`, `src/lib/storyText/__tests__/`, `src/lib/mediaLibrary/__tests__/`
+### 28.2 Coverage
 
-**Covered:**
-- Story text parsing, sanitization, director syntax
-- AI: Gemini TTS, player assist, guided chapters
-- Domain: relationships, story state merge, background tasks
-- Export: archive markdown, filenames
-- Media library, media session
+About 105 Vitest files and 860 tests, under `src/**/__tests__/`. Covered:
 
-**Not covered:**
-- React component tests
-- E2E (Playwright/Cypress)
-- Android instrumented tests (placeholder stubs only)
+- Story text parsing, repair, sanitisation, speaker labels and Director syntax
+- Context building and the prompt size guard
+- The Story Index pipeline, merges, pinning and carry modes, rooms, nicknames, starting cast
+- Money, bets, scoreboards, health, phone reconciliation and ordering, dice and heat
+- The book layout and novelising, audiobook scripting
+- Guided chapters, player assist, background tasks, export, sync stores
 
-### 29.3 Pattern
+End-to-end tests live in `e2e/` (Playwright). React component tests are limited.
 
-Pure function unit tests with Vitest `describe`/`it`/`expect`.
+### 28.3 Pattern
+
+Pure-function unit tests with Vitest `describe` / `it` / `expect`; jsdom only where browser APIs are needed (`// @vitest-environment jsdom`).
 
 ---
 
-## 30. Build, deployment, and release
+## 29. Build, deployment and release
 
-### 30.1 Scripts
+### 29.1 Scripts
 
 | Script | Command |
 |--------|---------|
 | Dev | `npm run dev` |
 | Build | `npm run build` (`tsc --noEmit && vite build`) |
 | Test | `npm test` |
+| Typecheck | `npm run typecheck` |
+| End-to-end | `npm run test:e2e` |
 | Preview | `npm run preview` |
-| Icons | `npm run icons:generate` |
-| iOS splash | `npm run splash:generate` |
+| Icons, iOS splash | `npm run icons:generate`, `npm run splash:generate` |
 
-### 30.2 Version wiring
+### 29.2 Version wiring
 
-Version must be updated in:
-- `package.json`
-- `src/app/versioning/version.ts` (`APP_VERSION`, `CHANGELOG` entry)
+The version is updated in:
+
+- `src/app/versioning/version.ts` (`APP_VERSION` and a `CHANGELOG` entry)
+- `package.json` and `package-lock.json`
 - `android/app/build.gradle` (`versionCode`, `versionName`)
 
-`versionCode` formula: `major * 10000 + minor * 100 + patch` (e.g. 3.4.0 → 30400).
+`versionCode` = `major * 10000 + minor * 100 + patch` (4.17.4 → 41704).
 
-### 30.3 Release checklist
+### 29.3 Deploy
 
-1. Implement features on feature branch
-2. Update `CHANGELOG` in `version.ts`
-3. Bump version in all three locations
-4. `npm test && npm run build`
-5. Merge to `main`
-6. Vercel auto-deploys web
-7. `npx cap sync android` for mobile
+- **Web and Worker:** Cloudflare Workers Builds deploys `main` automatically (the app as static assets plus `worker/index.ts`). Secrets such as `SYNC_TOKEN` are set by the owner in Cloudflare, never in the repository.
+- **Android:** local Gradle build.
+
+### 29.4 Release checklist
+
+1. Work on a branch from `main`
+2. Add a `CHANGELOG` entry and bump the version everywhere
+3. `npm run typecheck`, the Worker typecheck, `npm test`, `npm run build`
+4. Merge to `main` (squash)
+5. Workers Builds deploys
+6. `npx cap sync android` for mobile when needed
 
 ---
 
-## 31. File structure reference
+## 30. File structure reference
 
 ```
-/workspace
+/
 ├── android/                    # Capacitor Android project
-├── public/                     # Static assets, PWA icons, favicon
-├── scripts/                    # Icon/splash generation
+├── e2e/                        # Playwright end-to-end tests
+├── public/                     # Static assets, PWA icons
+├── scripts/                    # Icon and splash generation
+├── worker/                     # Cloudflare Worker
+│   ├── index.ts                # Entry: /api, /mcp, static app
+│   ├── api.ts                  # Sync, backups, Vault, audio, AI connection link
+│   └── mcp/                    # AI connection (MCP) server and tools
 ├── src/
 │   ├── app/
 │   │   ├── bootstrap/          # AppBootstrap, LaunchSplash
 │   │   ├── layout/             # V2Shell, sidebars, StorySettingsDrawer
-│   │   ├── library/            # LibrarySearchContext
-│   │   ├── providers/          # StoryEngine, TTS, MediaLibrary, Changelog
-│   │   ├── router.tsx
-│   │   ├── theming/            # ThemeContext, theme presets
-│   │   ├── ui/                 # UiPrefsContext
-│   │   └── versioning/         # version.ts, changelog modals, exports
+│   │   ├── providers/          # StoryEngineProvider
+│   │   ├── theming/            # ThemeContext, skins
+│   │   ├── ui/                 # UiPrefsContext, motion
+│   │   ├── versioning/         # version.ts, changelog, design document export
+│   │   └── router.tsx
 │   ├── components/
-│   │   ├── story/              # Workspace UI: transcript, bubble, overlays
-│   │   ├── settings/           # Settings tab components
-│   │   ├── forms/              # Field, SelectInput, etc.
-│   │   └── ui/                 # Button, Panel, Badge
-│   ├── docs/                   # Design document (this file)
-│   ├── hooks/                  # useStorySpeechSetup
+│   │   ├── book/               # StoryBook, BookProse, Listen panel
+│   │   ├── story/              # Transcript, Story State, money, phone, heat, dice
+│   │   ├── settings/           # Settings panels (sync, AI connection, skins)
+│   │   ├── vault/              # Vault dialogs
+│   │   └── ui/, forms/, cards/, library/, characters/
+│   ├── docs/                   # This document
+│   ├── features/metachat/      # MetaChat subsystem
 │   ├── lib/
-│   │   ├── ai/                 # Providers, context, indexing, TTS
-│   │   ├── aiDocumentGenerator/
+│   │   ├── ai/                 # Providers, context, indexing pipeline, retrieval
+│   │   ├── audiobook/          # ElevenLabs audiobooks
+│   │   ├── book/               # Book layout and novelising
 │   │   ├── guidedChapterGeneration/
-│   │   ├── mediaLibrary/
-│   │   ├── storyText/          # Parsing, sanitization, speech
-│   │   ├── ingestion/
-│   │   ├── tutorial/
-│   │   ├── idb.ts
-│   │   ├── repository.ts
+│   │   ├── ingestion/          # Wiki fetch and text extraction
+│   │   ├── storyText/          # Parsing, repair, validation
+│   │   ├── sync/               # Cloud sync, backups, AI connection client
+│   │   ├── storyIndexManager.ts
+│   │   ├── storyMoney.ts, storySystems.ts, storyDice.ts
+│   │   ├── vault.ts, idb.ts, repository.ts
 │   │   └── storyExport.ts
 │   ├── pages/                  # Route pages
 │   ├── types/models.ts         # Domain types
 │   └── utils/
-├── package.json
+├── wrangler.jsonc              # Worker config and bindings
 ├── vite.config.ts
-├── vercel.json
 ├── capacitor.config.ts
-└── TECHNICAL_ARCHITECTURE.md   # Legacy TAD (superseded by this document)
+└── TECHNICAL_ARCHITECTURE.md   # Pointer to this document
 ```
 
 ---
 
-## 32. Key modules quick reference
+## 31. Key modules quick reference
 
 | Concern | Primary file(s) |
 |---------|-----------------|
@@ -1306,103 +1305,124 @@ Version must be updated in:
 | AI context | `src/lib/ai/contextBuilder.ts` |
 | Generation | `StoryEngineProvider.sendChatMessage` |
 | Validation | `src/lib/storyText/transcriptSanitizer.ts` |
-| Indexing | `src/lib/ai/rebuildMemory.ts`, `storyStateExtractor.ts` |
-| Relationships | `src/lib/relationshipIndex.ts` |
+| Speaker labels | `src/lib/storyText/speakerLabels.ts`, `parseSceneBlocks.ts` |
+| Story Index | `src/lib/storyIndexManager.ts`, `src/lib/ai/storyIndexingPipeline.ts`, `storyIndexRetrieval.ts` |
+| Story State UI | `src/components/story/StoryIndexSection.tsx`, `StoryIndexLocations.tsx` |
+| Money | `src/lib/storyMoney.ts` |
+| Bets, scoreboards, health, phone | `src/lib/storySystems.ts` |
+| Dice and heat | `src/lib/storyDice.ts` |
+| Book | `src/components/book/StoryBook.tsx`, `src/lib/book/*` |
+| Audiobooks | `src/lib/audiobook/*` |
+| Skins | `src/app/theming/skins.ts` |
+| Cloud sync | `src/lib/sync/syncEngine.ts` |
+| Vault | `src/lib/vault.ts` |
+| Worker API | `worker/api.ts` |
+| AI connection | `worker/mcp/tools.ts` |
 | Guided chapters | `src/lib/guidedChapterGeneration/runGuidedChapters.ts` |
-| TTS/Audiobook | `src/lib/ai/storyAudiobook.ts`, `GeminiTtsPlaybackProvider.tsx` |
-| Speech text | `src/lib/storyText/messageSpeechText.ts` |
-| Director syntax | `src/lib/storyText/directorSyntax.ts` |
-| Display formatting | `src/lib/storyText/playerSceneName.ts` |
 | Changelog | `src/app/versioning/version.ts` |
-| Settings | `src/pages/SettingsPage.tsx` |
-| Story workspace | `src/pages/StoryWorkspacePage.tsx` |
 | Design document | `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md` |
 
 ---
 
-## 33. Extension points and conventions
+## 32. Extension points and conventions
 
-### 33.1 Adding a new AI provider
+### 32.1 Adding a new AI provider
 
 1. Create `src/lib/ai/{provider}Provider.ts` implementing the provider interface
-2. Register in `providerFactory.ts`
-3. Add models to `models.ts`
-4. Add to `ALL_AI_PROVIDERS` in `providerConfig.ts`
-5. Add API key field in Settings → AI tab
+2. Register it in `providerFactory.ts`
+3. Add its models to `models.ts`
+4. Add it to `ALL_AI_PROVIDERS` (and `VISIBLE_AI_PROVIDERS` to show it) in `providerConfig.ts`
+5. Add an API key field in Settings → AI
 
-### 33.2 Adding a new background job type
+### 32.2 Adding a Story Index section
 
-1. Add type to `BackgroundJobType` in `models.ts`
-2. Add handler in `StoryEngineProvider` job processor
-3. Add label in `backgroundTasks.ts` `getBackgroundTaskTypeLabel`
-4. Add queue function (e.g. `queueXJob`)
-5. Add UI trigger and progress display
+1. Add the type and an optional field on `StoryIndex` in `models.ts`
+2. Add extraction types, prompt guidance and schema, parse and merge (`storyIndexingPipeline.ts`, or `storySystems.ts` for an experimental one)
+3. Carry pinned entries in `carryPinnedLocations()` (`storyIndexManager.ts`), with live fields if the story updates them
+4. Show it in Story State and in `buildDirectorIndexedMemory()`
+5. Add it to `get_story_index` in `worker/mcp/tools.ts`
+6. Unit tests
 
-### 33.3 Adding a new story text rule
+### 32.3 Adding an experimental system
+
+1. Add a key to `StoryExperiments` and a toggle in `StoryExperimentalSettings.tsx`
+2. Prefer the indexer (no extra calls); if it must be live, gate the call with a cheap word check
+3. Tie every change to the message that caused it, and undo it when that message is deleted or regenerated
+4. Feed it to the story AI in `contextBuilder.ts`, mind the prompt size guard
+5. Let hand edits pin
+
+### 32.4 Adding a new story text rule
 
 1. Add validation in `transcriptSanitizer.ts` or `storyStandardizer.ts`
-2. Add repair in `transcriptFormatRepair.ts` if auto-fixable
-3. Add rewrite prompt in `StoryEngineProvider` rewrite switch
-4. Add unit tests in `src/lib/storyText/__tests__/`
-5. Update context guidance in `contextBuilder.ts` if prevention is preferred
+2. Add a repair in `transcriptFormatRepair.ts` if auto-fixable
+3. Add the rewrite prompt in `StoryEngineProvider`
+4. Add tests in `src/lib/storyText/__tests__/`
+5. Update guidance in `contextBuilder.ts` if prevention is better
 
-### 33.4 Code conventions
+### 32.5 Code conventions
 
-- **Indentation:** Tabs (project rule)
-- **Types:** Strict TypeScript; avoid `any`
-- **Imports:** Prefer existing lib modules over duplicating logic
-- **UI:** Tailwind + `cn()` utility; declarative components over imperative layout
-- **Commits:** Feature branches `cursor/<name>-e62f`
+- Strict TypeScript; avoid `any`
+- Prefer existing lib modules over duplicating logic
+- Tailwind + `cn()`; declarative components
+- Plain British English in user-facing text; no secrets or model identifiers in the repository
 
 ---
 
-## 34. Glossary
+## 33. Glossary
 
 | Term | Definition |
 |------|------------|
-| **Transcript** | The ordered list of `StoryMessage` records forming the story |
-| **Scene block** | A parsed unit of transcript: optional speaker + text |
-| **Action beat** | Stage direction in `*asterisks*`, e.g. `*He leans forward.*` |
-| **Director** | Out-of-character staging command; hidden from prose/audiobook |
-| **Continue** | AI scene continuation without player input |
-| **BTS / Bubble view** | Behind-the-scenes message list showing Director/Continue |
-| **MetaChat** | Out-of-canon AI analysis chat |
-| **Story state** | Structured JSON memory extracted from transcript |
-| **Deep index** | AI pass that updates story state from messages |
-| **Scene name** | In-story alias for player character (may differ from legal sheet name) |
-| **Guided generation** | AI-orchestrated multi-chapter story creation |
-| **RP mode** | Roleplay stats: HP, gold, dice, calendar |
-| **Media library** | On-device store of synthesized audio files |
-| **Workspace backup** | Full `StoryEngineBackupV1` export of all local data |
+| **Transcript** | The ordered `StoryMessage` records forming the story |
+| **Scene block** | A parsed unit of the transcript: optional speaker + text |
+| **Action beat** | Stage direction in `*asterisks*` |
+| **Director** | Out-of-character staging note; hidden from prose |
+| **Continue** | AI scene continuation without a player turn |
+| **Bubble view** | Behind-the-scenes message list showing Director and Continue |
+| **Story Index** | The story's long-term memory, shown as Story State |
+| **Pinned** | An index entry added or edited by hand; its wording survives re-indexing |
+| **Locked layout** | A place whose exact rooms survive a full rebuild |
+| **Starting cast** | Characters seeded into the index from sheets before the story mentions them |
+| **Running bit** | A recurring joke tracked so it doesn't spread to everyone |
+| **Open thread** | Unfinished business the story set up |
+| **Experiments** | Per-story optional systems: money, bets, scoreboards, health, phone, dice, heat |
+| **Roll** | A 2d6 + bonus result stored on a player turn |
+| **Heat** | The 0–5 police wanted level |
+| **Skin** | A whole-app look (Manuscript, Case File, Starship, Grimoire, Retro, Neon) |
+| **Vault** | Cloud archive for stories and sheets taken off the device |
+| **AI connection** | The MCP server that lets ChatGPT or Claude read the library |
+| **Sync key** | The owner's `SYNC_TOKEN` protecting the Worker's API |
+| **Scene name** | In-story name for the player character |
+| **Guided generation** | AI-orchestrated multi-chapter generation |
+| **MetaChat** | Out-of-canon AI chat about the library |
 
 ---
 
 ## Appendix A: IndexedDB schema detail
 
-**Database:** `story-engine-db` v10
+**Database:** `story-engine-db` v15. ✓ = included in cloud sync.
 
-| Store | Indexes | Contents |
-|-------|---------|----------|
-| `universes` | — | Universe records |
-| `playerCharacters` | `universeId`, `universeIds` (multi) | Player character sheets |
-| `stories` | `universeId`, `universeIds`, `playerCharacterId` | Story metadata |
-| `messages` | `storyId` | Transcript messages |
-| `storyMetaMessages` | `storyId` | Legacy MetaChat messages retained for migration |
-| `metaChatThreads` | `id` | Independent MetaChat conversations, messages and action receipts |
-| `storyChapters` | `storyId` | Chapter boundary records |
-| `aiSettings` | — | Global AI configuration |
-| `storyAiConfigs` | `storyId` | Per-story AI overrides |
-| `universeImports` | `universeId` | Fetched wiki pages |
-| `storySummaries` | `storyId` | AI-generated summaries |
-| `storyStates` | `storyId` | Story state JSON |
-| `backgroundJobs` | `storyId`, `status` | Async job queue |
-| `storyUiStates` | `storyId` (unique) | MetaChat draft, TTS registry |
-| `developerBugs` | — | Developer notes |
-| `developerFeatureRequests` | — | Developer notes |
-| `developerTestingNotes` | — | Developer notes |
-| `autoBackups` | `createdAt` | Scheduled backup snapshots |
-| `geminiTtsCache` | `createdAtMs` | TTS audio cache |
-| `mediaLibrary` | `libraryKey` (unique), `category`, `storyId`, `createdAtMs` | Audio assets |
+| Store | Sync | Contents |
+|-------|------|----------|
+| `universes` | ✓ | Universe records |
+| `playerCharacters` | ✓ | Character sheets |
+| `stories` | ✓ | Story metadata, money, heat, experiments |
+| `messages` | ✓ | Transcript messages (with rolls) |
+| `deletedMessages` | ✓ | Deleted messages, restorable for 30 days |
+| `storyChapters` | ✓ | Chapter records |
+| `storySummaries` | ✓ | AI summaries |
+| `storyStates` | ✓ | Runtime state (author declarations, scene identity) |
+| `storyAiConfigs` | ✓ | Per-story AI overrides |
+| `universeImports` | ✓ | Fetched wiki pages |
+| `storyIndexes` | ✓ | The Story Index (keyed by `storyId`) |
+| `syncOutbox` | | Changes waiting to upload |
+| `aiSettings` | | Global AI configuration and keys (never synced) |
+| `backgroundJobs` | | Async job queue |
+| `storyUiStates` | | Per-story UI state |
+| `metaChatThreads` | | MetaChat conversations |
+| `storyMetaMessages`, `metaChatConversations` | | Legacy MetaChat, kept for migration |
+| `developerBugs`, `developerFeatureRequests`, `developerTestingNotes` | | Developer notes |
+| `autoBackups` | | Scheduled backup snapshots |
+| `geminiTtsCache`, `mediaLibrary` | | Legacy, from removed features; kept so old databases open cleanly |
 
 ---
 
@@ -1410,14 +1430,11 @@ Version must be updated in:
 
 | Type | Purpose |
 |------|---------|
-| `story_index` | Deep or incremental story indexing |
-| `story_audiobook` | Audiobook synthesis (export, playback, chapter listen) |
-| `ai_document` | AI document generation |
-| `podcast_audio` | Podcast audio synthesis |
+| `story_index` | Story Index update or full rebuild |
 | `guided_chapter_generate` | Guided multi-chapter generation |
-| `metachat_generate` | Retired; legacy persisted shape only |
 | `story_export` | Async story export |
-| `story_archive_export` | Archive PDF export |
+| `story_archive_export` | Legacy archive export shape |
+| `metachat_generate` | Retired; legacy persisted shape only |
 
 ---
 
@@ -1430,9 +1447,8 @@ Version must be updated in:
 | `continue` | Continue command |
 | `author` | Author directive |
 | `canon` | Canon reference message |
-| `narrator` | Narrator-labeled content |
-| `npc` | Non-player character (default assistant) |
-| `system` | System message |
+| `narrator` | Narrator content |
+| `system` | System message (paydays, dividers) |
 
 ---
 
@@ -1441,16 +1457,27 @@ Version must be updated in:
 | Format | Extension | Use case |
 |--------|-----------|----------|
 | JSON | `.json` | Full structured bundle, re-import |
-| Markdown | `.md` | Human-readable archive |
-| Plain text | `.txt` | Simple transcript export |
-| PDF | `.pdf` | Formatted story export |
-| Archive PDF | `.pdf` | Indexes, evidence, transcript combined |
+| Markdown | `.md` | Human-readable story |
+| Plain text | `.txt` | Simple transcript |
+| PDF | `.pdf` | Formatted story |
 | Workspace backup | `.json` | Full local data snapshot |
 | Support bundle | `.zip` | Diagnostics package |
-| RP sheet | `.json/.md/.txt/.pdf` | RP character sheet snapshot |
-| Changelog | `.json/.md/.txt/.pdf` | Version history export |
+| Changelog | `.json/.md/.txt/.pdf` | Version history |
 | Design document | `.md/.txt/.pdf` | This document |
 
 ---
 
-*End of Story Engine Technical Architecture & Design Document v1.0*
+## Appendix E: Removed features
+
+| Feature | Removed | Replaced by |
+|---------|---------|-------------|
+| RP Mode (HP, STR/DEX/CON/INT/WIS/CHA, gold, d12 dice, in-story clock and calendar, recurring events, character sheet overlay, RP export) | Between 3.5 and 4.0 | Money (4.7), Health (4.16), Dice and Heat (4.17) as separate per-story experiments |
+| Story state memory (`storyStateExtractor`, relationship index with numeric metrics) | 4.0 | The Story Index |
+| Gemini text-to-speech, per-message speech and the Media Library | 4.0 | ElevenLabs audiobooks in the book (4.13) |
+| AI Document Generator, podcasts and novelisation/EPUB export | 4.0 | — |
+| Archive PDF export | 4.x | Story export and the AI connection |
+| Kokoro on-device voices | 4.14.1 | ElevenLabs only |
+
+---
+
+*End of Story Engine Technical Architecture & Design Document v2.0*
