@@ -272,6 +272,8 @@ export interface StoryRecurringPayment {
   label: string;
   /** Signed: positive pays in (allowance, wages), negative pays out (rent, bills). */
   amount: number;
+  /** A transfer: the money leaves walletId and goes into this wallet (amount is then negative). */
+  toWalletId?: EntityId;
   lastPaidAt?: Timestamp;
   /** Newest transcript message when it was last paid; used to stop double paydays. */
   lastPaidAtMessageId?: EntityId;

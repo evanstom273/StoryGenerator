@@ -63,7 +63,7 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
   // Quick transaction
   const [tx, setTx] = useState({ walletId: "", amount: "", direction: "out" as "in" | "out", reason: "" });
   // Regular payment editing
-  const [recurringEdit, setRecurringEdit] = useState<{ id?: string; label: string; amount: string; direction: "in" | "out"; walletId: string } | null>(null);
+  const [recurringEdit, setRecurringEdit] = useState<{ id?: string; label: string; amount: string; direction: "in" | "out"; walletId: string; toWalletId: string } | null>(null);
   const [showUndone, setShowUndone] = useState(false);
   // Usual prices
   const [priceEdit, setPriceEdit] = useState<{ id?: string; label: string; amount: string } | null>(null);
@@ -141,16 +141,22 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
     if (!recurringEdit || !recurringEdit.label.trim()) return;
     const amount = parseAmount(recurringEdit.amount);
     if (!amount) return;
-    const signed = recurringEdit.direction === "in" ? Math.abs(amount) : -Math.abs(amount);
     const walletId = recurringEdit.walletId || defaultWalletId;
+    const toWalletId = recurringEdit.toWalletId && recurringEdit.toWalletId !== walletId ? recurringEdit.toWalletId : undefined;
+    // A transfer always leaves its source wallet.
+    const signed = recurringEdit.direction === "in" && !toWalletId ? Math.abs(amount) : -Math.abs(amount);
     await update((current) => {
       if (recurringEdit.id) {
         return {
           ...current,
-          recurring: current.recurring.map((r) => (r.id === recurringEdit.id ? { ...r, label: recurringEdit.label.trim(), amount: signed, walletId } : r)),
+          recurring: current.recurring.map((r) => {
+            if (r.id !== recurringEdit.id) return r;
+            const { toWalletId: _old, ...rest } = r;
+            return { ...rest, label: recurringEdit.label.trim(), amount: signed, walletId, ...(toWalletId ? { toWalletId } : {}) };
+          }),
         };
       }
-      const entry: StoryRecurringPayment = { id: createEntityId("recurring"), label: recurringEdit.label.trim(), amount: signed, walletId };
+      const entry: StoryRecurringPayment = { id: createEntityId("recurring"), label: recurringEdit.label.trim(), amount: signed, walletId, ...(toWalletId ? { toWalletId } : {}) };
       return { ...current, recurring: [...current.recurring, entry] };
     });
     setRecurringEdit(null);
@@ -250,7 +256,7 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
                             void update((current) => ({
                               ...current,
                               wallets: current.wallets.filter((w) => w.id !== walletEdit.id),
-                              recurring: current.recurring.filter((r) => r.walletId !== walletEdit.id),
+                              recurring: current.recurring.filter((r) => r.walletId !== walletEdit.id && r.toWalletId !== walletEdit.id),
                               pending: current.pending.filter((p) => p.walletId !== walletEdit.id),
                             }));
                             setWalletEdit(null);
@@ -307,7 +313,7 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
               <button
                 type="button"
                 className="text-[11px] font-medium text-accent-soft hover:text-accent"
-                onClick={() => setRecurringEdit({ label: "", amount: "", direction: "in", walletId: defaultWalletId })}
+                onClick={() => setRecurringEdit({ label: "", amount: "", direction: "in", walletId: defaultWalletId, toWalletId: "" })}
               >
                 + Add
               </button>
@@ -332,17 +338,19 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
                           amount: coins ? formatMoney(Math.abs(recurring.amount), money) : String(Math.abs(recurring.amount)),
                           direction: recurring.amount >= 0 ? "in" : "out",
                           walletId: recurring.walletId,
+                          toWalletId: recurring.toWalletId ?? "",
                         })
                       }
                     >
                       <div className="truncate text-[13px] font-semibold text-ink">{recurring.label}</div>
                       <div className="truncate text-[11px] text-ink-muted">
                         {walletName(recurring.walletId)}
+                        {recurring.toWalletId ? ` → ${walletName(recurring.toWalletId)}` : ""}
                         {recurring.lastPaidAt ? ` · last paid ${formatDateTime(recurring.lastPaidAt)}` : " · not paid yet"}
                       </div>
                     </button>
-                    <span className={cn("shrink-0 text-[13px] font-semibold tabular-nums", recurring.amount >= 0 ? "text-emerald-300" : "text-rose-300")}>
-                      {formatMoney(recurring.amount, sym, { signed: true })}
+                    <span className={cn("shrink-0 text-[13px] font-semibold tabular-nums", recurring.toWalletId ? "text-ink-soft" : recurring.amount >= 0 ? "text-emerald-300" : "text-rose-300")}>
+                      {recurring.toWalletId ? formatMoney(Math.abs(recurring.amount), sym) : formatMoney(recurring.amount, sym, { signed: true })}
                     </span>
                     <Button type="button" size="sm" variant="secondary" disabled={!money.enabled} onClick={() => void payStoryRecurring(storyId, recurring.id)}>
                       Pay now
@@ -354,17 +362,31 @@ export function StoryMoneyDrawer({ open, onClose, storyId }: StoryMoneyDrawerPro
                 <div className="space-y-2 rounded-[8px] border border-divider/40 bg-panel-muted/20 p-2.5">
                   <input autoFocus className={inputClass} placeholder="e.g. Allowance" value={recurringEdit.label} onChange={(e) => setRecurringEdit({ ...recurringEdit, label: e.target.value })} />
                   <div className="flex gap-2">
-                    <InOutToggle value={recurringEdit.direction} onChange={(direction) => setRecurringEdit({ ...recurringEdit, direction })} />
+                    {recurringEdit.toWalletId ? null : (
+                      <InOutToggle value={recurringEdit.direction} onChange={(direction) => setRecurringEdit({ ...recurringEdit, direction })} />
+                    )}
                     <input className={inputClass} inputMode={amountInputMode} placeholder={`Amount (${amountHint})`} value={recurringEdit.amount} onChange={(e) => setRecurringEdit({ ...recurringEdit, amount: e.target.value })} />
                   </div>
                   {money.wallets.length > 1 ? (
-                    <select className={inputClass} value={recurringEdit.walletId} onChange={(e) => setRecurringEdit({ ...recurringEdit, walletId: e.target.value })}>
-                      {money.wallets.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
+                    <>
+                      <select className={inputClass} value={recurringEdit.walletId} onChange={(e) => setRecurringEdit({ ...recurringEdit, walletId: e.target.value })}>
+                        {money.wallets.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {recurringEdit.toWalletId ? `From ${w.name}` : w.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select className={inputClass} value={recurringEdit.toWalletId} onChange={(e) => setRecurringEdit({ ...recurringEdit, toWalletId: e.target.value })}>
+                        <option value="">Not a transfer</option>
+                        {money.wallets
+                          .filter((w) => w.id !== (recurringEdit.walletId || defaultWalletId))
+                          .map((w) => (
+                            <option key={w.id} value={w.id}>
+                              Transfer to {w.name}
+                            </option>
+                          ))}
+                      </select>
+                    </>
                   ) : null}
                   <div className="flex items-center gap-2">
                     {recurringEdit.id ? (

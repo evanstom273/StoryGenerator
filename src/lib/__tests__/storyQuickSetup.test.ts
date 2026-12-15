@@ -55,3 +55,25 @@ describe("quick setup", () => {
     expect(prompt.user).toContain("Grey Mazda3.");
   });
 });
+
+describe("transfers", () => {
+  it("quick setup keeps a transfer as one payment between two wallets, and paying it moves the money", async () => {
+    const { payRecurring, buildPaydayNote } = await import("../storyMoney");
+    const draft = parseQuickSetup({
+      money: {
+        currencySymbol: "$",
+        wallets: [{ name: "Jamie", balance: 1000, isPlayer: true }, { name: "Joint savings", balance: 5000 }],
+        recurring: [{ wallet: "Jamie", to: "Joint savings", label: "Savings transfer", amount: 750 }],
+      },
+    });
+    const money = quickSetupMoneyState(draft, "Jamie")!;
+    expect(money.recurring).toHaveLength(1);
+    const transfer = money.recurring[0]!;
+    expect(transfer).toMatchObject({ walletId: money.wallets[0]!.id, toWalletId: money.wallets[1]!.id, amount: -750 });
+
+    const paid = payRecurring(money, transfer.id, { source: "payday", messageId: "note" });
+    expect(paid.wallets.map((w) => w.balance)).toEqual([250, 5750]);
+    expect(paid.ledger.filter((e) => e.recurringId === transfer.id)).toHaveLength(2);
+    expect(buildPaydayNote(paid, transfer)).toContain("moved from Jamie to Joint savings");
+  });
+});

@@ -270,11 +270,20 @@ export function payRecurring(
   if (!recurring) return state;
   const now = opts.now ?? new Date().toISOString();
   const amount = typeof opts.amount === "number" && opts.amount !== 0 ? opts.amount : recurring.amount;
-  const next = applyEntry(
+  const to = recurring.toWalletId ? state.wallets.find((w) => w.id === recurring.toWalletId) : undefined;
+  let next = applyEntry(
     state,
-    { walletId: recurring.walletId, amount, reason: recurring.label, source: opts.source, messageId: opts.messageId, recurringId },
+    { walletId: recurring.walletId, amount: to ? -Math.abs(amount) : amount, reason: recurring.label, source: opts.source, messageId: opts.messageId, recurringId },
     now,
   );
+  // A transfer moves the money: what leaves one wallet goes into the other.
+  if (to) {
+    next = applyEntry(
+      next,
+      { walletId: to.id, amount: Math.abs(amount), reason: recurring.label, source: opts.source, messageId: opts.messageId, recurringId },
+      now,
+    );
+  }
   return {
     ...next,
     recurring: next.recurring.map((candidate) =>
@@ -283,6 +292,14 @@ export function payRecurring(
         : candidate,
     ),
   };
+}
+
+/** "+£20 for Jamie", or for a transfer "£750 from Jamie to Joint savings". */
+export function describeRecurring(state: StoryMoneyState, recurring: StoryRecurringPayment): string {
+  const name = (id: EntityId | undefined) => state.wallets.find((w) => w.id === id)?.name ?? "?";
+  return recurring.toWalletId
+    ? `${formatMoney(Math.abs(recurring.amount), state)} from ${name(recurring.walletId)} to ${name(recurring.toWalletId)}`
+    : `${formatMoney(recurring.amount, state, { signed: true })} for ${name(recurring.walletId)}`;
 }
 
 /** True when a recurring payment was paid within PAYDAY_REPEAT_WINDOW messages of `messageId`. */
@@ -296,6 +313,10 @@ export function paidRecently(recurring: StoryRecurringPayment, messages: StoryMe
 
 export function buildPaydayNote(state: StoryMoneyState, recurring: StoryRecurringPayment): string {
   const wallet = state.wallets.find((candidate) => candidate.id === recurring.walletId);
+  const to = recurring.toWalletId ? state.wallets.find((candidate) => candidate.id === recurring.toWalletId) : undefined;
+  if (to) {
+    return `${MONEY_NOTE_PREFIX} ${recurring.label} (${formatMoney(Math.abs(recurring.amount), state)}) moved from ${wallet?.name ?? "the wallet"} to ${to.name}.${wallet ? ` ${wallet.name} now has ${formatMoney(wallet.balance, state)};` : ""} ${to.name} now has ${formatMoney(to.balance, state)}.`;
+  }
   const direction = recurring.amount >= 0 ? "went into" : "came out of";
   return `${MONEY_NOTE_PREFIX} ${recurring.label} (${formatMoney(recurring.amount, state, { signed: true })}) ${direction} ${wallet?.name ?? "the wallet"}${wallet ? `. ${wallet.name} now has ${formatMoney(wallet.balance, state)}` : ""}.`;
 }
@@ -417,7 +438,7 @@ export function buildMoneyExtractionPrompt(
     ? state.recurring
         .map(
           (r) =>
-            `- id ${r.id}: ${r.label}, ${formatMoney(r.amount, sym, { signed: true })} for ${state.wallets.find((w) => w.id === r.walletId)?.name ?? "?"}${recentlyPaidIds.has(r.id) ? " (ALREADY PAID just now: never pay again)" : ""}`,
+            `- id ${r.id}: ${r.label}, ${describeRecurring(state, r)}${recentlyPaidIds.has(r.id) ? " (ALREADY PAID just now: never pay again)" : ""}`,
         )
         .join("\n")
     : "None set up";
@@ -612,7 +633,7 @@ export function formatMoneyForPrompt(state: StoryMoneyState): string {
     ...state.pending.map((charge) => `- Quoted, not paid yet: ${charge.description} ${formatMoney(charge.amount, sym)}`),
   ];
   const regular = state.recurring.map(
-    (r) => `- ${r.label}: ${formatMoney(r.amount, sym, { signed: true })} for ${state.wallets.find((w) => w.id === r.walletId)?.name ?? "?"}`,
+    (r) => `- ${r.label}: ${describeRecurring(sym, r)}`,
   );
   const prices = (state.prices ?? []).map((price) => `- ${price.label}: ${formatMoney(price.amount, sym)}`);
   return [

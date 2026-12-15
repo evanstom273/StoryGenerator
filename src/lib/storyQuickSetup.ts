@@ -45,8 +45,10 @@ export interface QuickSetupWallet {
 export interface QuickSetupRecurring {
   wallet: string;
   label: string;
-  /** Signed: positive pays in, negative pays out. */
+  /** Signed: positive pays in, negative pays out. Transfers are negative. */
   amount: number;
+  /** A transfer: the wallet the money goes into. */
+  to?: string;
 }
 
 export interface QuickSetupPrice {
@@ -79,18 +81,18 @@ export function buildQuickSetupPrompt(params: { playerName: string; otherNames: 
 } {
   const system = [
     "You turn a writer's setup note for a new story into structured starting facts. Return JSON only.",
-    "Use only what the note says. Don't invent places, rooms, objects or amounts it doesn't mention, but do keep every detail it gives (makes, colours, floors, what's in each room).",
+    "Use only what the note says. Don't invent places, rooms, objects or amounts it doesn't mention. Keep EVERY detail it gives, close to its own wording: makes, colours, engines, floors, what's in each room, who owns it and how (mortgage, paid off, jointly), how long, who maintains it, what it's used for. Don't summarise.",
     "",
     "Return:",
     "{",
     '  "locations": [{ "name": "Jamie\'s Apartment", "kind": "home", "description": "…", "associations": ["Jamie lives here"], "rooms": [{ "name": "Bedroom", "description": "…", "owner": "Jamie" }] }],',
     '  "items": [{ "name": "Jamie\'s Car", "owner": "Jamie", "description": "…", "whereabouts": "In the underground garage" }],',
-    '  "money": { "currencySymbol": "$", "currencyName": null, "wallets": [{ "name": "Jamie", "balance": 2400, "isPlayer": true }], "recurring": [{ "wallet": "Jamie", "label": "Rent", "amount": -1800 }], "prices": [{ "label": "Coffee at the bodega", "amount": 3.5 }] }',
+    '  "money": { "currencySymbol": "$", "currencyName": null, "wallets": [{ "name": "Jamie", "balance": 2400, "isPlayer": true }], "recurring": [{ "wallet": "Jamie", "label": "Rent", "amount": -1800 }, { "wallet": "Jamie", "to": "Joint savings", "label": "Savings transfer", "amount": -750 }], "prices": [{ "label": "Coffee at the bodega", "amount": 3.5 }] }',
     "}",
     "",
     "- locations: homes, workplaces, hangouts and other places. kind is a short word (home, workplace, school, hangout, shop). Rooms and areas (garage, balcony, a kid's bedroom) go in rooms, with owner when it's someone's room.",
     "- items: belongings and objects (cars, phones, pets' gear, keepsakes). One person's thing is its own entry. Name it with the owner (\"Jamie's Car\").",
-    `- money: only if the note mentions money. ${params.playerName}'s wallet has isPlayer true. Others (a joint account, a sibling) get their own wallet. recurring is wages, allowance, rent and bills: positive pays in, negative pays out. prices are usual costs of things. Use currencyName instead of a symbol for named currencies ("Septims"). Use null for money if the note has none.`,
+    `- money: only if the note mentions money. ${params.playerName}'s wallet has isPlayer true. Others (a joint account, a sibling) get their own wallet. recurring is wages, allowance, rent and bills: positive pays in, negative pays out. A regular transfer between two wallets is ONE entry: wallet is where it comes from, to is where it goes, amount negative. Never split a transfer into two entries. prices are usual costs of things. Use currencyName instead of a symbol for named currencies ("Septims"). Use null for money if the note has none.`,
     "- Use people's names as the note gives them.",
   ].join("\n");
   const user = [
@@ -149,7 +151,7 @@ export function parseQuickSetup(raw: unknown): QuickSetupDraft {
       .map((w) => ({ name: str(w.name), balance: num(w.balance) ?? 0, isPlayer: w.isPlayer === true }));
     const recurring = list(m.recurring)
       .map(obj)
-      .map((r) => ({ wallet: str(r.wallet), label: str(r.label), amount: num(r.amount) ?? 0 }))
+      .map((r) => ({ wallet: str(r.wallet), label: str(r.label), amount: num(r.amount) ?? 0, ...(str(r.to) ? { to: str(r.to) } : {}) }))
       .filter((r) => r.label && r.amount);
     const prices = list(m.prices)
       .map(obj)
@@ -241,12 +243,16 @@ export function quickSetupMoneyState(
   }
   const walletId = (name: string): EntityId =>
     state.wallets.find((w) => name && sameName(w.name, name))?.id ?? player.id;
-  state.recurring = money.recurring.map((r) => ({
-    id: createEntityId("recurring"),
-    walletId: walletId(r.wallet),
-    label: r.label,
-    amount: roundMoney(r.amount),
-  }));
+  state.recurring = money.recurring.map((r) => {
+    const from = walletId(r.wallet);
+    const to = r.to ? state.wallets.find((w) => sameName(w.name, r.to!))?.id : undefined;
+    return {
+      id: createEntityId("recurring"),
+      walletId: from,
+      label: r.label,
+      ...(to && to !== from ? { toWalletId: to, amount: -Math.abs(roundMoney(r.amount)) } : { amount: roundMoney(r.amount) }),
+    };
+  });
   if (money.prices.length) {
     state.prices = money.prices.map((p) => ({ id: createEntityId("price"), label: p.label, amount: roundMoney(p.amount) }));
   }
