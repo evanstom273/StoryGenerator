@@ -357,6 +357,31 @@ describe("texts follow the transcript", () => {
     expect(open.winner).toBe("Mia Sullivan-Diaz");
   });
 
+  it("a repeating bet pays once for every lot of points and stays open", async () => {
+    const { settleBetsFromScoreboards, payOutBets } = await import("../storySystems");
+    const { applyEntry } = await import("../storyMoney");
+    const bet = { id: "b", name: "Mia's chores", aliases: [], parties: ["Rosa", "Mia"], stakes: "$20", amount: 20, status: "open" as const, winner: "Mia", loser: "Rosa", settleBoard: "Mia's chores", settlePoints: 5, settleRepeat: true, description: "", developments: [], provenance: [], updatedAt: now };
+    const board = (points: number) => ({ id: "s", name: "Mia's chores", aliases: [], kind: "custom" as const, scores: [{ name: "Mia Sullivan-Diaz", points }], history: [], developments: [], provenance: [], updatedAt: now });
+    const pay = (money: Parameters<typeof payOutBets>[0], bets: Parameters<typeof payOutBets>[1]) => payOutBets(money, bets, (state, entry) => applyEntry(state, { ...entry, source: "manual" }));
+    let money: Parameters<typeof payOutBets>[0] = { enabled: true, enabledAt: now, currencySymbol: "$", wallets: [{ id: "r", name: "Rosa's personal account", balance: 100 }, { id: "m", name: "Mia's savings account", balance: 0 }], ledger: [], recurring: [], pending: [], processed: {} };
+
+    const at5 = settleBetsFromScoreboards({ bets: [bet], scoreboards: [board(5)] }).bets!;
+    expect(at5[0]).toMatchObject({ status: "open", settledTimes: 1 });
+    money = pay(money, at5);
+    expect(money.wallets.map((w) => w.balance)).toEqual([80, 20]);
+    // Paying again with nothing new changes nothing.
+    expect(pay(money, at5)).toBe(money);
+
+    const at12 = settleBetsFromScoreboards({ bets: at5, scoreboards: [board(12)] }).bets!;
+    expect(at12[0]!.settledTimes).toBe(2);
+    money = pay(money, at12);
+    expect(money.wallets.map((w) => w.balance)).toEqual([60, 40]);
+
+    const at15 = settleBetsFromScoreboards({ bets: at12, scoreboards: [board(15)] }).bets!;
+    money = pay(money, at15);
+    expect(money.wallets.map((w) => w.balance)).toEqual([40, 60]);
+  });
+
   it("finds wallets named for their owner ('Mia's savings account')", async () => {
     const { walletFor } = await import("../storySystems");
     const wallets = [

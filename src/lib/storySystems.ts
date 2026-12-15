@@ -322,7 +322,7 @@ export function mergeBets(existing: StoryIndexBet[], extracted: ExtractedBet[], 
     if (match) {
       addUnique(match.parties, bet.parties);
       // Settling is live state (it happened in the story), so it applies to pinned bets too.
-      if (bet.status && bet.status !== "open" && match.status === "open") {
+      if (bet.status && bet.status !== "open" && match.status === "open" && !match.settleRepeat) {
         match.status = bet.status;
         if (bet.winner) match.winner = bet.winner;
         if (bet.loser) match.loser = bet.loser;
@@ -611,6 +611,22 @@ export function settleBetsFromScoreboards<T extends Pick<StoryIndex, "bets" | "s
     );
     if (!board) return bet;
     const target = bet.settlePoints;
+    if (bet.settleRepeat) {
+      // Each full lot of points pays once; the bet stays open for the next one.
+      const best = bet.winner
+        ? board.scores.find((score) => samePerson(score.name, bet.winner))
+        : [...board.scores].sort((a, b) => b.points - a.points)[0];
+      const times = best ? Math.floor(best.points / target) : 0;
+      if (!best || times <= (bet.settledTimes ?? 0)) return bet;
+      changed = true;
+      return {
+        ...bet,
+        winner: bet.winner || best.name,
+        settledTimes: times,
+        developments: [...bet.developments, `${best.name} reached ${times * target} on ${board.name}`],
+        updatedAt: now,
+      };
+    }
     const row = bet.winner
       ? board.scores.find((score) => samePerson(score.name, bet.winner) && score.points >= target)
       : [...board.scores].sort((a, b) => b.points - a.points).find((score) => score.points >= target);
@@ -673,7 +689,23 @@ export function payOutBets(
   const paid = { ...(money.betsPaid ?? {}) };
   let changed = false;
   for (const bet of bets) {
-    if (bet.status !== "settled" || !bet.amount || !bet.winner) continue;
+    if (!bet.amount || !bet.winner) continue;
+    if (bet.settleRepeat) {
+      // One payout per lot reached, each with its own key.
+      for (let lot = 1; lot <= (bet.settledTimes ?? 0); lot += 1) {
+        const lotKey = `${betKey(bet)}#${lot}`;
+        if (paid[lotKey]) continue;
+        changed = true;
+        const winner = walletFor(next.wallets, bet.winner);
+        const loser = walletFor(next.wallets, bet.loser);
+        const before = new Set(next.ledger.map((entry) => entry.id));
+        if (loser) next = apply(next, { walletId: loser.id, amount: -bet.amount, reason: `${bet.name} (${lot * (bet.settlePoints ?? 0)})` });
+        if (winner) next = apply(next, { walletId: winner.id, amount: bet.amount, reason: `${bet.name} (${lot * (bet.settlePoints ?? 0)})` });
+        paid[lotKey] = next.ledger.filter((entry) => !before.has(entry.id)).map((entry) => entry.id);
+      }
+      continue;
+    }
+    if (bet.status !== "settled") continue;
     const key = betKey(bet);
     if (paid[key]) continue;
     const winner = walletFor(next.wallets, bet.winner);
