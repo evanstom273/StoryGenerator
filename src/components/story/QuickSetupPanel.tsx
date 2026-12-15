@@ -1,3 +1,4 @@
+import { WEEKDAYS, describePaymentSchedule, formatCalendarDate } from "../../lib/storySchedule";
 import { useState } from "react";
 import { Field, TextAreaInput } from "../forms/Fields";
 import { Button } from "../ui/Button";
@@ -117,6 +118,18 @@ export function QuickSetupPanel(props: {
                 </ul>
               </div>
             ) : null}
+            {draft.start ? (
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-muted">Story Schedule</div>
+                <label className="mt-2 flex items-start gap-2.5">
+                  <input type="checkbox" className="mt-1" checked={draft.start.keep} onChange={() => onDraftChange({ ...draft, start: { ...draft.start!, keep: !draft.start!.keep } })} />
+                  <span className="text-ink-muted">
+                    <span className="text-ink">Switch it on, starting on </span>
+                    {draft.start.date ? formatCalendarDate(draft.start.date, { weekday: draft.start.weekday }) : WEEKDAYS[draft.start.weekday ?? 0]}
+                  </span>
+                </label>
+              </div>
+            ) : null}
             {money ? (
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-muted">Money</div>
@@ -133,6 +146,7 @@ export function QuickSetupPanel(props: {
                         {payment.to
                           ? `${fmt(payment.amount)} from ${payment.wallet || "the player"} to ${payment.to}`
                           : `${payment.amount < 0 ? "pays out" : "pays in"} ${fmt(payment.amount)}${payment.wallet ? ` (${payment.wallet})` : ""}`}
+                        {payment.schedule ? `, ${describePaymentSchedule(payment.schedule)}` : ""}
                       </span>
                     ))}
                     {money.prices.map((price, at) => (

@@ -1,3 +1,5 @@
+import { describeDueOn, parseDueText } from "../../lib/storySchedule";
+import type { StoryDueOn } from "../../types/models";
 import { forwardRef, useState, type ReactNode } from "react";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
@@ -71,6 +73,8 @@ interface SectionConfig<T extends PinnableEntry> {
   renderExtra?: (entry: T, save: (next: T) => Promise<boolean>, saving: boolean) => ReactNode;
   /** Last touch on a hand-saved entry (e.g. a bet's money amount from its stakes). */
   finalize?: (entry: Record<string, unknown>) => void;
+  /** Story Schedule: entries can have a day they're due. */
+  schedulable?: boolean;
 }
 
 interface SectionProps<T extends PinnableEntry> {
@@ -79,7 +83,12 @@ interface SectionProps<T extends PinnableEntry> {
   onToggle: () => void;
   onSave: (entries: T[]) => Promise<void>;
   onRecordOpen?: (record: HTMLDivElement) => void;
+  /** Story Schedule: today's story day, when it's on (threads and bets can then have a day). */
+  scheduleDay?: number;
 }
+
+/** Draft key for a thread's or bet's scheduled day (Story Schedule). */
+const DUE_KEY = "__dueOn";
 
 const inputClass =
   "w-full rounded-[6px] border border-divider/60 bg-panel px-2 py-1.5 text-[12px] text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent";
@@ -91,7 +100,7 @@ function splitList(text: string, separator: RegExp): string[] {
 }
 
 function PinnableSection<T extends PinnableEntry>(
-  { config, entries, open, onToggle, onSave, onRecordOpen }: SectionProps<T> & { config: SectionConfig<T> },
+  { config, entries, open, onToggle, onSave, onRecordOpen, scheduleDay }: SectionProps<T> & { config: SectionConfig<T> },
   ref: React.ForwardedRef<HTMLDivElement>,
 ) {
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
@@ -108,6 +117,7 @@ function PinnableSection<T extends PinnableEntry>(
   const emptyDraft = (): Draft => {
     const base: Draft = { name: "", aliases: "", description: "", status: config.statuses[0] };
     for (const field of config.fields) base[field.key] = field.defaultValue ?? "";
+    if (config.schedulable) base[DUE_KEY] = "";
     return base;
   };
 
@@ -122,6 +132,10 @@ function PinnableSection<T extends PinnableEntry>(
     for (const field of config.fields) {
       const value = entry[field.key] as unknown;
       base[field.key] = Array.isArray(value) ? value.join("\n") : typeof value === "string" ? value : typeof value === "number" ? String(value) : value === true ? "yes" : "";
+    }
+    if (config.schedulable) {
+      const due = (entry as { dueOn?: StoryDueOn }).dueOn;
+      base[DUE_KEY] = due ? describeDueOn(due) : "";
     }
     return base;
   };
@@ -163,6 +177,15 @@ function PinnableSection<T extends PinnableEntry>(
       else entry[field.key] = raw.trim() || undefined;
     }
     config.finalize?.(entry);
+    if (config.schedulable && scheduleDay !== undefined) {
+      const raw = (draft[DUE_KEY] ?? "").trim();
+      const previous = (existing as { dueOn?: StoryDueOn } | undefined)?.dueOn;
+      if (!raw) delete entry.dueOn;
+      else if (!(previous && raw === describeDueOn(previous))) {
+        const parsed = parseDueText(raw, scheduleDay);
+        if (parsed) entry.dueOn = parsed;
+      }
+    }
     const next = existing
       ? entries.map((candidate) => (candidate.id === existing.id ? (entry as unknown as T) : candidate))
       : [...entries, entry as unknown as T];
@@ -232,6 +255,20 @@ function PinnableSection<T extends PinnableEntry>(
           {narrowFields.map(fieldInput)}
         </div>
         {wideFields.map(fieldInput)}
+        {config.schedulable && scheduleDay !== undefined ? (
+          <label className="block space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Due on (Story Schedule)</span>
+            <input
+              className={inputClass}
+              value={draft[DUE_KEY] ?? ""}
+              placeholder="Thursday, 25 June, tomorrow, in 3 days"
+              onChange={(e) => setDraft({ ...draft, [DUE_KEY]: e.target.value })}
+            />
+            {(draft[DUE_KEY] ?? "").trim() && !parseDueText(draft[DUE_KEY] ?? "", scheduleDay) ? (
+              <span className="block text-[10px] text-ink-muted">Couldn't read that day; it won't be saved.</span>
+            ) : null}
+          </label>
+        ) : null}
         <label className="block space-y-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Details</span>
           <textarea className={cn(inputClass, "min-h-[52px]")} value={draft.description} placeholder={config.descriptionPlaceholder} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
@@ -331,6 +368,11 @@ function PinnableSection<T extends PinnableEntry>(
                         </div>
                       );
                     })}
+                    {config.schedulable && (entry as { dueOn?: StoryDueOn }).dueOn ? (
+                      <div className="text-[11px] text-ink-muted">
+                        <span className="text-ink/60">Due on:</span> {describeDueOn((entry as { dueOn?: StoryDueOn }).dueOn!)}
+                      </div>
+                    ) : null}
                     {entry.description && <div className="text-ink/90 text-[11px] leading-relaxed">{entry.description}</div>}
                     {entry.developments.length > 0 && (
                       <div className="space-y-1 pt-1 border-t border-divider/[0.15]">
@@ -563,6 +605,7 @@ export const StoryIndexKnowledgeSection = forwardRef<HTMLDivElement, SectionProp
 });
 
 const THREAD_CONFIG: SectionConfig<StoryIndexThread> = {
+  schedulable: true,
   title: "Open threads",
   idPrefix: "thread",
   icon: (
@@ -601,6 +644,7 @@ export function moneyFromStakes(stakes: string): number | undefined {
 }
 
 const BET_CONFIG: SectionConfig<StoryIndexBet> = {
+  schedulable: true,
   title: "Bets",
   idPrefix: "bet",
   icon: (

@@ -1,11 +1,14 @@
 import type {
   EntityId,
+  StoryCalendarDate,
+  StoryPaymentSchedule,
   StoryIndexItem,
   StoryIndexLocation,
   StoryIndexRoom,
   StoryMoneyState,
 } from "../types/models";
 import { createEntityId } from "./ids";
+import { parseCalendarDate, parseWeekday } from "./storySchedule";
 import { createMoneyState, roundMoney } from "./storyMoney";
 
 /**
@@ -49,6 +52,8 @@ export interface QuickSetupRecurring {
   amount: number;
   /** A transfer: the wallet the money goes into. */
   to?: string;
+  /** Story Schedule: when it runs, if the note says. */
+  schedule?: StoryPaymentSchedule;
 }
 
 export interface QuickSetupPrice {
@@ -69,10 +74,17 @@ export interface QuickSetupDraft {
   locations: QuickSetupLocation[];
   items: QuickSetupItem[];
   money: QuickSetupMoney | null;
+  /** Story Schedule: the day the story starts on, when the note says. */
+  start?: { weekday?: number; date?: StoryCalendarDate; keep: boolean } | null;
 }
 
 export function isQuickSetupEmpty(draft: QuickSetupDraft | null): boolean {
-  return !draft || (!draft.locations.length && !draft.items.length && !draft.money);
+  return !draft || (!draft.locations.length && !draft.items.length && !draft.money && !draft.start);
+}
+
+/** Whether applying this draft should switch Story Schedule on. */
+export function quickSetupWantsSchedule(draft: QuickSetupDraft): boolean {
+  return Boolean(draft.start?.keep || (draft.money?.keep && draft.money.recurring.some((r) => r.schedule)));
 }
 
 export function buildQuickSetupPrompt(params: { playerName: string; otherNames: string[]; note: string }): {
@@ -88,8 +100,11 @@ export function buildQuickSetupPrompt(params: { playerName: string; otherNames: 
     '  "locations": [{ "name": "Jamie\'s Apartment", "kind": "home", "description": "…", "associations": ["Jamie lives here"], "rooms": [{ "name": "Bedroom", "description": "…", "owner": "Jamie" }] }],',
     '  "items": [{ "name": "Jamie\'s Car", "owner": "Jamie", "description": "…", "whereabouts": "In the underground garage" }],',
     '  "money": { "currencySymbol": "$", "currencyName": null, "wallets": [{ "name": "Jamie", "balance": 2400, "isPlayer": true }], "recurring": [{ "wallet": "Jamie", "label": "Rent", "amount": -1800 }, { "wallet": "Jamie", "to": "Joint savings", "label": "Savings transfer", "amount": -750 }], "prices": [{ "label": "Coffee at the bodega", "amount": 3.5 }] }',
+    '  "start": { "weekday": "Monday", "date": "06-22" }',
     "}",
     "",
+    "- start: only if the note says what day or date the story begins on. date is \"MM-DD\", or \"YYYY-MM-DD\" when it gives a year; omit what it doesn't say. Never invent a year. Use null when the note says neither.",
+    '- A regular payment with a day gets "schedule": {"kind": "monthly", "dayOfMonth": 25}, {"kind": "weekly", "weekday": "Friday", "everyWeeks": 1} (2 for every two weeks), or {"kind": "once", "date": "07-01"}. Omit schedule when the note gives no day.',
     "- locations: homes, workplaces, hangouts and other places. kind is a short word (home, workplace, school, hangout, shop). Rooms and areas (garage, balcony, a kid's bedroom) go in rooms, with owner when it's someone's room.",
     "- items: belongings and objects (cars, phones, pets' gear, keepsakes). One person's thing is its own entry. Name it with the owner (\"Jamie's Car\").",
     `- money: only if the note mentions money. ${params.playerName}'s wallet has isPlayer true. Others (a joint account, a sibling) get their own wallet. recurring is wages, allowance, rent and bills: positive pays in, negative pays out. A regular transfer between two wallets is ONE entry: wallet is where it comes from, to is where it goes, amount negative. Never split a transfer into two entries. prices are usual costs of things. Use currencyName instead of a symbol for named currencies ("Septims"). Use null for money if the note has none.`,
@@ -151,7 +166,10 @@ export function parseQuickSetup(raw: unknown): QuickSetupDraft {
       .map((w) => ({ name: str(w.name), balance: num(w.balance) ?? 0, isPlayer: w.isPlayer === true }));
     const recurring = list(m.recurring)
       .map(obj)
-      .map((r) => ({ wallet: str(r.wallet), label: str(r.label), amount: num(r.amount) ?? 0, ...(str(r.to) ? { to: str(r.to) } : {}) }))
+      .map((r) => {
+        const schedule = parsePaymentSchedule(r.schedule);
+        return { wallet: str(r.wallet), label: str(r.label), amount: num(r.amount) ?? 0, ...(str(r.to) ? { to: str(r.to) } : {}), ...(schedule ? { schedule } : {}) };
+      })
       .filter((r) => r.label && r.amount);
     const prices = list(m.prices)
       .map(obj)
@@ -168,7 +186,13 @@ export function parseQuickSetup(raw: unknown): QuickSetupDraft {
       };
     }
   }
-  return { locations, items, money };
+  const s = root.start && typeof root.start === "object" ? obj(root.start) : null;
+  const startDate = s ? parseCalendarDate(s.date) : undefined;
+  const startWeekday = s ? parseWeekday(s.weekday) : undefined;
+  const start = startDate || startWeekday !== undefined
+    ? { ...(startWeekday !== undefined ? { weekday: startWeekday } : {}), ...(startDate ? { date: startDate } : {}), keep: true }
+    : null;
+  return { locations, items, money, start };
 }
 
 /** The kept places and belongings as pinned index entries, so indexing never overwrites them. */
@@ -221,6 +245,26 @@ export function quickSetupIndexEntries(
   return { locations, items };
 }
 
+/** {"kind":"monthly","dayOfMonth":25} / {"kind":"weekly","weekday":"Friday","everyWeeks":2} / {"kind":"once","date":"07-01"}. */
+function parsePaymentSchedule(value: unknown): StoryPaymentSchedule | undefined {
+  const v = obj(value);
+  if (v.kind === "monthly") {
+    const dayOfMonth = Math.round(Number(v.dayOfMonth));
+    return dayOfMonth >= 1 && dayOfMonth <= 31 ? { kind: "monthly", dayOfMonth } : undefined;
+  }
+  if (v.kind === "weekly") {
+    const weekday = parseWeekday(v.weekday);
+    if (weekday === undefined) return undefined;
+    // Two-weekly cycles count from the day the story starts (day 0).
+    return Number(v.everyWeeks) === 2 ? { kind: "weekly", weekday, everyWeeks: 2, startDay: 0 } : { kind: "weekly", weekday, everyWeeks: 1 };
+  }
+  if (v.kind === "once") {
+    const date = parseCalendarDate(v.date);
+    return date ? { kind: "once", date } : undefined;
+  }
+  return undefined;
+}
+
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** A fresh money setup from the kept money section (null when there's none to keep). */
@@ -251,6 +295,7 @@ export function quickSetupMoneyState(
       walletId: from,
       label: r.label,
       ...(to && to !== from ? { toWalletId: to, amount: -Math.abs(roundMoney(r.amount)) } : { amount: roundMoney(r.amount) }),
+      ...(r.schedule ? { schedule: r.schedule } : {}),
     };
   });
   if (money.prices.length) {

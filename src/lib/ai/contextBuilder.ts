@@ -25,6 +25,7 @@ import { formatStoryImportedCharactersForPrompt } from "../storyImportedCharacte
 import { buildDirectorIndexedMemory } from "./storyIndexRetrieval";
 import { formatMoneyForPrompt } from "../storyMoney";
 import { formatSystemsForStoryAI } from "../storySystems";
+import { formatScheduleForStoryAI } from "../storySchedule";
 import { DICE_GM_GUIDANCE, OUTCOME_LABEL, formatHeatForStoryAI, formatRollForStoryAI } from "../storyDice";
 import { detectRunningBits, formatRunningBitsNudge } from "./runningBits";
 import {
@@ -339,6 +340,11 @@ export function buildStoryChatContext({
     ? [DICE_GM_GUIDANCE, latestUserTurn?.roll ? formatRollForStoryAI(latestUserTurn.roll) : ""].filter(Boolean).join("\n\n")
     : "";
   const heatBlock = story.experiments?.heat ? formatHeatForStoryAI(story.heat ?? { level: 0, history: [], processed: {} }) : "";
+  // Experimental Story Schedule: today's day/date and what's due, overdue or coming up.
+  const scheduleBlock =
+    story.experiments?.schedule && story.schedule
+      ? formatScheduleForStoryAI(story.schedule, { money: story.money, threads: storyIndex?.threads, bets: story.experiments.bets ? storyIndex?.bets : undefined })
+      : "";
   const systemsBlock = formatSystemsForStoryAI(
     storyIndex ?? null,
     story.experiments,
@@ -659,6 +665,7 @@ export function buildStoryChatContext({
       ? [{ role: "system" as const, content: `Story Systems (tracked by StoryEngine)\n\n${systemsBlock}` }]
       : []),
     ...(heatBlock ? [{ role: "system" as const, content: `Police Heat (tracked by StoryEngine)\n\n${heatBlock}` }] : []),
+    ...(scheduleBlock ? [{ role: "system" as const, content: `Story Schedule (tracked by StoryEngine)\n\n${scheduleBlock}` }] : []),
     ...(diceBlock ? [{ role: "system" as const, content: `Dice (binding)\n\n${diceBlock}` }] : []),
     ...(directorIntentBlock
       ? [{ role: "system" as const, content: `Director Intent\n\n${directorIntentBlock}` }]

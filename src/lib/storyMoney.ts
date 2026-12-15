@@ -216,7 +216,7 @@ export function messageHash(message: Pick<StoryMessage, "content">): string {
 
 export function applyEntry(
   state: StoryMoneyState,
-  entry: { walletId: EntityId; amount: number; reason: string; source: StoryMoneyEntrySource; messageId?: EntityId; recurringId?: EntityId },
+  entry: { walletId: EntityId; amount: number; reason: string; source: StoryMoneyEntrySource; messageId?: EntityId; recurringId?: EntityId; occurrence?: string },
   now = new Date().toISOString(),
 ): StoryMoneyState {
   const wallet = state.wallets.find((candidate) => candidate.id === entry.walletId);
@@ -232,6 +232,7 @@ export function applyEntry(
     source: entry.source,
     ...(entry.messageId ? { messageId: entry.messageId } : {}),
     ...(entry.recurringId ? { recurringId: entry.recurringId } : {}),
+    ...(entry.occurrence ? { occurrence: entry.occurrence } : {}),
     at: now,
   };
   return {
@@ -264,7 +265,7 @@ export function setWalletBalance(state: StoryMoneyState, walletId: EntityId, bal
 export function payRecurring(
   state: StoryMoneyState,
   recurringId: EntityId,
-  opts: { source: "payday" | "story"; messageId?: EntityId; latestMessageId?: EntityId; amount?: number; now?: string },
+  opts: { source: "payday" | "story"; messageId?: EntityId; latestMessageId?: EntityId; amount?: number; now?: string; occurrence?: string },
 ): StoryMoneyState {
   const recurring = state.recurring.find((candidate) => candidate.id === recurringId);
   if (!recurring) return state;
@@ -273,14 +274,14 @@ export function payRecurring(
   const to = recurring.toWalletId ? state.wallets.find((w) => w.id === recurring.toWalletId) : undefined;
   let next = applyEntry(
     state,
-    { walletId: recurring.walletId, amount: to ? -Math.abs(amount) : amount, reason: recurring.label, source: opts.source, messageId: opts.messageId, recurringId },
+    { walletId: recurring.walletId, amount: to ? -Math.abs(amount) : amount, reason: recurring.label, source: opts.source, messageId: opts.messageId, recurringId, occurrence: opts.occurrence },
     now,
   );
   // A transfer moves the money: what leaves one wallet goes into the other.
   if (to) {
     next = applyEntry(
       next,
-      { walletId: to.id, amount: Math.abs(amount), reason: recurring.label, source: opts.source, messageId: opts.messageId, recurringId },
+      { walletId: to.id, amount: Math.abs(amount), reason: recurring.label, source: opts.source, messageId: opts.messageId, recurringId, occurrence: opts.occurrence },
       now,
     );
   }
@@ -288,7 +289,14 @@ export function payRecurring(
     ...next,
     recurring: next.recurring.map((candidate) =>
       candidate.id === recurringId
-        ? { ...candidate, lastPaidAt: now, lastPaidAtMessageId: opts.latestMessageId ?? opts.messageId ?? candidate.lastPaidAtMessageId }
+        ? {
+            ...candidate,
+            lastPaidAt: now,
+            lastPaidAtMessageId: opts.latestMessageId ?? opts.messageId ?? candidate.lastPaidAtMessageId,
+            ...(opts.occurrence
+              ? { paidOccurrences: [...(candidate.paidOccurrences ?? []).filter((key) => key !== opts.occurrence), opts.occurrence].slice(-200) }
+              : {}),
+          }
         : candidate,
     ),
   };
@@ -438,7 +446,7 @@ export function buildMoneyExtractionPrompt(
     ? state.recurring
         .map(
           (r) =>
-            `- id ${r.id}: ${r.label}, ${describeRecurring(state, r)}${recentlyPaidIds.has(r.id) ? " (ALREADY PAID just now: never pay again)" : ""}`,
+            `- id ${r.id}: ${r.label}, ${describeRecurring(state, r)}${r.schedule ? " (SCHEDULED: runs automatically, never pay here)" : recentlyPaidIds.has(r.id) ? " (ALREADY PAID just now: never pay again)" : ""}`,
         )
         .join("\n")
     : "None set up";
@@ -601,7 +609,8 @@ export function applyMoneyExtraction(
 
   for (const payday of extraction.paydays) {
     const recurring = next.recurring.find((candidateRecurring) => candidateRecurring.id === payday.recurringId);
-    if (!recurring || paidRecently(recurring, messages, messageId)) continue;
+    // Scheduled payments run on the story's calendar, never from a mention.
+    if (!recurring || recurring.schedule || paidRecently(recurring, messages, messageId)) continue;
     // Lyra sets the regular amounts. A different figure only counts when her own turn
     // says it; one the story AI made up in its reply ("twenty-five standard") doesn't.
     const override =

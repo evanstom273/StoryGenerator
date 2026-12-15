@@ -8,9 +8,25 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.19.1";
+export const APP_VERSION = "4.20.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.20.0": {
+    title: "Story Schedule",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    added: [
+      "Story Schedule (Story Settings → Experimental): StoryEngine keeps track of what day it is in the story. Not a clock: it only moves when the story does (\"It's now Thursday\", \"Three days later\", \"The next morning\", \"Christmas Day\"). Plans, memories and flashbacks don't move it, and it never makes up a date or year",
+      "Regular payments can have a schedule: every week, every two weeks, every month on a date, or once. When the story reaches the day they go through by themselves, in date order, with one \"Money:\" note. Skip a month and everything that fell due runs. Transfers stay one payment. Pay now pays the next one early so it doesn't run twice",
+      "Open threads and bets can have a day they're due (\"Thursday\", \"25 June\", \"tomorrow\"), set by hand or picked up by the index. On the day, and while they're overdue, the story AI is reminded. It never decides a bet or closes a thread just because the day came",
+      "A calendar button on the bottom bar: today's day and date, what's due today, overdue and coming up, what happened recently, and buttons to set the day by hand (going back undoes payments after the new day so nothing's paid twice). Vague jumps (\"a few days later\") are flagged for you to set",
+      "Quick Setup reads the starting day and payment schedules from your note (\"Story begins Monday 22 June. Salaries on the 25th…\") and switches the schedule on without paying anything",
+      "Deleting, editing or regenerating the turn that moved the day takes the change back, with the payments it ran",
+    ],
+    knownIssues: [
+      "Turns that mention days or time passing cost a small extra AI call",
+      "Rebuilding the index re-reads threads' days from today, so an old thread's day can shift; set it by hand if it matters",
+    ],
+  },
   "4.19.1": {
     title: "Again and again",
     releasedAt: "2026-12-15T00:00:00+00:00",

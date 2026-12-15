@@ -1,3 +1,4 @@
+import { currentCalendar } from "../../lib/storySchedule";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
 import { Button } from "../ui/Button";
@@ -54,6 +55,8 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
     () => stories.find((s) => s.id === storyId),
     [stories, storyId],
   );
+  // Story Schedule: threads and bets can be given a day when it's on.
+  const scheduleDay = story?.experiments?.schedule && story.schedule ? currentCalendar(story.schedule).day : undefined;
 
   const playerCharacter = useMemo(
     () => (story?.playerCharacterId && getPlayerCharacterById ? getPlayerCharacterById(story.playerCharacterId) : undefined),
@@ -735,6 +738,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
 
         {/* Open Threads Section */}
         <StoryIndexThreadsSection
+          scheduleDay={scheduleDay}
           ref={threadsSectionRef}
           entries={threads}
           open={openSections.threads}
@@ -762,6 +766,7 @@ export function StoryIndexSection({ storyId, onSectionOpen }: StoryIndexSectionP
 
         {story?.experiments?.bets ? (
           <StoryIndexBetsSection
+            scheduleDay={scheduleDay}
             ref={betsSectionRef}
             entries={index?.bets ?? []}
             open={openSections.bets}
