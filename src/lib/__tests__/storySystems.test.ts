@@ -333,4 +333,17 @@ describe("texts follow the transcript", () => {
     const kept = reconcileTexts(fromReply, [transcript[0]!, { id: "r1", role: "assistant", content: 'His phone buzzes. Mac: ("omw")', revision: 1 }]);
     expect(kept.chats[0]!.messages[0]).toMatchObject({ messageRevision: 1, quoted: true });
   });
+
+  it("leaves a regenerated reply's own texts out of the story prompt", async () => {
+    const { withoutTextsFrom, formatSystemsForStoryAI } = await import("../storySystems");
+    const index = {
+      phone: [{ id: "c", name: "Home", aliases: [], members: ["Rosa", "Oscar"], isGroup: true, developments: [], provenance: [], updatedAt: now, messages: [
+        { id: "a", from: "Rosa", text: "Told you he moved.", messageId: "r1" },
+        { id: "b", from: "Oscar", text: "I did not mean to hit add.", messageId: "r2" },
+      ] }],
+    } as never;
+    const prompt = formatSystemsForStoryAI(withoutTextsFrom(index, "r2"), { phone: true } as never);
+    expect(prompt).toContain("Told you he moved.");
+    expect(prompt).not.toContain("hit add");
+  });
 });
