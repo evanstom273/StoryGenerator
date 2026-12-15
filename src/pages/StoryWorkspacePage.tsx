@@ -14,6 +14,7 @@ import { StoryIndexDrawer } from "../components/story/StoryIndexDrawer";
 import { StoryMoneyBar } from "../components/story/StoryMoneyBar";
 import { StoryMoneyDrawer } from "../components/story/StoryMoneyDrawer";
 import { StoryScheduleDrawer } from "../components/story/StoryScheduleDrawer";
+import { StoryPartyBar, StoryPartyDrawer } from "../components/story/StoryPartyDrawer";
 import { StoryPhoneDrawer } from "../components/story/StoryPhoneDrawer";
 import { StoryHeatBar } from "../components/story/StoryHeatBar";
 import { Button, buttonClasses } from "../components/ui/Button";
@@ -371,6 +372,7 @@ export function StoryWorkspacePage() {
   const [moneyOpen, setMoneyOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [partyOpen, setPartyOpen] = useState(false);
   // Story Schedule pop-up: shows what moving the calendar did, then fades after a few seconds.
   const visibleScheduleNotice = scheduleNotice && scheduleNotice.storyId === storyId ? scheduleNotice : null;
   useEffect(() => {
@@ -1360,6 +1362,15 @@ export function StoryWorkspacePage() {
               }}
             />
             <StoryHeatBar story={activeStory} />
+            {(activeStory.experiments?.sheet || activeStory.experiments?.resources || activeStory.experiments?.inventory) && activeStory.rpg ? (
+              <StoryPartyBar
+                story={activeStory}
+                onOpen={() => {
+                  setWorkspaceMenuOpen(false);
+                  setPartyOpen(true);
+                }}
+              />
+            ) : null}
             {activeStory.experiments?.schedule ? (
               <button
                 type="button"
@@ -1928,16 +1939,18 @@ export function StoryWorkspacePage() {
             {activeStory?.experiments?.schedule ? (
               <StoryScheduleDrawer open={scheduleOpen} onClose={() => setScheduleOpen(false)} storyId={storyId} />
             ) : null}
+            {activeStory?.rpg ? <StoryPartyDrawer open={partyOpen} onClose={() => setPartyOpen(false)} storyId={storyId} /> : null}
             {visibleScheduleNotice ? (
               <button
                 type="button"
                 onClick={() => {
                   dismissScheduleNotice();
-                  setScheduleOpen(true);
+                  if (visibleScheduleNotice.title === "Party") setPartyOpen(true);
+                  else setScheduleOpen(true);
                 }}
                 className="fixed bottom-16 left-1/2 z-[60] w-[min(92vw,26rem)] -translate-x-1/2 rounded-[12px] border border-divider/50 bg-app-elevated/95 px-3.5 py-2.5 text-left shadow-hero backdrop-blur"
               >
-                <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">Story Schedule</div>
+                <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-accent-soft">{visibleScheduleNotice.title ?? "Story Schedule"}</div>
                 {visibleScheduleNotice.lines.slice(0, 4).map((line, at) => (
                   <div key={at} className="text-[12px] leading-snug text-ink">
                     {line}

@@ -555,6 +555,8 @@ export function buildIndexingPrompt(params: {
   /** Experimental systems switched on for this story, with their existing entries. */
   experiments?: StoryExperiments;
   existingSystems?: Pick<StoryIndex, "bets" | "scoreboards" | "health" | "phone"> | null;
+  /** RPG inventory: the party, whose carried things aren't Belongings. */
+  partyNames?: string[];
 }): string {
   const {
     storyTitle,
@@ -571,7 +573,7 @@ export function buildIndexingPrompt(params: {
     newMessages,
     setupContext,
   } = params;
-  const systems = buildSystemsPromptSections(params.experiments, params.existingSystems ?? null);
+  const systems = buildSystemsPromptSections(params.experiments, params.existingSystems ?? null, params.partyNames);
 
   const charactersList = existingCharacters.length
     ? existingCharacters
@@ -900,6 +902,8 @@ export function applyExtractionToIndex(params: {
   playerCharacter: PlayerCharacter;
   /** Story Schedule: today's story day, when it's on. */
   scheduleDay?: number;
+  /** RPG inventory: the party, whose carried things live in the inventory instead of Belongings. */
+  partyNames?: string[];
 }): StoryIndex {
   const {
     extraction,
@@ -1193,7 +1197,14 @@ export function applyExtractionToIndex(params: {
   // where a name belongs ("involves: player-character-cdab…"). Swap IDs back to names
   // and drop duplicates on every list of people. This also cleans older entries.
   const nameFor = buildCharacterNameResolver(characters);
-  const items = mergeExtractedItems(existingIndex?.items ?? [], extraction.items ?? [], messageIds, now).map((item) => ({
+  // RPG inventory: what the party carries is tracked there, so new belongings of theirs aren't added here.
+  const partyNames = params.partyNames ?? [];
+  const ownedByParty = (owner: string | undefined) =>
+    Boolean(owner) && partyNames.some((name) => owner!.toLowerCase().split(/\s+/)[0] === name.toLowerCase().split(/\s+/)[0]);
+  const extractedItems = (extraction.items ?? []).filter(
+    (item) => !partyNames.length || !ownedByParty(item.owner) || (existingIndex?.items ?? []).some((existing) => existing.name.toLowerCase() === item.name.toLowerCase()),
+  );
+  const items = mergeExtractedItems(existingIndex?.items ?? [], extractedItems, messageIds, now).map((item) => ({
     ...item,
     ...(item.owner ? { owner: resolvePersonText(item.owner, nameFor) } : {}),
   }));
@@ -1794,6 +1805,7 @@ export async function processIndexingBatch(
     setupContext: params.setupContext,
     experiments: story.experiments,
     existingSystems: existingIndex,
+    partyNames: story.experiments?.inventory && story.rpg ? story.rpg.party.map((member) => member.name) : undefined,
   });
 
   // Extraction is the heaviest request in the app: use the model's indexing time and
@@ -1863,5 +1875,6 @@ export async function processIndexingBatch(
     messageIds: messages.map((m) => m.id),
     playerCharacter,
     scheduleDay: story.experiments?.schedule && story.schedule ? currentCalendar(story.schedule).day : undefined,
+    partyNames: story.experiments?.inventory && story.rpg ? story.rpg.party.map((member) => member.name) : undefined,
   });
 }

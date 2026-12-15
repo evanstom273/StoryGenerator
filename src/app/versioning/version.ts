@@ -8,9 +8,26 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.20.0";
+export const APP_VERSION = "4.21.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.21.0": {
+    title: "RPG",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    added: [
+      "RPG systems (Story Settings → Experimental), three separate switches, all off by default, for the party only (you and companions you add; everyone else stays story). Start from a Fantasy, Modern / crime, Superhero or Blank template and change anything",
+      "Character sheet: attributes, skills, levels and XP. With Dice on, the roll bonus is worked out from the sheet (Strength +2, Athletics +1, your equipped bow, Exhausted −1) instead of guessed, and the roll card shows where it came from. XP comes from real milestones; each level-up you pick a boost and max health goes up",
+      "Health and resources: health plus stamina, magicka or energy. A failed roll that could hurt costs health, set by the roll (light, heavy or severe) and softened by armour. Spells and exertion spend the rest; potions, healing and rest bring it back, and a new day with Story Schedule counts as a night's rest",
+      "Inventory: what the party carries and keeps (chests, saddlebags, the car boot), with quantities, equipped gear, bonuses, armour and what consumables do. \"I drink a healing potion\" takes one away and heals by the potion's amount; finding three iron ingots adds them. Use something you don't have and the story pushes back, unless a Director note gives it to you. The party's carried belongings live here; turning it on offers to move them over",
+      "A shield button on the bottom bar with a small health bar opens the party: character, inventory and a history where every change can be undone",
+      "Quick Setup reads the party, their stats, resources and gear from your note",
+      "Deleting, editing or regenerating a turn takes back what it changed in the party, the same as money",
+    ],
+    knownIssues: [
+      "Exchanges that mention items, injuries, magic, rest or rewards cost a small extra AI call",
+      "Only your character rolls; companions' stats are for the story AI and their own resources and gear",
+    ],
+  },
   "4.20.0": {
     title: "Story Schedule",
     releasedAt: "2026-12-15T00:00:00+00:00",

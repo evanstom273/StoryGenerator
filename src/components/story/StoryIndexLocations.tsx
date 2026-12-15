@@ -783,9 +783,14 @@ const HEALTH_CONFIG: SectionConfig<StoryIndexHealth> = {
     { key: "management", label: "Managed with", kind: "text", placeholder: "CGM and pump, carb counts at meals", summary: true },
     { key: "item", label: "Linked belonging", kind: "text", placeholder: "Jamie's CGM" },
     { key: "due", label: "When (appointments)", kind: "text", placeholder: "Thursday at 4" },
+    { key: "rollModifier", label: "Roll modifier (RPG, while active)", kind: "text", narrow: true, placeholder: "-1" },
   ],
   renderExtra: (entry, save, saving) => <HealthReadings entry={entry} save={save} saving={saving} />,
   finalize: (entry) => {
+    // RPG: a whole number added to this person's rolls while it's active (Exhausted: −1).
+    const modifier = Math.round(Number(String(entry.rollModifier ?? "").replace(/[−–]/g, "-").replace(/[^0-9+-]/g, "")));
+    if (Number.isFinite(modifier) && modifier !== 0) entry.rollModifier = modifier;
+    else delete entry.rollModifier;
     const kinds = ["condition", "injury", "illness", "medication", "appointment"];
     const kind = String(entry.kind ?? "").toLowerCase();
     entry.kind = kinds.includes(kind) ? kind : "condition";
