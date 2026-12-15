@@ -8,9 +8,21 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.18.0";
+export const APP_VERSION = "4.18.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.18.1": {
+    title: "Transfers",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    added: [
+      "Regular payments can be transfers between wallets (\"Transfer to\" when adding or editing one). Paying it moves the money: it comes out of one wallet and goes into the other, so nothing is created or lost",
+    ],
+    fixed: [
+      "Quick setup makes each transfer one payment instead of a pair you had to pay separately",
+      "Quick setup keeps more of your wording: ownership, mortgages, how long, who maintains things and what they're used for",
+    ],
+    knownIssues: ["Stories set up before this keep their transfer pairs; delete them and add the transfers again, or create the story again"],
+  },
   "4.18.0": {
     title: "Quick setup",
     releasedAt: "2026-12-15T00:00:00+00:00",

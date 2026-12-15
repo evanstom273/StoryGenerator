@@ -128,7 +128,12 @@ export function QuickSetupPanel(props: {
                       <span key={`w${at}`} className="block">{wallet.name}: {wallet.balance < 0 ? "−" : ""}{fmt(wallet.balance)}</span>
                     ))}
                     {money.recurring.map((payment, at) => (
-                      <span key={`r${at}`} className="block">{payment.label}: {payment.amount < 0 ? "pays out" : "pays in"} {fmt(payment.amount)}{payment.wallet ? ` (${payment.wallet})` : ""}</span>
+                      <span key={`r${at}`} className="block">
+                        {payment.label}:{" "}
+                        {payment.to
+                          ? `${fmt(payment.amount)} from ${payment.wallet || "the player"} to ${payment.to}`
+                          : `${payment.amount < 0 ? "pays out" : "pays in"} ${fmt(payment.amount)}${payment.wallet ? ` (${payment.wallet})` : ""}`}
+                      </span>
                     ))}
                     {money.prices.map((price, at) => (
                       <span key={`p${at}`} className="block">Usual price: {price.label}, {fmt(price.amount)}</span>

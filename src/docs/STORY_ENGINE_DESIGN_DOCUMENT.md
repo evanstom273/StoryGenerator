@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.18.0  
+**Application version:** 4.18.1  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -846,7 +846,7 @@ Per-story systems, all **off by default**, switched on in Story Settings → Exp
 - **Wallets** with balances; the player's is shown on the bottom bar.
 - **Currencies:** a symbol, a named currency, or several coins (Galleons/Sickles/Knuts), with whole-number option.
 - **Ledger:** every change with its reason and source (`story`, `manual`, `payday`), undoable; changes from a deleted or edited reply are undone automatically.
-- **Regular payments** (rent, allowance) with a payday button that writes a "Money:" note into the transcript.
+- **Regular payments** (rent, allowance) with a payday button that writes a "Money:" note into the transcript. A payment can be a **transfer** (`toWalletId`): paying it takes the amount out of one wallet and puts it into the other, as one payment.
 - **Usual prices** (`prices`): set prices such as a Pay 'n' Spray at $150, charged automatically when the story has the thing happen without naming a price.
 - **Pending charges:** prices quoted but not yet paid.
 - **Detection:** after each reply, `mentionsMoney()` gates a small extraction call that reads the player's turn and the reply (first-person turns count, spelled-out amounts count) and returns transactions, pending charges and paydays.
