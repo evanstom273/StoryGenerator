@@ -1096,6 +1096,8 @@ export interface StoryIndex {
   phone?: StoryIndexPhoneChat[];
   lastIndexedMessageId?: EntityId;
   lastIndexedAt?: Timestamp;
+  /** Renamed characters whose pronouns have had their one-off sweep: character id -> the name it was done for. */
+  identityTidied?: Record<EntityId, string>;
   indexedMessageCount: number;
   /** Immediate parent whose index seeded this story, when created as a sequel. */
   inheritedFromStoryId?: EntityId;

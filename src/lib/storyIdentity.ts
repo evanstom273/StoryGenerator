@@ -15,13 +15,65 @@ export interface IdentityChange {
   /** Longest first ("Jamie Diaz" before "Jamie"). */
   formerNames: string[];
   newName: string;
+  /** Set when their pronouns changed between he and she ("He/him" -> "She/her"). */
+  oldPronouns?: string;
+  newPronouns?: string;
 }
 
 const firstWord = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
+/** "He/him" -> "he", "She/her" -> "she"; anything else isn't swapped (they/them changes verbs too). */
+function pronounSet(pronouns: string | undefined): "he" | "she" | undefined {
+  const first = pronouns?.trim().toLowerCase().split(/[\/\s]/)[0];
+  return first === "he" || first === "she" ? first : undefined;
+}
+
+const PRONOUNS = {
+  he: { subject: "he", object: "him", possessive: "his", reflexive: "himself" },
+  she: { subject: "she", object: "her", possessive: "her", reflexive: "herself" },
+} as const;
+
+/**
+ * Swaps someone's old pronouns for their new ones, but only where the nearest name before the
+ * pronoun in the same sentence is theirs: "processed Lyra's allowance without waking him" becomes
+ * "her", while "Jason finished his coffee" is left alone.
+ */
+export function fixPronounsNear(text: string, theirNames: string[], otherNames: string[], from: "he" | "she", to: "he" | "she"): string {
+  const old = PRONOUNS[from];
+  const next = PRONOUNS[to];
+  // "her" is both object and possessive, so she -> he can't tell him from his: only he -> she is swapped.
+  if (from !== "he") return text;
+  const swap: Record<string, string> = { [old.subject]: next.subject, [old.object]: next.object, [old.possessive]: next.possessive, [old.reflexive]: next.reflexive };
+  const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const names = [...theirNames.map((n) => ({ n, mine: true })), ...otherNames.map((n) => ({ n, mine: false }))].filter((x) => x.n.trim());
+  // Split keeping the spaces between sentences, so untouched text comes back exactly as it was.
+  return text
+    .split(/((?<=[.!?])\s+)/)
+    .map((sentence) => {
+      if (!sentence.trim()) return sentence;
+      const marks: Array<{ at: number; end: number; mine: boolean }> = [];
+      for (const { n, mine } of names) {
+        const re = new RegExp(`\\b${escape(n)}\\b`, "gi");
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(sentence))) marks.push({ at: m.index, end: m.index + m[0].length, mine });
+      }
+      if (!marks.some((mark) => mark.mine)) return sentence;
+      return sentence.replace(/\b(he|him|his|himself)\b/gi, (word, _w, offset: number) => {
+        const before = marks.filter((mark) => mark.at < offset).sort((a, b) => b.at - a.at)[0];
+        if (!before?.mine) return word;
+        // "…sent Lyra her allowance and finished his coffee": after "and" or ";" it's usually the
+        // sentence's subject again, not her, so leave it.
+        if (/\band\b|;/i.test(sentence.slice(before.end, offset))) return word;
+        const replacement = swap[word.toLowerCase()] ?? word;
+        return word[0] === word[0]!.toUpperCase() ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : replacement;
+      });
+    })
+    .join("");
+}
+
 export function deriveIdentityChanges(
   index: Pick<StoryIndex, "characters">,
-  sheets: Array<Pick<PlayerCharacter, "id" | "name">>,
+  sheets: Array<Pick<PlayerCharacter, "id" | "name"> & { pronouns?: string }>,
 ): IdentityChange[] {
   const changes: IdentityChange[] = [];
   for (const sheet of sheets) {
@@ -42,11 +94,14 @@ export function deriveIdentityChanges(
         ),
     );
     if (!formerNames.length) continue;
+    const oldPronouns = pronounSet((sheet as { pronouns?: string }).pronouns);
+    const newPronouns = pronounSet(character.pronouns);
     changes.push({
       characterId: character.id,
       formerNames: formerNames.sort((a, b) => b.length - a.length),
       // The full old name becomes the full new name; a bare first name becomes the new first name.
       newName: character.canonicalName,
+      ...(oldPronouns && newPronouns && oldPronouns !== newPronouns ? { oldPronouns, newPronouns } : {}),
     });
   }
   return changes;
@@ -107,7 +162,24 @@ const SWEPT: Array<keyof StoryIndex> = ["relationships", "locations", "items", "
 /** Applies renames across the index. Returns the same object when nothing changed. */
 export function applyIdentityChanges<T extends StoryIndex>(index: T, changes: IdentityChange[]): T {
   if (!changes.length) return index;
-  const rename = (text: string) => renameIn(text, changes);
+  const tidied = index.identityTidied ?? {};
+  // Pronouns get one full pass per renamed person; after that, only sentences that still had the old name.
+  const broad = changes.filter((change) => change.oldPronouns && tidied[change.characterId] !== change.newName);
+  const nameList = (id: EntityId) => {
+    const character = index.characters.find((c) => c.id === id);
+    return character ? [character.canonicalName, firstWord(character.canonicalName)] : [];
+  };
+  const others = (id: EntityId) =>
+    index.characters.filter((c) => c.id !== id).flatMap((c) => [c.canonicalName, firstWord(c.canonicalName), ...c.aliases]);
+  const rename = (text: string) => {
+    let out = renameIn(text, changes);
+    for (const change of changes) {
+      if (!change.oldPronouns || !change.newPronouns) continue;
+      if (out === text && !broad.includes(change)) continue;
+      out = fixPronounsNear(out, nameList(change.characterId), others(change.characterId), change.oldPronouns as "he" | "she", change.newPronouns as "he" | "she");
+    }
+    return out;
+  };
   const renamedIds = new Set(changes.map((c) => c.characterId));
   let changed = false;
   const next = { ...index } as unknown as Record<string, unknown>;
@@ -131,10 +203,14 @@ export function applyIdentityChanges<T extends StoryIndex>(index: T, changes: Id
       changed = true;
     }
   }
+  if (broad.length) {
+    next.identityTidied = { ...tidied, ...Object.fromEntries(broad.map((change) => [change.characterId, change.newName])) };
+    changed = true;
+  }
   return changed ? (next as unknown as T) : index;
 }
 
 /** Derives and applies in one go. */
-export function tidyIdentities<T extends StoryIndex>(index: T, sheets: Array<Pick<PlayerCharacter, "id" | "name">>): T {
+export function tidyIdentities<T extends StoryIndex>(index: T, sheets: Array<Pick<PlayerCharacter, "id" | "name"> & { pronouns?: string }>): T {
   return applyIdentityChanges(index, deriveIdentityChanges(index, sheets));
 }

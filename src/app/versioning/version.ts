@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.21.6";
+export const APP_VERSION = "4.21.7";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.21.7": {
+    title: "Her, not him",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "When someone's pronouns change in the story (he to she), other people's notes about them are fixed too: \"processed Lyra's allowance without waking him\" becomes \"her\". A pronoun only changes when her name is the nearest one before it, so \"Jason sent Lyra her allowance and finished his coffee\" keeps Jason's coffee his",
+      "Existing notes get one pass per story when you open it; after that, only sentences that still had the old name are touched, so new lines the story writes are left alone",
+    ],
+    knownIssues: ["Only he to she is swapped (\"her\" can mean him or his, so she to he isn't guessed); after \"and\" a pronoun is left as it is, since it's usually about someone else"],
+  },
   "4.21.6": {
     title: "Lyra, everywhere",
     releasedAt: "2026-12-15T00:00:00+00:00",

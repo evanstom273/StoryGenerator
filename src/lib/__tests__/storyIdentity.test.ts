@@ -56,3 +56,43 @@ describe("renames across the index", () => {
     expect(changes[0]!.formerNames).toEqual(["Jamie Diaz"]);
   });
 });
+
+describe("pronouns after a rename", () => {
+  const people = (developments: Record<string, string[]>) =>
+    ({
+      id: "i", storyId: "s", indexedMessageCount: 3, updatedAt: now, chapterSummaries: [], relationships: [],
+      characters: [
+        { id: "lyra", canonicalName: "Lyra Diaz", aliases: ["Jamie Diaz", "Jamie"], pronouns: "She/her", description: "", status: "", developments: [], provenance: [], updatedAt: now },
+        { id: "claude", canonicalName: "Claude", aliases: [], pronouns: "He/him", description: "", status: "", developments: developments.claude ?? [], provenance: [], updatedAt: now },
+        { id: "mike", canonicalName: "Mike", aliases: [], pronouns: "He/him", description: "", status: "", developments: developments.mike ?? [], provenance: [], updatedAt: now },
+        { id: "jason", canonicalName: "Jason Diaz", aliases: [], pronouns: "He/him", description: "", status: "", developments: developments.jason ?? [], provenance: [], updatedAt: now },
+      ],
+    }) as unknown as StoryIndex;
+  const sheets = [{ id: "lyra", name: "Jamie Diaz", pronouns: "He/him" }];
+
+  it("fixes the pronouns that follow her name, and leaves other people's alone", () => {
+    const index = people({
+      claude: ["Processed Lyra's $1,500 allowance without waking him, summarized his late-night servo coding session, and deferred an urgent call."],
+      mike: ["Reassured Laurent about his cooking and supported letting Lyra sleep in after his late-night robotics coding session."],
+      jason: ["Jason sent Lyra her allowance and finished his coffee.\nHe smiled."],
+    });
+    const next = tidyIdentities(index, sheets);
+    expect(next.characters[1]!.developments[0]).toBe("Processed Lyra's $1,500 allowance without waking her, summarized her late-night servo coding session, and deferred an urgent call.");
+    // Laurent's cooking stays his; the coding session after "Lyra" is hers.
+    expect(next.characters[2]!.developments[0]).toBe("Reassured Laurent about his cooking and supported letting Lyra sleep in after her late-night robotics coding session.");
+    // Jason's coffee is his, and the line break is kept.
+    expect(next.characters[3]!.developments[0]).toBe("Jason sent Lyra her allowance and finished his coffee.\nHe smiled.");
+    expect(next.identityTidied).toEqual({ lyra: "Lyra Diaz" });
+  });
+
+  it("does the full pass once; later, only sentences that still had her old name are touched", () => {
+    const done = tidyIdentities(people({}), sheets);
+    expect(tidyIdentities(done, sheets)).toBe(done);
+    // A sentence the AI writes later about someone else near her name isn't rewritten.
+    const later = { ...done, characters: done.characters.map((c) => (c.id === "jason" ? { ...c, developments: ["Hugged Lyra and he smiled."] } : c)) } as StoryIndex;
+    expect(tidyIdentities(later, sheets)).toBe(later);
+    // But a sentence that slipped in with her old name is renamed and fixed.
+    const slipped = { ...done, characters: done.characters.map((c) => (c.id === "mike" ? { ...c, developments: ["Corrected Jamie's stance when he dropped his guard."] } : c)) } as StoryIndex;
+    expect(tidyIdentities(slipped, sheets).characters[2]!.developments[0]).toBe("Corrected Lyra's stance when she dropped her guard.");
+  });
+});
