@@ -58,6 +58,10 @@ export interface IndexingExtractionCharacter {
     pronouns?: string;
   };
   description?: string;
+  /** The transcript explicitly corrected a fact in the description: replace it even if shorter. */
+  corrected?: boolean;
+  /** Aliases that are no longer true (a former title the story has corrected). */
+  dropAliases?: string[];
   status?: string;
   developments?: string[];
 }
@@ -410,6 +414,10 @@ export function parseAndValidateIndexingExtraction(
               }
             : undefined,
         description: typeof c.description === "string" ? c.description.trim() : "",
+        ...(c.corrected === true ? { corrected: true } : {}),
+        ...(Array.isArray(c.dropAliases)
+          ? { dropAliases: c.dropAliases.filter((a): a is string => typeof a === "string" && Boolean(a.trim())).map((a) => a.trim()) }
+          : {}),
         status: typeof c.status === "string" ? c.status.trim() : "",
         developments: Array.isArray(c.developments)
           ? c.developments.filter((d): d is string => typeof d === "string" && Boolean(d.trim()))
@@ -652,6 +660,8 @@ export function buildIndexingPrompt(params: {
     "- The transcript is authoritative. The index is derived narrative memory.",
     "- The player character sheet is the INITIAL identity baseline. Do not casually overwrite core profile facts, but the transcript may explicitly establish a later preferred name or pronouns.",
     "- STABLE CHARACTER IDENTITY: If a character is referred to by a nickname, alias, title, former name, or newly chosen name, resolve them to the SAME canonical character record rather than creating a duplicate person.",
+    "- CORRECTIONS: when the transcript (especially a Director note) states something that contradicts a character's existing description (they don't work there, they retired years ago, they're older), rewrite the description without the contradicted fact, set corrected true, and put any title that's no longer true in dropAliases.",
+    "- SHARED SCENES: when two characters who already have a relationship share a scene in the new messages (talk to each other, react to each other, act together), include that relationship with an updated state and a short development, even for a small moment. A state of \"Not yet seen together\" must be replaced the first time they share a scene.",
     "- IDENTITY EVOLUTION: Only when the transcript explicitly establishes that a character now uses a different name and/or pronouns, return identityUpdate for that existing character. Never infer an identity change from a nickname, disguise, title, typo, or one-off form of address.",
     "- When identityUpdate is present, use the character's CURRENT preferred name and pronouns throughout character and relationship text. Keep former names as aliases.",
     "- If matching an existing character listed below, specify their existing ID in matchedId.",
@@ -666,9 +676,9 @@ export function buildIndexingPrompt(params: {
           "- 'Canonize conservatively' applies to inferences drawn from the transcript, not to facts the Story Setup states. Do not downgrade a stated relationship into a vaguer one because a scene has not restated it.",
           "- STARTING CAST: characters with a sheet in the Story Setup are already in the character list above (some marked \"Not yet appeared\"). Also create a character record for anyone the Story Setup sheets NAME with a stated role or tie (parent, sibling, partner, child, best friend, boss, roommate), using their full name, with status \"Not yet appeared\" if they haven't been in the transcript yet. Don't add any other canon characters until the transcript brings them in.",
           "- When a character with status \"Not yet appeared\" appears in the transcript, set their status to what's true now.",
-          "- For the player, the sheeted characters and everyone the sheets name, record relationships established by the Story Setup with their specific nature (for example 'father and son', 'mother and son', 'married partners', 'family chef and household'), never vague labels such as 'guardian dynamic', 'household member', or 'household authority figure'. Use Story Setup roles in character descriptions.",
+          "- Record a relationship for EVERY pair the Story Setup describes or clearly implies, between any two of the player, the sheeted characters and everyone the sheets name, not only pairs that include the player (two staff members who are close friends or rivals count too). Give each its specific nature (for example 'father and son', 'married partners', 'family chef and household', 'friendly rivals over the morning espresso'), never vague labels such as 'guardian dynamic', 'household member', or 'household authority figure'. A canon character without a sheet (a parent, a spouse) gets relationships inferred from the sheets that describe them. Use Story Setup roles in character descriptions.",
           "- When a transcript character matches a Story Setup sheet or a well-known canon character, use their full name (for example from the sheet) as the canonical name and keep the short name as an alias.",
-          "- Record those Story Setup relationships even before a scene has them together; until one does, set state to \"Not yet seen together\" and leave developments empty.",
+          "- Record those Story Setup relationships even before a scene has them together: set state to how they are with each other according to the Story Setup (\"close and bantering\", \"warm, big-sister and younger-brother\"), and leave developments empty until a scene adds one.",
           "",
         ]
       : []),
@@ -800,6 +810,8 @@ export function buildIndexingPrompt(params: {
     '      "pronouns": "Current pronouns if established in the story, otherwise omit",',
     '      "identityUpdate": { "name": "New current preferred display name ONLY if explicitly established, otherwise omit", "pronouns": "New current pronouns ONLY if explicitly established, otherwise omit" },',
     '      "description": "Established character information, role, traits grounded in story using current preferred name/pronouns",',
+    '      "corrected": "true ONLY when the transcript explicitly corrects a fact in their existing description; then description is the full corrected description. Otherwise omit",',
+    '      "dropAliases": ["aliases or titles the story has made untrue (e.g. a job title they no longer hold); otherwise omit"],',
     '      "status": "Current status/state at this point in the story (condition, location, current activity)",',
     '      "developments": ["Only materially new character developments from these new messages; when extending existing memory, emit only the novel delta and do not restate already-indexed facts"]',
     "    }",
@@ -1050,9 +1062,13 @@ export function applyExtractionToIndex(params: {
         existing.pronouns = extracted.pronouns.trim();
       }
 
-      // An explicit identity update may legitimately produce a shorter rewritten description.
-      if (extracted.description && (extracted.identityUpdate || extracted.description.length > existing.description.length)) {
+      // An explicit identity update or a correction from the story may legitimately produce a shorter description.
+      if (extracted.description && (extracted.identityUpdate || extracted.corrected || extracted.description.length > existing.description.length)) {
         existing.description = extracted.description;
+      }
+      if (extracted.dropAliases?.length) {
+        const drop = new Set(extracted.dropAliases.map(normalizeNameKey));
+        existing.aliases = existing.aliases.filter((alias) => !drop.has(normalizeNameKey(alias)));
       }
       if (extracted.status) {
         existing.status = extracted.status;

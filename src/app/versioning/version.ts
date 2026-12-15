@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.21.4";
+export const APP_VERSION = "4.21.5";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.21.5": {
+    title: "The whole household",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "The index starts with a relationship for every pair the character sheets describe, not only the ones involving your character: two staff who are close friends or rivals get one too, and a canon character without a sheet gets relationships from what the sheets say about them",
+      "Starting relationships say how the pair are with each other (\"close and bantering\") instead of \"Not yet seen together\"",
+      "Characters who share a scene get their relationship updated, even for a small moment. A leftover \"Not yet seen together\" is replaced the first time they're in a scene together",
+      "When the story corrects something about a character (\"Rosa has been a stay-at-home mum since Jamie was born\"), their description is rewritten to match, and a title that's no longer true (\"Detective Rosa Diaz\") is dropped",
+    ],
+    knownIssues: ["Rebuild the index in Story State to apply this to chapters already indexed"],
+  },
   "4.21.4": {
     title: "Regenerate past the note",
     releasedAt: "2026-12-15T00:00:00+00:00",

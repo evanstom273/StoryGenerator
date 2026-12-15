@@ -481,3 +481,32 @@ describe("hand-made nicknames", () => {
     expect(result.relationships[0]!.manualNicknames).toEqual(['Jamie calls Mac "M"', 'Mac calls Jamie "Jay"']);
   });
 });
+
+describe("corrections from the story", () => {
+  it("a correction replaces a description even when shorter, and drops a title that's no longer true", () => {
+    const rosa = {
+      id: "rosa", canonicalName: "Rosa Diaz", aliases: ["Detective Rosa Diaz", "Rosa"],
+      description: "Detective Rosa Diaz is Jason Diaz's wife and Jamie Diaz's mother. Known for her formidable instincts, physical toughness and fierce protectiveness.",
+      status: "Not yet appeared", developments: [], provenance: [], updatedAt: now,
+    };
+    const base = { id: "i", storyId: "s1", chapterSummaries: [], characters: [rosa], relationships: [], indexedMessageCount: 0, updatedAt: now } as unknown as StoryIndex;
+    const extraction = parseAndValidateIndexingExtraction(JSON.stringify({
+      chapterSummary: "x",
+      characters: [{ name: "Rosa Diaz", matchedId: "rosa", description: "Former NYPD detective, Jason's wife and Jamie's mother; a stay-at-home mum since Jamie was born.", corrected: true, dropAliases: ["Detective Rosa Diaz"] }],
+    }));
+    const next = applyExtractionToIndex({ extraction, existingIndex: base, storyId: "s1", chapterLabel: "Chapter I", messageIds: ["m1"], playerCharacter: { id: "jamie", name: "Jamie Diaz" } as PlayerCharacter });
+    const updated = next.characters.find((c) => c.id === "rosa")!;
+    expect(updated.description).toContain("stay-at-home mum");
+    expect(updated.aliases).toEqual(["Rosa"]);
+  });
+
+  it("the setup rules ask for every pair, with a real starting state, and for shared scenes to update them", () => {
+    const prompt = buildIndexingPrompt({
+      storyTitle: "T", playerCharacter: { id: "jamie", name: "Jamie Diaz" } as PlayerCharacter, chapterLabel: "Chapter I",
+      existingChapterSummary: null, existingCharacters: [], existingRelationships: [], newMessages: [], setupContext: "Sheets…",
+    } as never);
+    expect(prompt).toContain("EVERY pair the Story Setup describes");
+    expect(prompt).not.toContain('set state to \\"Not yet seen together\\"');
+    expect(prompt).toContain("must be replaced the first time they share a scene");
+  });
+});
