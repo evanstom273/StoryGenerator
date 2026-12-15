@@ -28,47 +28,94 @@ function pronounSet(pronouns: string | undefined): "he" | "she" | undefined {
   return first === "he" || first === "she" ? first : undefined;
 }
 
-const PRONOUNS = {
-  he: { subject: "he", object: "him", possessive: "his", reflexive: "himself" },
-  she: { subject: "she", object: "her", possessive: "her", reflexive: "herself" },
-} as const;
 
-/**
- * Swaps someone's old pronouns for their new ones, but only where the nearest name before the
- * pronoun in the same sentence is theirs: "processed Lyra's allowance without waking him" becomes
- * "her", while "Jason finished his coffee" is left alone.
- */
-export function fixPronounsNear(text: string, theirNames: string[], otherNames: string[], from: "he" | "she", to: "he" | "she"): string {
-  const old = PRONOUNS[from];
-  const next = PRONOUNS[to];
-  // "her" is both object and possessive, so she -> he can't tell him from his: only he -> she is swapped.
-  if (from !== "he") return text;
-  const swap: Record<string, string> = { [old.subject]: next.subject, [old.object]: next.object, [old.possessive]: next.possessive, [old.reflexive]: next.reflexive };
+/** Where a pronoun can't be about her: a new clause (comma, "and", ";", who/whom/which/that) starts between. */
+const CLAUSE_BREAK = /,(?=\s)|;|\band\b|\b(who|whom|whose|which|that)\b/i;
+
+interface NameMark {
+  at: number;
+  end: number;
+  mine: boolean;
+  /** "Lyra's": the name is a possessive, not the person doing something. */
+  possessive: boolean;
+}
+
+function nameMarks(sentence: string, theirNames: string[], otherNames: string[]): NameMark[] {
   const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const marks: NameMark[] = [];
   const names = [...theirNames.map((n) => ({ n, mine: true })), ...otherNames.map((n) => ({ n, mine: false }))].filter((x) => x.n.trim());
-  // Split keeping the spaces between sentences, so untouched text comes back exactly as it was.
+  for (const { n, mine } of names) {
+    const re = new RegExp(`\\b${escape(n)}\\b`, "gi");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(sentence))) {
+      const end = m.index + m[0].length;
+      marks.push({ at: m.index, end, mine, possessive: /^['’]s\b/.test(sentence.slice(end)) });
+    }
+  }
+  return marks;
+}
+
+/** Runs fn over each sentence, keeping the spaces between them exactly as they were. */
+function eachSentence(text: string, fn: (sentence: string) => string): string {
   return text
     .split(/((?<=[.!?])\s+)/)
-    .map((sentence) => {
-      if (!sentence.trim()) return sentence;
-      const marks: Array<{ at: number; end: number; mine: boolean }> = [];
-      for (const { n, mine } of names) {
-        const re = new RegExp(`\\b${escape(n)}\\b`, "gi");
-        let m: RegExpExecArray | null;
-        while ((m = re.exec(sentence))) marks.push({ at: m.index, end: m.index + m[0].length, mine });
-      }
-      if (!marks.some((mark) => mark.mine)) return sentence;
-      return sentence.replace(/\b(he|him|his|himself)\b/gi, (word, _w, offset: number) => {
-        const before = marks.filter((mark) => mark.at < offset).sort((a, b) => b.at - a.at)[0];
-        if (!before?.mine) return word;
-        // "…sent Lyra her allowance and finished his coffee": after "and" or ";" it's usually the
-        // sentence's subject again, not her, so leave it.
-        if (/\band\b|;/i.test(sentence.slice(before.end, offset))) return word;
-        const replacement = swap[word.toLowerCase()] ?? word;
-        return word[0] === word[0]!.toUpperCase() ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : replacement;
-      });
-    })
+    .map((sentence) => (sentence.trim() ? fn(sentence) : sentence))
     .join("");
+}
+
+const matchCase = (word: string, replacement: string) =>
+  word[0] === word[0]!.toUpperCase() ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : replacement;
+
+/**
+ * Swaps someone's old pronouns (he/him/his) for she/her where the grammar says they're about her:
+ * - "his" right after her name in the same clause: "letting Lyra sleep in after her late-night session";
+ * - "him"/"he" right after "Lyra's" in the same clause: "processed Lyra's allowance without waking her".
+ * Never across a new clause (comma, "and", who/whom/which/that), never "himself" (that's whoever the
+ * clause is about), and never "him" after her name as the one doing something ("which Lyra uses
+ * alongside him" is someone else).
+ */
+export function fixPronounsNear(text: string, theirNames: string[], otherNames: string[], from: "he" | "she", to: "he" | "she"): string {
+  // "her" is both object and possessive, so she -> he can't tell him from his: only he -> she is swapped.
+  if (from !== "he" || to !== "she") return text;
+  return eachSentence(text, (sentence) => {
+    const marks = nameMarks(sentence, theirNames, otherNames);
+    if (!marks.some((mark) => mark.mine)) return sentence;
+    return sentence.replace(/\b(he|him|his)\b/gi, (word, _w, offset: number) => {
+      const before = marks.filter((mark) => mark.at < offset).sort((a, b) => b.at - a.at)[0];
+      if (!before?.mine || CLAUSE_BREAK.test(sentence.slice(before.end, offset))) return word;
+      const lower = word.toLowerCase();
+      if (lower === "his") return matchCase(word, "her");
+      if (!before.possessive) return word;
+      return matchCase(word, lower === "he" ? "she" : "her");
+    });
+  });
+}
+
+/**
+ * Puts back he/him/himself where an earlier, looser sweep (4.21.7) made them "she/her/herself" even
+ * though the grammar rules her out. ownerHe: the person the text is about (or the room's owner) is he.
+ */
+export function repairLooseSwaps(text: string, theirNames: string[], otherNames: string[]): string {
+  return eachSentence(text, (sentence) => {
+    const marks = nameMarks(sentence, theirNames, otherNames);
+    if (!marks.some((mark) => mark.mine)) return sentence;
+    return sentence.replace(/\b(herself|she|her)\b/gi, (word, _w, offset: number) => {
+      const before = marks.filter((mark) => mark.at < offset).sort((a, b) => b.at - a.at)[0];
+      if (!before?.mine) return word;
+      const lower = word.toLowerCase();
+      const between = sentence.slice(before.end, offset);
+      // "Came up to Lyra's bedroom, caught herself": a reflexive is about the one doing it, not Lyra's.
+      if (lower === "herself" && before.possessive) return matchCase(word, "himself");
+      // "…Lyra Diaz, whom she encourages": the relative clause is about the main subject.
+      if (lower === "she" && /\b(who|whom)\s*$/i.test(between)) return matchCase(word, "he");
+      // "…which Lyra regularly uses alongside her.": her as the one using it, so "her" is someone else.
+      if (lower === "her" && !before.possessive && /\b(which|that|who|whom)\s+$/i.test(sentence.slice(Math.max(0, before.at - 12), before.at))) {
+        const after = sentence.slice(offset + word.length);
+        if (/^\s*([.,;!?]|$)/.test(after)) return matchCase(word, "him");
+      }
+      return word;
+    });
+  });
 }
 
 export function deriveIdentityChanges(
@@ -164,15 +211,23 @@ export function applyIdentityChanges<T extends StoryIndex>(index: T, changes: Id
   if (!changes.length) return index;
   const tidied = index.identityTidied ?? {};
   // Pronouns get one full pass per renamed person; after that, only sentences that still had the old name.
-  const broad = changes.filter((change) => change.oldPronouns && tidied[change.characterId] !== change.newName);
+  const doneFor = (change: IdentityChange) => tidied[change.characterId] ?? "";
+  const broad = changes.filter((change) => change.oldPronouns && !doneFor(change).startsWith(change.newName));
+  // Indexes swept by 4.21.7's looser rule get a one-off repair where the grammar rules her out.
+  const repair = changes.filter((change) => change.oldPronouns === "he" && doneFor(change) === change.newName);
   const nameList = (id: EntityId) => {
     const character = index.characters.find((c) => c.id === id);
     return character ? [character.canonicalName, firstWord(character.canonicalName)] : [];
   };
   const others = (id: EntityId) =>
     index.characters.filter((c) => c.id !== id).flatMap((c) => [c.canonicalName, firstWord(c.canonicalName), ...c.aliases]);
-  const rename = (text: string) => {
+  const heIds = new Set(index.characters.filter((c) => pronounSet(c.pronouns) === "he").map((c) => c.id));
+  /** ownerIsHe: the entry (or room) the text belongs to is about someone who's he/him. */
+  const rename = (text: string, ownerIsHe = false) => {
     let out = renameIn(text, changes);
+    if (ownerIsHe) {
+      for (const change of repair) out = repairLooseSwaps(out, nameList(change.characterId), others(change.characterId));
+    }
     for (const change of changes) {
       if (!change.oldPronouns || !change.newPronouns) continue;
       if (out === text && !broad.includes(change)) continue;
@@ -185,7 +240,8 @@ export function applyIdentityChanges<T extends StoryIndex>(index: T, changes: Id
   const next = { ...index } as unknown as Record<string, unknown>;
   // Characters: everyone's prose, but the renamed person keeps their old names as aliases (for matching).
   const characters = index.characters.map((character) => {
-    const mapped = mapStrings({ description: character.description, status: character.status, developments: character.developments }, rename);
+    const ownerIsHe = heIds.has(character.id);
+    const mapped = mapStrings({ description: character.description, status: character.status, developments: character.developments }, (text) => rename(text, ownerIsHe));
     const aliases = renamedIds.has(character.id) ? character.aliases : mapStrings(character.aliases, rename);
     if (mapped.description === character.description && mapped.status === character.status && mapped.developments === character.developments && aliases === character.aliases) {
       return character;
@@ -194,17 +250,34 @@ export function applyIdentityChanges<T extends StoryIndex>(index: T, changes: Id
     return { ...character, ...mapped, aliases };
   });
   if (changed) next.characters = characters;
+  const ownerIsHeByName = (owner: unknown) =>
+    typeof owner === "string" && index.characters.some((c) => heIds.has(c.id) && normalizeNameKey(c.canonicalName) === normalizeNameKey(owner));
   for (const key of SWEPT) {
     const value = index[key];
     if (!value) continue;
-    const mapped = mapStrings(value, rename);
+    // Rooms and belongings are written about their owner; everything else gets no repair.
+    const mapped =
+      key === "locations" && repair.length
+        ? (value as NonNullable<StoryIndex["locations"]>).map((place) => {
+            const shell = { ...place, rooms: undefined };
+            const base = mapStrings(shell, (text) => rename(text));
+            const rooms = place.rooms?.map((room) => mapStrings(room, (text) => rename(text, ownerIsHeByName(room.owner))));
+            const changedRooms = rooms?.some((room, at) => room !== place.rooms![at]);
+            if (base === shell && !changedRooms) return place;
+            const { rooms: _drop, ...rest } = base;
+            return { ...place, ...rest, ...(place.rooms ? { rooms: changedRooms ? rooms : place.rooms } : {}) };
+          })
+        : key === "items" && repair.length
+          ? (value as NonNullable<StoryIndex["items"]>).map((item) => mapStrings(item, (text) => rename(text, ownerIsHeByName(item.owner))))
+          : mapStrings(value, (text) => rename(text));
     if (mapped !== value) {
       next[key] = mapped;
       changed = true;
     }
   }
-  if (broad.length) {
-    next.identityTidied = { ...tidied, ...Object.fromEntries(broad.map((change) => [change.characterId, change.newName])) };
+  if (broad.length || repair.length) {
+    // "|2": swept (or repaired) with the stricter rule, so neither runs again.
+    next.identityTidied = { ...tidied, ...Object.fromEntries([...broad, ...repair].map((change) => [change.characterId, `${change.newName}|2`])) };
     changed = true;
   }
   return changed ? (next as unknown as T) : index;

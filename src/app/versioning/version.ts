@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.21.7";
+export const APP_VERSION = "4.21.8";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.21.8": {
+    title: "Himself",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "The pronoun fix after a rename is stricter: it only changes a pronoun when the grammar says it's hers (\"waking him\" right after \"Lyra's allowance\", \"after his session\" right after \"letting Lyra sleep in\"). Never across a comma, \"and\" or who/whom/which/that, never \"himself\", and never \"him\" when she's the one doing something",
+      "Puts back what 4.21.7 got wrong, once, when you open the story: \"caught herself\" back to \"himself\" in Jason's notes, \"whom she encourages\" back to \"he\" in Laurent's, and \"uses alongside her\" back to \"him\" for Jason's workshop",
+    ],
+    knownIssues: [],
+  },
   "4.21.7": {
     title: "Her, not him",
     releasedAt: "2026-12-15T00:00:00+00:00",

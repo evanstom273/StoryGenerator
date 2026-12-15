@@ -77,12 +77,13 @@ describe("pronouns after a rename", () => {
       jason: ["Jason sent Lyra her allowance and finished his coffee.\nHe smiled."],
     });
     const next = tidyIdentities(index, sheets);
-    expect(next.characters[1]!.developments[0]).toBe("Processed Lyra's $1,500 allowance without waking her, summarized her late-night servo coding session, and deferred an urgent call.");
+    // After the comma it's a new action of Claude's, so the stricter rule leaves that one.
+    expect(next.characters[1]!.developments[0]).toBe("Processed Lyra's $1,500 allowance without waking her, summarized his late-night servo coding session, and deferred an urgent call.");
     // Laurent's cooking stays his; the coding session after "Lyra" is hers.
     expect(next.characters[2]!.developments[0]).toBe("Reassured Laurent about his cooking and supported letting Lyra sleep in after her late-night robotics coding session.");
     // Jason's coffee is his, and the line break is kept.
     expect(next.characters[3]!.developments[0]).toBe("Jason sent Lyra her allowance and finished his coffee.\nHe smiled.");
-    expect(next.identityTidied).toEqual({ lyra: "Lyra Diaz" });
+    expect(next.identityTidied).toEqual({ lyra: "Lyra Diaz|2" });
   });
 
   it("does the full pass once; later, only sentences that still had her old name are touched", () => {
@@ -94,5 +95,51 @@ describe("pronouns after a rename", () => {
     // But a sentence that slipped in with her old name is renamed and fixed.
     const slipped = { ...done, characters: done.characters.map((c) => (c.id === "mike" ? { ...c, developments: ["Corrected Jamie's stance when he dropped his guard."] } : c)) } as StoryIndex;
     expect(tidyIdentities(slipped, sheets).characters[2]!.developments[0]).toBe("Corrected Lyra's stance when she dropped her guard.");
+  });
+});
+
+describe("the stricter rule and the one-off repair", () => {
+  const lyra = { id: "lyra", canonicalName: "Lyra Diaz", aliases: ["Jamie Diaz", "Jamie"], pronouns: "She/her", description: "", status: "", developments: [], provenance: [], updatedAt: now };
+  const he = (id: string, name: string, extra: object = {}) => ({ id, canonicalName: name, aliases: [], pronouns: "He/him", description: "", status: "", developments: [], provenance: [], updatedAt: now, ...extra });
+  const sheets = [{ id: "lyra", name: "Jamie Diaz", pronouns: "He/him" }];
+
+  it("never turns a pronoun that can't be hers", () => {
+    const index = {
+      id: "i", storyId: "s", indexedMessageCount: 1, updatedAt: now, chapterSummaries: [], relationships: [],
+      characters: [
+        lyra,
+        he("jason", "Jason Diaz", { developments: ["Came up to Lyra's bedroom, caught himself on her old name, and apologized."] }),
+        he("laurent", "Laurent", { description: "Particularly fond of their daughter Lyra Diaz, whom he encourages to cook." }),
+      ],
+      locations: [{ id: "e", name: "Estate", aliases: [], description: "", associations: [], status: "current", developments: [], provenance: [], updatedAt: now,
+        rooms: [{ id: "w", name: "Workshop", aliases: [], owner: "Jason Diaz", description: "Belonging to Jason, which Lyra regularly uses alongside him.", moments: [], developments: [], provenance: [], updatedAt: now }] }],
+    } as unknown as StoryIndex;
+    const next = tidyIdentities(index, sheets);
+    expect(next.characters[1]!.developments[0]).toBe("Came up to Lyra's bedroom, caught himself on her old name, and apologized.");
+    expect(next.characters[2]!.description).toBe("Particularly fond of their daughter Lyra Diaz, whom he encourages to cook.");
+    expect(next.locations![0]!.rooms![0]!.description).toBe("Belonging to Jason, which Lyra regularly uses alongside him.");
+  });
+
+  it("puts back what the looser 4.21.7 sweep got wrong, once", () => {
+    const swept = {
+      id: "i", storyId: "s", indexedMessageCount: 1, updatedAt: now, chapterSummaries: [], relationships: [],
+      identityTidied: { lyra: "Lyra Diaz" },
+      characters: [
+        lyra,
+        he("jason", "Jason Diaz", { developments: ["Came up to Lyra's bedroom, caught herself on her old name to address her as Lyra, and apologized sincerely."] }),
+        he("laurent", "Laurent", { description: "He is particularly fond of their fifteen-year-old daughter Lyra Diaz, whom she encourages to explore cooking." }),
+        he("claude", "Claude", { developments: ["Processed Lyra's $1,500 allowance without waking her, summarized her late-night servo coding session."] }),
+      ],
+      locations: [{ id: "e", name: "Estate", aliases: [], description: "", associations: [], status: "current", developments: [], provenance: [], updatedAt: now,
+        rooms: [{ id: "w", name: "Engineering and robotics workshop", aliases: [], owner: "Jason Diaz", description: "Second floor workshop belonging to Jason, which Lyra regularly uses alongside her.", moments: [], developments: [], provenance: [], updatedAt: now }] }],
+    } as unknown as StoryIndex;
+    const next = tidyIdentities(swept, sheets);
+    expect(next.characters[1]!.developments[0]).toBe("Came up to Lyra's bedroom, caught himself on her old name to address her as Lyra, and apologized sincerely.");
+    expect(next.characters[2]!.description).toBe("He is particularly fond of their fifteen-year-old daughter Lyra Diaz, whom he encourages to explore cooking.");
+    expect(next.locations![0]!.rooms![0]!.description).toBe("Second floor workshop belonging to Jason, which Lyra regularly uses alongside him.");
+    // The right ones stay right.
+    expect(next.characters[3]!.developments[0]).toBe("Processed Lyra's $1,500 allowance without waking her, summarized her late-night servo coding session.");
+    expect(next.identityTidied).toEqual({ lyra: "Lyra Diaz|2" });
+    expect(tidyIdentities(next, sheets)).toBe(next);
   });
 });
