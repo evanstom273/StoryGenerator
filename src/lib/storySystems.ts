@@ -619,7 +619,13 @@ export const betKey = (bet: Pick<StoryIndexBet, "name" | "parties">) =>
 
 export function walletFor(wallets: StoryWallet[], person: string | undefined): StoryWallet | undefined {
   if (!person) return undefined;
-  return wallets.find((w) => nameKey(w.name) === nameKey(person)) ?? wallets.find((w) => samePerson(w.name, person));
+  const exact = wallets.find((w) => nameKey(w.name) === nameKey(person)) ?? wallets.find((w) => samePerson(w.name, person));
+  if (exact) return exact;
+  // "Mia's savings account", "Rosa's personal account": their own personal one first.
+  const first = nameKey(person).split(" ")[0];
+  if (!first) return undefined;
+  const theirs = wallets.filter((w) => nameKey(w.name).startsWith(`${first}s `));
+  return theirs.find((w) => /\b(personal|wallet|cash|spending|pocket)\b/i.test(w.name)) ?? theirs[0];
 }
 
 /**

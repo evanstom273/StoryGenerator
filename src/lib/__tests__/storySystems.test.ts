@@ -334,6 +334,22 @@ describe("texts follow the transcript", () => {
     expect(kept.chats[0]!.messages[0]).toMatchObject({ messageRevision: 1, quoted: true });
   });
 
+  it("finds wallets named for their owner ('Mia's savings account')", async () => {
+    const { walletFor } = await import("../storySystems");
+    const wallets = [
+      { id: "j", name: "Jamie Sullivan", balance: 0, isPlayer: true },
+      { id: "rs", name: "Rosa’s savings pot", balance: 0 },
+      { id: "rp", name: "Rosa's personal account", balance: 0 },
+      { id: "joint", name: "Joint savings account", balance: 0 },
+      { id: "m", name: "Mia's savings account", balance: 0 },
+    ];
+    expect(walletFor(wallets, "Jamie")?.id).toBe("j");
+    expect(walletFor(wallets, "Mia")?.id).toBe("m");
+    expect(walletFor(wallets, "Mia Sullivan-Diaz")?.id).toBe("m");
+    expect(walletFor(wallets, "Rosa Diaz")?.id).toBe("rp");
+    expect(walletFor(wallets, "Charles")).toBeUndefined();
+  });
+
   it("leaves a regenerated reply's own texts out of the story prompt", async () => {
     const { withoutTextsFrom, formatSystemsForStoryAI } = await import("../storySystems");
     const index = {
