@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.21.2";
+export const APP_VERSION = "4.21.3";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.21.3": {
+    title: "Bulk import",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    added: [
+      "Import Item (Settings → Data) takes several files at once, or a .zip like the bulk exports, so a whole set of character sheets (or stories, or universes) comes in one go. It says how many came in and which files it skipped and why",
+    ],
+    knownIssues: [],
+  },
   "4.21.2": {
     title: "The roll counts",
     releasedAt: "2026-12-15T00:00:00+00:00",

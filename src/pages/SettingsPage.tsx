@@ -1,3 +1,4 @@
+import { describeImportResult, readImportFiles } from "../lib/bulkImport";
 import { useEffect, useMemo, useState } from "react";
 import { CharacterPreviewButton } from "../components/characters/CharacterSheetPreview";
 import { CharacterVariantList } from "../components/characters/CharacterVariantList";
@@ -260,7 +261,7 @@ export function SettingsPage() {
   const [itemImportType, setItemImportType] = useState<
     "universe" | "playerCharacter" | "story"
   >("story");
-  const [itemImportFile, setItemImportFile] = useState<File | null>(null);
+  const [itemImportFiles, setItemImportFiles] = useState<File[]>([]);
   const [itemImportUniverseId, setItemImportUniverseId] = useState<string>("");
   const [itemImportStatus, setItemImportStatus] = useState<string | null>(null);
   const [itemImportError, setItemImportError] = useState<string | null>(null);
@@ -573,56 +574,48 @@ export function SettingsPage() {
     setItemImportError(null);
 
     try {
-      if (!itemImportFile) {
-        throw new Error("Select a JSON file first.");
+      if (!itemImportFiles.length) {
+        throw new Error("Select a JSON or zip file first.");
+      }
+      if (itemImportType === "playerCharacter" && !itemImportUniverseId) {
+        throw new Error("Select a target universe first.");
       }
 
-      const text = await readSelectedFileAsText(itemImportFile);
-      const parsed = JSON.parse(text);
-
-      if (itemImportType === "universe") {
-        if (
-          parsed?.exportVersion !== 1 ||
-          (parsed?.type !== "universe" && parsed?.type !== "universe_pack")
-        ) {
-          throw new Error("This file is not a supported universe export.");
+      // Several files, zips (like the bulk exports) and JSON arrays all work.
+      const { documents, problems } = readImportFiles(
+        await Promise.all(itemImportFiles.map(async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }))),
+      );
+      let imported = 0;
+      for (const { source, data } of documents) {
+        const parsed = data as Record<string, unknown> | null;
+        try {
+          if (itemImportType === "universe") {
+            if (parsed?.exportVersion !== 1 || (parsed?.type !== "universe" && parsed?.type !== "universe_pack")) {
+              throw new Error("not a universe export");
+            }
+            await importUniverseExport(parsed as never);
+          } else if (itemImportType === "playerCharacter") {
+            if (parsed?.exportVersion !== 1 || parsed?.type !== "playerCharacter") {
+              throw new Error("not a character export");
+            }
+            await importPlayerCharacterExport(parsed as never, { universeId: itemImportUniverseId });
+          } else {
+            const hasStoryBundle =
+              parsed && typeof parsed.exportedAt === "string" && parsed.story && parsed.universe && parsed.playerCharacter && Array.isArray(parsed.messages);
+            if (!hasStoryBundle) throw new Error("not a story export");
+            await importStoryExport(parsed as never);
+          }
+          imported += 1;
+        } catch (error) {
+          problems.push({ source, reason: error instanceof Error ? error.message : "couldn't be imported" });
         }
-
-        const result = await importUniverseExport(parsed);
-        setItemImportStatus(`Universe imported. (${result.universeId})`);
-        return;
       }
 
-      if (itemImportType === "playerCharacter") {
-        if (parsed?.exportVersion !== 1 || parsed?.type !== "playerCharacter") {
-          throw new Error("This file is not a supported player character export.");
-        }
-
-        if (!itemImportUniverseId) {
-          throw new Error("Select a target universe first.");
-        }
-
-        const result = await importPlayerCharacterExport(parsed, {
-          universeId: itemImportUniverseId,
-        });
-        setItemImportStatus(`Player character imported. (${result.characterId})`);
-        return;
-      }
-
-      const hasStoryBundle =
-        parsed &&
-        typeof parsed.exportedAt === "string" &&
-        parsed.story &&
-        parsed.universe &&
-        parsed.playerCharacter &&
-        Array.isArray(parsed.messages);
-
-      if (!hasStoryBundle) {
-        throw new Error("This file is not a supported story export.");
-      }
-
-      const result = await importStoryExport(parsed);
-      setItemImportStatus(`Story imported. (${result.storyId})`);
+      const nouns: [string, string] =
+        itemImportType === "universe" ? ["universe", "universes"] : itemImportType === "playerCharacter" ? ["character sheet", "character sheets"] : ["story", "stories"];
+      const summary = describeImportResult(imported, nouns, problems);
+      if (imported) setItemImportStatus(summary);
+      else setItemImportError(summary);
     } catch (error) {
       setItemImportError(error instanceof Error ? error.message : "Unable to import item.");
     }
@@ -1382,9 +1375,14 @@ export function SettingsPage() {
               <input
                 type="file"
                 className="block w-full text-sm text-ink-muted file:mr-3 file:rounded-[8px] file:border-0 file:bg-white/[0.06] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-ink hover:file:bg-white/[0.09]"
-                onChange={(event) => setItemImportFile(event.target.files?.[0] ?? null)}
+                multiple
+                accept=".json,.zip,application/json,application/zip"
+                onChange={(event) => setItemImportFiles(Array.from(event.target.files ?? []))}
               />
-              <div className="text-[11px] text-ink-muted">Imports always create new IDs and never overwrite existing data.</div>
+              <div className="text-[11px] text-ink-muted">
+                Pick one file or several at once, or a .zip (like the bulk exports). Imports always create new IDs and never overwrite existing data.
+                {itemImportFiles.length > 1 ? ` ${itemImportFiles.length} files picked.` : ""}
+              </div>
               {itemImportType === "playerCharacter" ? (
                 <Field
                   label="Target Universe"
@@ -1395,7 +1393,7 @@ export function SettingsPage() {
                   </SelectInput>
                 </Field>
               ) : null}
-              <Button variant="secondary" onClick={handleImportItem} disabled={!itemImportFile || (itemImportType === "playerCharacter" && !universes.length)}>
+              <Button variant="secondary" onClick={handleImportItem} disabled={!itemImportFiles.length || (itemImportType === "playerCharacter" && !universes.length)}>
                 Import
               </Button>
               {itemImportStatus ? <div className="rounded-[8px] border border-emerald-400/20 bg-emerald-400/10 px-3.5 py-3 text-sm text-emerald-200">{itemImportStatus}</div> : null}
