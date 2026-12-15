@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.21.3";
+export const APP_VERSION = "4.21.4";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.21.4": {
+    title: "Regenerate past the note",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "Regenerate works when a \"Money:\" note sits between your turn and the reply (scheduled payments that ran when your turn moved the day). It used to say there was no user message to answer",
+    ],
+    knownIssues: [],
+  },
   "4.21.3": {
     title: "Bulk import",
     releasedAt: "2026-12-15T00:00:00+00:00",
