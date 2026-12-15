@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.18.1";
+export const APP_VERSION = "4.18.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.18.2": {
+    title: "Mia's savings account",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "Bet payouts find wallets named for their owner, like \"Mia's savings account\" or \"Rosa's personal account\". Before, a bet between people with wallets named like that settled without any money moving. Someone with several gets it in their personal account or wallet first",
+    ],
+    knownIssues: [],
+  },
   "4.18.1": {
     title: "Transfers",
     releasedAt: "2026-12-15T00:00:00+00:00",
