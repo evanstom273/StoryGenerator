@@ -791,6 +791,10 @@ export interface StoryIndexBet {
   /** Settles itself when a scoreboard (by name) reaches settlePoints for the winner, or for anyone if no winner is set. */
   settleBoard?: string;
   settlePoints?: number;
+  /** Pays again every settlePoints (5, 10, 15…) and stays open. */
+  settleRepeat?: boolean;
+  /** For repeating bets: how many lots have been reached (and paid) so far. */
+  settledTimes?: number;
   description: string;
   developments: string[];
   provenance: EntityId[];

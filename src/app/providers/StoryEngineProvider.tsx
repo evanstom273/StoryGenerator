@@ -2893,7 +2893,7 @@ export function StoryEngineProvider({
       const storyNow = await repository.getStory(storyId);
       if (!storyNow?.experiments?.bets || !storyNow.money?.enabled) return;
       const bets = (await repository.getStoryIndex(storyId))?.bets ?? [];
-      if (!bets.some((bet) => bet.status === "settled" && bet.amount)) return;
+      if (!bets.some((bet) => (bet.status === "settled" || bet.settleRepeat) && bet.amount)) return;
       await withMoneyLock(storyId, () =>
         writeStoryMoney(storyId, (current) => {
           if (!current?.enabled) return undefined;

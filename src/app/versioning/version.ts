@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.19.0";
+export const APP_VERSION = "4.19.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.19.1": {
+    title: "Again and again",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    added: [
+      "Bets linked to a scoreboard can repeat: tick \"Repeats\" and it pays out every time the score passes another lot (5, 10, 15…), staying open. The bet shows how many times it's paid",
+    ],
+    knownIssues: ["Taking points back off the board doesn't take back a payout; undo it in the money history"],
+  },
   "4.19.0": {
     title: "Bets on the board",
     releasedAt: "2026-12-15T00:00:00+00:00",

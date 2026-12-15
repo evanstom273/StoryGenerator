@@ -31,7 +31,7 @@ interface PinnableEntry {
   updatedAt: string;
 }
 
-type FieldKind = "text" | "list";
+type FieldKind = "text" | "list" | "toggle";
 
 interface FieldSpec<T> {
   key: keyof T & string;
@@ -121,7 +121,7 @@ function PinnableSection<T extends PinnableEntry>(
     };
     for (const field of config.fields) {
       const value = entry[field.key] as unknown;
-      base[field.key] = Array.isArray(value) ? value.join("\n") : typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
+      base[field.key] = Array.isArray(value) ? value.join("\n") : typeof value === "string" ? value : typeof value === "number" ? String(value) : value === true ? "yes" : "";
     }
     return base;
   };
@@ -159,6 +159,7 @@ function PinnableSection<T extends PinnableEntry>(
     for (const field of config.fields) {
       const raw = draft[field.key] ?? "";
       if (field.kind === "list") entry[field.key] = splitList(raw, /\n/);
+      else if (field.kind === "toggle") entry[field.key] = raw === "yes" ? true : undefined;
       else entry[field.key] = raw.trim() || undefined;
     }
     config.finalize?.(entry);
@@ -186,6 +187,14 @@ function PinnableSection<T extends PinnableEntry>(
     const value: string = draft[field.key] ?? "";
     const set = (next: string) => setDraft({ ...draft, [field.key]: next });
     const listId = field.datalist ? `story-index-${field.key}-options` : undefined;
+    if (field.kind === "toggle") {
+      return (
+        <label key={field.key} className="flex items-center gap-2 py-1">
+          <input type="checkbox" checked={value === "yes"} onChange={(e) => set(e.target.checked ? "yes" : "")} />
+          <span className="text-[11px] text-ink-muted">{field.label}</span>
+        </label>
+      );
+    }
     return (
       <label key={field.key} className="block space-y-1">
         <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">{field.label}</span>
@@ -612,7 +621,12 @@ const BET_CONFIG: SectionConfig<StoryIndexBet> = {
   inactiveStatus: "off",
   inactiveBadge: "called off",
   pinnedNote: "Saved bets are pinned: your wording stays, but the indexer still settles it when the story does. A money stake (\"$5\") pays out between wallets if Money is on. Link it to a scoreboard and it settles itself when the winner's score gets there (anyone's, if there's no winner yet).",
-  tag: (entry) => (entry.status === "settled" ? `${entry.winner ?? "?"} won` : undefined),
+  tag: (entry) =>
+    entry.status === "settled"
+      ? `${entry.winner ?? "?"} won`
+      : entry.settleRepeat && entry.settledTimes
+        ? `paid ×${entry.settledTimes}`
+        : undefined,
   fields: [
     { key: "stakes", label: "Stakes", kind: "text", placeholder: "$5, or a week of washing up", summary: true },
     { key: "parties", label: "Between (one per line)", kind: "list", multiline: true, placeholder: "Jamie\nMac" },
@@ -620,6 +634,7 @@ const BET_CONFIG: SectionConfig<StoryIndexBet> = {
     { key: "loser", label: "Loser", kind: "text", narrow: true, placeholder: "Jamie" },
     { key: "settleBoard", label: "Settles on scoreboard (optional)", kind: "text", narrow: true, placeholder: "Mia's chores" },
     { key: "settlePoints", label: "…when the winner reaches", kind: "text", narrow: true, placeholder: "5" },
+    { key: "settleRepeat", label: "Repeats: pays again every time the score passes another lot (5, 10, 15…)", kind: "toggle" },
   ],
   finalize: (entry) => {
     // A scoreboard link needs both a board and a points target.
@@ -631,6 +646,7 @@ const BET_CONFIG: SectionConfig<StoryIndexBet> = {
     } else {
       delete entry.settleBoard;
       delete entry.settlePoints;
+      delete entry.settleRepeat;
     }
     const amount = moneyFromStakes(String(entry.stakes ?? ""));
     if (amount) entry.amount = amount;
