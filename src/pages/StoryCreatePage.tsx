@@ -1,3 +1,5 @@
+import { QuickSetupPanel } from "../components/story/QuickSetupPanel";
+import type { QuickSetupDraft } from "../lib/storyQuickSetup";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
@@ -77,6 +79,8 @@ export function StoryCreatePage() {
     generatePlayerCharacterDraft,
     generatePlayerCharacterConcept,
     generateStoryTitles,
+    readQuickSetup,
+    applyQuickSetup,
     getPlayerCharacterById,
     playerCharacters,
     getUniverseById,
@@ -88,6 +92,8 @@ export function StoryCreatePage() {
     updatePlayerCharacter,
   } = useStoryEngine();
   const [formState, setFormState] = useState(initialFormState);
+  const [quickSetupNote, setQuickSetupNote] = useState("");
+  const [quickSetupDraft, setQuickSetupDraft] = useState<QuickSetupDraft | null>(null);
   const [creationMode, setCreationMode] = useState<"new" | "sequel">("new");
   const [sequelParentStoryId, setSequelParentStoryId] = useState("");
   const [sequelTitle, setSequelTitle] = useState("");
@@ -158,6 +164,23 @@ export function StoryCreatePage() {
   );
 
   const [characterSearch, setCharacterSearch] = useState("");
+
+  function quickSetupPlayerName() {
+    if (protagonistMode === "quick") return quickCharacterState.name?.trim() || "the player";
+    return getPlayerCharacterById(formState.playerCharacterId)?.name ?? "the player";
+  }
+
+  async function readQuickSetupNote() {
+    const draft = await readQuickSetup({
+      note: quickSetupNote,
+      playerName: quickSetupPlayerName(),
+      otherNames: formState.importedCharacterIds
+        .map((id) => getPlayerCharacterById(id)?.name)
+        .filter((name): name is string => Boolean(name)),
+    });
+    setQuickSetupDraft(draft);
+    return draft;
+  }
   const selectableCharacters = useMemo(
     () => filterCharactersBySearch(availableCharacters, characterSearch, stories),
     [availableCharacters, characterSearch, stories],
@@ -221,6 +244,9 @@ export function StoryCreatePage() {
     setErrorMessage(null);
 
     try {
+      // Quick setup is read before the story exists, so a failed read doesn't leave a half-made story.
+      const setupDraft = quickSetupNote.trim() ? quickSetupDraft ?? (await readQuickSetupNote()) : null;
+
       let resolvedPlayerCharacterId = formState.playerCharacterId;
 
       if (protagonistMode === "existing") {
@@ -294,6 +320,12 @@ export function StoryCreatePage() {
           scope: "story",
           storyId: story.id,
         }).catch(() => null);
+      }
+
+      if (setupDraft) {
+        await applyQuickSetup(story.id, setupDraft, quickSetupPlayerName()).catch(() => {
+          // The story is made; a failed save here shouldn't strand Lyra on the create page.
+        });
       }
 
       await saveStoryAIConfig({
@@ -1079,6 +1111,17 @@ export function StoryCreatePage() {
                   }
                 />
               </Field>
+
+            <QuickSetupPanel
+              note={quickSetupNote}
+              onNoteChange={setQuickSetupNote}
+              draft={quickSetupDraft}
+              onDraftChange={setQuickSetupDraft}
+              onRead={async () => {
+                await readQuickSetupNote();
+              }}
+              disabled={isSubmitting}
+            />
 
             <div className="grid gap-6 md:grid-cols-2">
                 <Field

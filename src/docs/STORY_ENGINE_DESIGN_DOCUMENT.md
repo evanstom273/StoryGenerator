@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.17.8  
+**Application version:** 4.18.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -303,7 +303,7 @@ The responsive application chrome:
 | `/` | `HomePage` | Dashboard: recent stories, library at a glance |
 | `/metachat` | `MetaChatPage` | Out-of-canon conversation about the library |
 | `/stories` | `StoriesPage` | Story list with archive and favourites |
-| `/stories/new` | `StoryCreatePage` | New story, sequel mode, guided history option |
+| `/stories/new` | `StoryCreatePage` | New story, sequel mode, guided history option, quick setup |
 | `/stories/:storyId` | `StoryWorkspacePage` | **Core UX:** transcript or book, composer, streaming, Story State, bottom bar |
 | `/player-characters` | `PlayerCharactersPage` | Character library |
 | `/player-characters/new` | `PlayerCharacterFormPage` | Create a sheet, with AI fill |
@@ -778,6 +778,10 @@ flowchart LR
 - **Files:** `src/lib/storyIndexManager.ts` (update, rebuild, clear, carry), `src/lib/ai/storyIndexingPipeline.ts` (prompt, parse, merge), `src/lib/ai/storyIndexRetrieval.ts` (memory for the story AI), `src/lib/storySystems.ts` (experimental sections).
 - **Update** indexes only messages after the last indexed one, chapter by chapter, and saves once at the end, so a failed batch leaves the saved index untouched.
 - **Rebuild** starts from a fresh staging index (or the parent's, for sequels), re-indexes everything and replaces the saved index only on success.
+
+### 15.2a Quick setup (new stories)
+
+The new-story form has a **Quick setup** box: a free-text note about the story's places, belongings and money. One indexing-model call (`readQuickSetup`, prompt in `src/lib/storyQuickSetup.ts`) turns it into a draft Lyra previews and ticks through (`QuickSetupPanel`). On create, `applyQuickSetup` saves kept places (with rooms) and belongings as **pinned** index entries, and kept money as a fresh money setup (player wallet, other wallets, regular payments, usual prices), which switches money on. Creating without previewing reads and saves the whole note. The note is read before the story is made, so a failed read doesn't leave a half-made story.
 
 ### 15.3 Cadence
 

@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.17.8";
+export const APP_VERSION = "4.18.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.18.0": {
+    title: "Quick setup",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    added: [
+      "Quick setup when creating a story: describe the places, belongings and money in a note (\"1-bed in Prospect Heights, balcony, grey Mazda3 in the garage, $2,400 in checking, rent $1,800\") and the AI fills them in. Places come with their rooms, belongings with who owns them and where they are, and money with wallets, regular payments and usual prices",
+      "Preview shows what it found and you untick anything you don't want. Create without previewing and the whole note is used. Places and belongings are saved pinned, so indexing won't overwrite them, and money is switched on if the note has any",
+    ],
+    knownIssues: ["Uses one AI call on your indexing model"],
+  },
   "4.17.8": {
     title: "Rerolled texts, properly",
     releasedAt: "2026-12-15T00:00:00+00:00",
