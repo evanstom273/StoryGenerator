@@ -260,6 +260,7 @@ import {
   parseMoneyExtraction,
   payRecurring,
   reconcileMoneyWithMessages,
+  isMoneyNote,
 } from "../../lib/storyMoney";
 import {
   buildPhoneExtractionPrompt,
@@ -5676,9 +5677,13 @@ export function StoryEngineProvider({
       async regenerateLastAssistantMessage(storyId, opts) {
         const story = await assertStoryWritable(storyId);
 
-        const existingMessages = await repository.listStoryMessages(storyId);
+        const existingMessages = sortByTimestampAsc(await repository.listStoryMessages(storyId));
         const lastMessage = existingMessages[existingMessages.length - 1];
-        const previousMessage = existingMessages[existingMessages.length - 2];
+        // A "Money:" note the app wrote for the turn (scheduled payments run before the reply)
+        // can sit between the turn and its reply; the turn being answered is the one before it.
+        let previousAt = existingMessages.length - 2;
+        while (previousAt >= 0 && isMoneyNote(existingMessages[previousAt]!)) previousAt -= 1;
+        const previousMessage = existingMessages[previousAt];
 
         if (!lastMessage || lastMessage.role !== "assistant") {
           throw new Error("The latest message is not an assistant reply.");
@@ -5741,8 +5746,8 @@ export function StoryEngineProvider({
           storyState?.stateJson,
         );
 
-        const recentMessages = sortByTimestampAsc(existingMessages.slice(0, -1)).slice(-31);
-        const historyMessages = recentMessages.slice(0, -1);
+        // History is everything before the reply except the turn itself (any notes after the turn stay in).
+        const historyMessages = existingMessages.slice(0, -1).filter((message) => message.id !== previousMessage.id).slice(-30);
 
         const sanitizedHistoryMessages = historyMessages;
 
