@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.17.4";
+export const APP_VERSION = "4.17.5";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.17.5": {
+    title: "Design Document 2.0",
+    releasedAt: "2026-12-15T00:00:00+00:00",
+    fixed: [
+      "The design document (Settings → Theme → Design Document, and through the AI connection) is rewritten for 4.17: the Story Index, the experimental systems (money, bets, scoreboards, health, phone, dice, heat), reading mode and audiobooks, skins, cloud sync, backups, the Vault and the AI connection. Sections for features that were removed (RP Mode, Gemini speech, the Media Library, AI documents) are gone, with a short history of what was removed and what replaced it",
+    ],
+    knownIssues: [],
+  },
   "4.17.4": {
     title: "Nurse Gwen",
     releasedAt: "2026-12-14T00:00:00+00:00",

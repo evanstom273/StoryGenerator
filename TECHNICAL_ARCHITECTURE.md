@@ -1,11 +1,7 @@
 # Story Engine — Technical Architecture Document (TAD)
 
-> **This file is legacy documentation for v1.18.3 and is no longer maintained.**
+> This file is only a pointer. The canonical, up-to-date design and architecture reference is
 >
-> The canonical, up-to-date design reference is:
+> **`src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`** (document v2.0, app v4.17.4)
 >
-> **`src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`**
->
-> Download it from **Settings → Theme → Design Document**, or open the file directly in the repository.
-
-See `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md` for the complete architecture and design reference at v3.5.0+.
+> Download it from **Settings → Theme → Design Document**, or ask ChatGPT or Claude for it through the AI connection (`get_design_document`).
