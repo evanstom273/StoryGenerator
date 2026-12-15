@@ -1,4 +1,5 @@
 import type {
+  StoryRoll,
   AIProviderType,
   DirectorIntent,
   PlayerCharacter,
@@ -183,6 +184,8 @@ export interface BuildStoryChatContextInput {
   storyIndex?: StoryIndex | null;
   recentMessages: StoryMessage[];
   latestUserMessage: string;
+  /** Experimental dice: the roll on the turn being answered (null = that turn wasn't rolled). */
+  latestUserRoll?: StoryRoll | null;
   latestUserMessageSpeakerType?: StoryMessage["speakerType"];
   latestUserMessageSpeakerName?: string | null;
   allowDirectedPlayerControl?: boolean;
@@ -219,6 +222,7 @@ export function buildStoryChatContext({
   storyIndex,
   recentMessages,
   latestUserMessage,
+  latestUserRoll,
   latestUserMessageSpeakerType,
   latestUserMessageSpeakerName,
   allowDirectedPlayerControl = false,
@@ -336,9 +340,12 @@ export function buildStoryChatContext({
 
   const moneyBlock = story.money?.enabled ? formatMoneyForPrompt(story.money) : "";
   // Experimental dice: the roll on the player's latest turn binds this reply.
+  // The turn being answered isn't in recentMessages (it's sent as latestUserMessage), so its roll is
+  // passed in directly; never fall back to an older turn's roll when this one wasn't rolled.
   const latestUserTurn = [...sortByTimestampAsc(recentMessages)].reverse().find((message) => message.role === "user");
+  const bindingRoll = latestUserRoll === undefined ? latestUserTurn?.roll : latestUserRoll ?? undefined;
   const diceBlock = story.experiments?.dice
-    ? [DICE_GM_GUIDANCE, latestUserTurn?.roll ? formatRollForStoryAI(latestUserTurn.roll) : ""].filter(Boolean).join("\n\n")
+    ? [DICE_GM_GUIDANCE, bindingRoll ? formatRollForStoryAI(bindingRoll) : ""].filter(Boolean).join("\n\n")
     : "";
   const heatBlock = story.experiments?.heat ? formatHeatForStoryAI(story.heat ?? { level: 0, history: [], processed: {} }) : "";
   // Experimental Story Schedule: today's day/date and what's due, overdue or coming up.

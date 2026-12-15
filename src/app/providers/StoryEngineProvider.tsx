@@ -3237,6 +3237,14 @@ export function StoryEngineProvider({
   // ── Story Schedule ──────────────────────────────────────────────────────
   const scheduleRunningRef = useRef(new Set<string>());
   const [scheduleNotice, setScheduleNotice] = useState<{ storyId: string; title?: string; lines: string[]; at: number } | null>(null);
+  /** Shows a pop-up; lines for the same story and title within a few seconds join the one already showing. */
+  const pushNotice = useCallback((storyId: string, title: string, lines: string[]) => {
+    setScheduleNotice((current) =>
+      current && current.storyId === storyId && current.title === title && Date.now() - current.at < 15000
+        ? { ...current, lines: [...current.lines, ...lines].slice(-6), at: Date.now() }
+        : { storyId, title, lines, at: Date.now() },
+    );
+  }, []);
 
   /**
    * Works out a schedule change against the latest story (under the money lock, as it can move
@@ -3448,7 +3456,7 @@ export function StoryEngineProvider({
         console.warn("RPG check failed", error);
       } finally {
         rpgRunningRef.current.delete(storyId);
-        if (summary.length) setScheduleNotice({ storyId, title: "Party", lines: summary, at: Date.now() });
+        if (summary.length) pushNotice(storyId, "Party", summary);
       }
     },
     [getNormalizedAISettings, repository, resolveAIProfile, writeStoryRpg],
@@ -5774,6 +5782,7 @@ export function StoryEngineProvider({
             storyState,
             recentMessages: sanitizedHistoryMessages,
             latestUserMessage: previousMessage.content,
+            latestUserRoll: previousMessage.roll ?? null,
             latestUserMessageSpeakerType: previousMessage.speakerType,
             latestUserMessageSpeakerName: previousMessage.speakerName,
             allowDirectedPlayerControl,
@@ -7414,6 +7423,7 @@ export function StoryEngineProvider({
                 const damage = story.experiments?.resources && rpgPlayer ? rollDamage(rpgPlayer, roll.outcome, roll.danger) : null;
                 if (damage) {
                   roll.damage = damage;
+                  pushNotice(storyId, "Party", [`${roll.attempt}: ${roll.outcome === "mixed" ? "success with a cost" : "a miss"}, −${damage.amount} health${damage.armour ? ` (armour took ${damage.armour})` : ""}`]);
                   await writeStoryRpg(storyId, (current) =>
                     recordRpgChange(current, {
                       memberId: rpgPlayer!.id,
@@ -7678,6 +7688,7 @@ export function StoryEngineProvider({
               storyState,
               recentMessages: sanitizedHistoryMessages,
               latestUserMessage: userMessage.content,
+              latestUserRoll: userMessage.roll ?? null,
               latestUserMessageSpeakerType: userMessage.speakerType,
               latestUserMessageSpeakerName: userMessage.speakerName,
               allowDirectedPlayerControl,
@@ -7841,6 +7852,7 @@ export function StoryEngineProvider({
                     storyIndex,
                     storyState,
                     recentMessages: sanitizedHistoryMessages,
+                    latestUserRoll: userMessage.roll ?? null,
                     latestUserMessage: transmitSafe.wasModified
                       ? transmitSafe.transmitText
                       : userMessage.content,

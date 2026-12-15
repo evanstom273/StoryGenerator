@@ -1,3 +1,4 @@
+import { StoryRollCard } from "../components/story/StoryRollCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { EmptyState } from "../components/EmptyState";
@@ -1517,6 +1518,8 @@ export function StoryWorkspacePage() {
                       highlighted={highlightedMessageId === message.id}
                     />,
                   );
+                  // A rolled turn shows its dice result right under it, as in the reading view.
+                  if (message.roll) nodes.push(<StoryRollCard key={`roll-${message.id}`} roll={message.roll} />);
                 }
 
                 return nodes;
