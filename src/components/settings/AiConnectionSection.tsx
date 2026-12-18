@@ -9,6 +9,7 @@ import {
 	type AiConnectionStatus,
 } from "../../lib/sync/aiConnection";
 import { Button } from "../ui/Button";
+import { ReviewGuideSection } from "./ReviewGuideSection";
 
 const ACCESS_LABELS: Record<AiConnectionAccess, string> = {
 	read: "Look only",
@@ -104,7 +105,7 @@ export function AiConnectionSection() {
 					className="rounded-[8px] border border-divider bg-panel-muted/50 px-2.5 py-1.5 text-[12px] text-ink"
 				>
 					<option value="read">{ACCESS_LABELS.read}</option>
-					<option value="edit">{ACCESS_LABELS.edit} (create and update character sheets)</option>
+					<option value="edit">{ACCESS_LABELS.edit} (character sheets, and setting up new stories)</option>
 				</select>
 				<Button type="button" size="sm" disabled={busy || status === null} onClick={() => void makeLink()}>
 					{status?.enabled ? "New link" : "Turn on and make a link"}
@@ -142,6 +143,8 @@ export function AiConnectionSection() {
 			) : null}
 
 			{error ? <p className="mt-2 text-[12px] text-rose-200">{error}</p> : null}
+
+			{status?.enabled ? <ReviewGuideSection /> : null}
 		</div>
 	);
 }

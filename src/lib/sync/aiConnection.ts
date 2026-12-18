@@ -41,3 +41,15 @@ export function readRememberedLink(status: AiConnectionStatus) {
 		return null;
 	}
 }
+
+/** Lyra's review guide: how ChatGPT or Claude reviews a story through the connector. */
+export type ReviewGuideStatus = { text: string; isDefault: boolean; updatedAt: number | null };
+
+export function getReviewGuide() {
+	return syncApi<ReviewGuideStatus>("/api/review-guide");
+}
+
+/** Saves the guide; an empty one goes back to the default. */
+export function saveReviewGuide(text: string) {
+	return syncApi<ReviewGuideStatus>("/api/review-guide", { method: "PUT", body: JSON.stringify({ text }) });
+}

@@ -90,12 +90,9 @@ export function quickSetupWantsSchedule(draft: QuickSetupDraft): boolean {
   return Boolean(draft.start?.keep || (draft.money?.keep && draft.money.recurring.some((r) => r.schedule)));
 }
 
-export function buildQuickSetupPrompt(params: { playerName: string; otherNames: string[]; note: string }): {
-  system: string;
-  user: string;
-} {
-  const system = [
-    "You turn a writer's setup note for a new story into structured starting facts. Return JSON only.",
+/** The setup's JSON shape and rules (shared with the AI connection's create_story). */
+export function quickSetupFormat(playerName: string): string {
+  return [
     "Use only what the note says. Don't invent places, rooms, objects or amounts it doesn't mention. Keep EVERY detail it gives, close to its own wording: makes, colours, engines, floors, what's in each room, who owns it and how (mortgage, paid off, jointly), how long, who maintains it, what it's used for. Don't summarise.",
     "",
     "Return:",
@@ -112,8 +109,18 @@ export function buildQuickSetupPrompt(params: { playerName: string; otherNames: 
     '- A regular payment with a day gets "schedule": {"kind": "monthly", "dayOfMonth": 25}, {"kind": "weekly", "weekday": "Friday", "everyWeeks": 1} (2 for every two weeks), or {"kind": "once", "date": "07-01"}. Omit schedule when the note gives no day.',
     "- locations: homes, workplaces, hangouts and other places. kind is a short word (home, workplace, school, hangout, shop). Rooms and areas (garage, balcony, a kid's bedroom) go in rooms, with owner when it's someone's room.",
     "- items: belongings and objects (cars, phones, pets' gear, keepsakes). One person's thing is its own entry. Name it with the owner (\"Jamie's Car\").",
-    `- money: only if the note mentions money. ${params.playerName}'s wallet has isPlayer true. Others (a joint account, a sibling) get their own wallet. recurring is wages, allowance, rent and bills: positive pays in, negative pays out. A regular transfer between two wallets is ONE entry: wallet is where it comes from, to is where it goes, amount negative. Never split a transfer into two entries. prices are usual costs of things. Use currencyName instead of a symbol for named currencies ("Septims"). Use null for money if the note has none.`,
+    `- money: only if the note mentions money. ${playerName}'s wallet has isPlayer true. Others (a joint account, a sibling) get their own wallet. recurring is wages, allowance, rent and bills: positive pays in, negative pays out. A regular transfer between two wallets is ONE entry: wallet is where it comes from, to is where it goes, amount negative. Never split a transfer into two entries. prices are usual costs of things. Use currencyName instead of a symbol for named currencies ("Septims"). Use null for money if the note has none.`,
     "- Use people's names as the note gives them.",
+  ].join("\n");
+}
+
+export function buildQuickSetupPrompt(params: { playerName: string; otherNames: string[]; note: string }): {
+  system: string;
+  user: string;
+} {
+  const system = [
+    "You turn a writer's setup note for a new story into structured starting facts. Return JSON only.",
+    quickSetupFormat(params.playerName),
   ].join("\n");
   const user = [
     `Player character: ${params.playerName}`,

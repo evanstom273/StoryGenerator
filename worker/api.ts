@@ -17,6 +17,7 @@ import {
 	type SyncPulledChange,
 } from "../src/lib/sync/syncStores";
 import { LINK_SCHEMA, createLink, deleteLink, readLink } from "./mcp/link";
+import { REVIEW_GUIDE_SCHEMA, readReviewGuide, saveReviewGuide } from "./mcp/reviewGuide";
 import {
 	VAULT_CATALOG_KEY,
 	VAULT_PREFIX,
@@ -89,6 +90,7 @@ const SCHEMA = [
 	// Lets the AI connection fetch one story's messages without scanning every record.
 	"CREATE INDEX IF NOT EXISTS records_story ON records (store, json_extract(data, '$.storyId'))",
 	LINK_SCHEMA,
+	REVIEW_GUIDE_SCHEMA,
 ];
 
 let schemaReady: Promise<void> | null = null;
@@ -403,6 +405,16 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
 				const body = (await request.json().catch(() => null)) as { access?: unknown } | null;
 				const access = body?.access === "edit" ? "edit" : "read";
 				return json(await createLink(env.SYNC_DB, access));
+			}
+		}
+
+		if (url.pathname === "/api/review-guide") {
+			if (!env.SYNC_DB) return json({ error: "not_configured", message: "The sync database is not connected." }, 503);
+			await ensureSchema(env.SYNC_DB);
+			if (request.method === "GET") return json(await readReviewGuide(env.SYNC_DB));
+			if (request.method === "PUT") {
+				const body = (await request.json().catch(() => null)) as { text?: unknown } | null;
+				return json(await saveReviewGuide(env.SYNC_DB, typeof body?.text === "string" ? body.text : ""));
 			}
 		}
 
