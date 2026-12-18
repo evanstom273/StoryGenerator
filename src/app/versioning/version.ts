@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.21.8";
+export const APP_VERSION = "4.22.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.22.0": {
+    title: "Notes from ChatGPT",
+    releasedAt: "2026-12-18T00:00:00+00:00",
+    added: [
+      "AI connection: review_story. Ask ChatGPT or Claude to review a story or a chapter and it follows your review guide: a beat-by-beat review of each chapter, a technical assessment, a full check of the index against the story, every chapter scored out of 10 and ranked best to worst",
+      "Review guide in Settings → Cloud, under the AI connection. Edit it there and every connected AI uses the new version; clear it to go back to the default",
+      "AI connection: get_story_systems shows a story's money, Story Schedule, RPG party and police heat as they stand",
+      "AI connection: create_story (Look and edit links) sets up a new story from a setup you worked out in chat: the title, the characters, the opening, and the Quick Setup facts (places and rooms, belongings, money and regular payments, the starting day, the RPG party). It turns up on your devices at the next sync, ready to start",
+    ],
+    knownIssues: [],
+  },
   "4.21.8": {
     title: "Himself",
     releasedAt: "2026-12-15T00:00:00+00:00",

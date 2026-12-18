@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.21.8  
+**Application version:** 4.22.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -1070,7 +1070,7 @@ Workspace backups can be uploaded to R2 under `backups/` (`cloudBackup.ts`), wit
 
 ## 22. The AI connection (MCP)
 
-**Files:** `worker/mcp/*` (`endpoint.ts`, `rpc.ts`, `tools.ts`, `storyData.ts`, `vaultData.ts`, `link.ts`, `designDocument.ts`), `src/lib/sync/aiConnection.ts`, `AiConnectionSection.tsx`
+**Files:** `worker/mcp/*` (`endpoint.ts`, `rpc.ts`, `tools.ts`, `storyData.ts`, `vaultData.ts`, `link.ts`, `reviewGuide.ts`, `designDocument.ts`), `src/lib/connectorStory.ts`, `src/lib/sync/aiConnection.ts`, `AiConnectionSection.tsx`, `ReviewGuideSection.tsx`
 
 An MCP server on the Worker at `/mcp/<secret>` that lets ChatGPT or Claude read (and optionally edit) the library, from the synced copy in D1 plus the Vault.
 
@@ -1082,13 +1082,17 @@ An MCP server on the Worker at `/mcp/<secret>` that lets ChatGPT or Claude read 
 | `search` | Stories, sheets and universes by words |
 | `list_stories`, `get_story`, `read_chapter` | Stories, chapter lists and transcripts (with dice rolls marked) |
 | `get_story_index` | The full Story Index, including rooms, pins, locked layouts and the experimental sections |
+| `get_story_systems` | Money (balances, regular payments, usual prices, recent ledger), Story Schedule (today, due, overdue, next two weeks, recent changes), RPG party and police heat |
+| `review_story` | Lyra's review guide, plus the chapter list with turns and edited replies per chapter |
 | `list_characters`, `get_character` | All character sheets, newest first, no cut-off |
 | `list_universes`, `get_universe` | Universes |
 | `get_changelog`, `get_design_document` | Version history and this document |
 | `generate_character` (edit) | Queues a sheet for StoryEngine's own generator, run on the device |
 | `create_character`, `update_character` (edit) | Create or change sheets |
+| `create_story` (edit) | A new story from a setup worked out in chat: the story, its "Chapter I." marker and the Quick Setup facts (pinned places and belongings, money, start day, RPG party), built by `buildNewStory` the way the New Story page does |
 
 - Transcripts mark the player's own turns (YOU) separately from StoryEngine's replies.
+- **Review guide:** one row in D1 (`review_guide`), edited in Settings → Cloud under the AI connection (saves on blur; empty goes back to the default in `reviewGuide.ts`). `review_story` sends it, so every connected AI uses the latest version. Not part of sync and holds no secrets.
 
 ---
 

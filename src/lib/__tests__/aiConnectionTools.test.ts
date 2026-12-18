@@ -171,3 +171,74 @@ describe("MCP protocol", () => {
 		expect(note.status).toBe(202);
 	});
 });
+
+describe("AI connection: systems, reviews and new stories", () => {
+	it("reports a story without systems plainly, and shows money, schedule, party and heat when on", async () => {
+		const plain = await call("read", "get_story_systems", { story: "s1" });
+		expect(plain.text).toContain("doesn't use money");
+
+		const { data, stores } = memoryData();
+		const created = await call("edit", "create_story", {
+			title: "Bay Ridge",
+			universe: "Brooklyn 99",
+			player_character: "jp-singer",
+			setup: {
+				money: { currencySymbol: "$", wallets: [{ name: "Jamie Peralta", balance: 1200, isPlayer: true }], recurring: [{ wallet: "Jamie Peralta", label: "Allowance", amount: 40, schedule: { kind: "weekly", weekday: "Friday" } }], prices: [] },
+				start: { weekday: "Monday" },
+				rpg: { template: "modern", party: [{ name: "Jamie Peralta", attributes: { Wits: 2 }, resources: { health: 100 }, inventory: [{ name: "Phone" }] }] },
+			},
+		}, data);
+		const id = /id (story-[^)]+)\)/.exec(created.text)![1]!;
+		const systems = (await call("read", "get_story_systems", { story: id }, data)).text;
+		expect(systems).toContain("$1,200");
+		expect(systems).toContain("Allowance");
+		expect(systems).toContain("Today in the story: Monday");
+		expect(systems).toContain("Wits +2");
+		expect(systems).toContain("Phone");
+		expect((stores.stories!.get(id) as Story).experiments).toMatchObject({ schedule: true, sheet: true, resources: true, inventory: true });
+	});
+
+	it("sends the review guide with per-chapter turns and edited replies", async () => {
+		const tools = createStoryEngineTools({ data: memoryData().data, access: "read", designDocument: DOC, reviewGuide: async () => "MY GUIDE" });
+		const review = (await tools.call("review_story", { story: "s1", chapter: "II" }))!;
+		expect(review.text.startsWith("MY GUIDE")).toBe(true);
+		expect(review.text).toContain("1. Chapter I: 1 turn · 0 edited responses");
+		expect(review.text).toContain("2. Chapter II: 1 turn · 1 edited response");
+		expect(review.text).toContain("full review of chapter 2");
+		const fallback = (await call("read", "review_story", { story: "s1" })).text;
+		expect(fallback).toContain("Scores and rankings");
+	});
+
+	it("creates a story with its first chapter and pinned setup, and only with edit access", async () => {
+		const denied = await call("read", "create_story", { title: "X", universe: "b99", player_character: "jp-singer" });
+		expect(denied.isError).toBe(true);
+
+		const { data, stores, writes } = memoryData();
+		const result = await call("edit", "create_story", {
+			title: "Bay Ridge",
+			universe: "b99",
+			player_character: "jp-singer",
+			characters: ["jp-marine"],
+			opening: "Jamie's first day at the new school.",
+			setup: { locations: [{ name: "The Peralta house", kind: "home", description: "Three floors", associations: [], rooms: [{ name: "Jamie's room", description: "Guitars", owner: "Jamie" }] }], items: [{ name: "Jamie's guitar", owner: "Jamie", description: "Red Fender" }] },
+		}, data);
+		expect(result.isError).toBeFalsy();
+		expect(result.text).toContain("Pinned places: The Peralta house (Jamie's room)");
+		const story = [...stores.stories!.values()].find((s) => (s as Story).title === "Bay Ridge") as Story;
+		expect(story).toMatchObject({ playerCharacterId: "jp-singer", importedCharacterIds: ["jp-marine"], currentSummary: "Jamie's first day at the new school.", universeIds: ["b99"] });
+		expect(story.universePackSnapshot?.universe.id).toBe("b99");
+		expect(story.money).toBeUndefined();
+		const index = stores.storyIndexes!.get(story.id) as StoryIndex;
+		expect(index.locations?.[0]).toMatchObject({ name: "The Peralta house", pinned: true });
+		expect(index.items?.[0]).toMatchObject({ name: "Jamie's guitar", pinned: true });
+		const marker = [...stores.messages!.values()].find((m) => (m as StoryMessage).storyId === story.id) as StoryMessage;
+		expect(marker).toMatchObject({ role: "system", content: "Chapter I.", chapterBoundary: { kind: "start", label: "Chapter I" } });
+		expect(writes.map((w) => w.store)).toEqual(["stories", "storyIndexes", "messages"]);
+	});
+
+	it("asks which sheet when the player character's name is ambiguous", async () => {
+		const result = await call("edit", "create_story", { title: "X", universe: "b99", player_character: "Jamie Peralta" });
+		expect(result.isError).toBe(true);
+		expect(result.text).toContain("jp-marine");
+	});
+});
