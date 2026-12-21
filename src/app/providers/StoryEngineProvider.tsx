@@ -1,7 +1,8 @@
 import { tidyIdentities } from "../../lib/storyIdentity";
 import { applyMechanics, buildMechanicsCheckPrompt, carryRpgIntoSequel, createRpgState, quickSetupRpgState, findMember, mentionsMechanics, parseMechanicsCheck, reconcileRpg, recordRpgChange, restChanges, rollBonuses, rollDamage, type MechanicsResult } from "../../lib/storyRpg";
 import { addScheduleChange, buildScheduleCheckPrompt, createScheduleState, currentCalendar, describeDay, mentionsTime, nextOccurrence, parseScheduleCheck, reconcileSchedule, type ScheduleRun } from "../../lib/storySchedule";
-import { buildQuickSetupPrompt, parseQuickSetup, quickSetupIndexEntries, quickSetupMoneyState, quickSetupWantsSchedule, type QuickSetupDraft } from "../../lib/storyQuickSetup";
+import { buildQuickSetupPrompt, isQuickSetupEmpty, parseQuickSetup, quickSetupIndexEntries, quickSetupMoneyState, quickSetupWantsSchedule, type QuickSetupDraft } from "../../lib/storyQuickSetup";
+import { keptSetup } from "../../lib/setupTemplates";
 import { isSkinKey } from "../theming/skins";
 import { freshTitles, parseTitleCandidates, pickTitleAngles } from "../../lib/storyTitleSuggestions";
 import {
@@ -311,6 +312,7 @@ import type {
   RelationshipIndexEntry,
   StorageStatus,
   Story,
+  SetupTemplate,
   StoryAIConfig,
   ThinkingLevelPreference,
   StoryEngineBackup,
@@ -649,6 +651,10 @@ interface StoryEngineContextValue {
   readQuickSetup: (input: { note: string; playerName: string; otherNames: string[] }) => Promise<QuickSetupDraft>;
   /** Saves the kept parts of a quick setup into a story's index (pinned) and money. */
   applyQuickSetup: (storyId: string, draft: QuickSetupDraft, playerName: string) => Promise<void>;
+  /** Setup templates: reusable Quick Setups, synced and backed up. */
+  listSetupTemplates: () => Promise<SetupTemplate[]>;
+  saveSetupTemplate: (template: SetupTemplate) => Promise<SetupTemplate>;
+  deleteSetupTemplate: (id: string) => Promise<void>;
   /** A batch of different title ideas for a new story, none of them in avoidTitles. */
   generateStoryTitles: (input: {
     universeIds: string[];
@@ -5244,6 +5250,8 @@ export function StoryEngineProvider({
           lineageKind: "sequel",
           isArchived: false,
           currentSummary: "",
+          // A sequel starts where the last one ended, not with its parent's starting setup.
+          startingSetup: undefined,
           guidedGenerationMeta: undefined,
           ...(parentStory.money ? { money: carryMoneyIntoSequel(parentStory.money, now) } : {}),
           // RPG: the party carries on as they are, with a fresh history.
@@ -7000,8 +7008,26 @@ export function StoryEngineProvider({
           throw new Error("Couldn't read the setup. Try again, or reword the note.");
         }
       },
+      async listSetupTemplates() {
+        const templates = await repository.listSetupTemplates();
+        return templates.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      },
+      saveSetupTemplate(template) {
+        return repository.saveSetupTemplate({ ...template, updatedAt: new Date().toISOString() });
+      },
+      deleteSetupTemplate(id) {
+        return repository.deleteSetupTemplate(id);
+      },
       async applyQuickSetup(storyId, draft, playerName) {
         const now = new Date().toISOString();
+        // Kept for "Save as template" from this story's starting setup later.
+        const kept = keptSetup(draft);
+        const created = await repository.getStory(storyId);
+        if (created && !isQuickSetupEmpty(kept)) {
+          const withSetup: Story = { ...created, startingSetup: kept };
+          await repository.saveStory(withSetup);
+          setStories((current) => current.map((item) => (item.id === storyId ? withSetup : item)));
+        }
         const { locations, items } = quickSetupIndexEntries(draft, now);
         if (locations.length || items.length) {
           const existing = await repository.getStoryIndex(storyId);

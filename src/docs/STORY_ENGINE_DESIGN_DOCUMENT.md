@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.22.0  
+**Application version:** 4.23.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -783,6 +783,18 @@ flowchart LR
 
 The new-story form has a **Quick setup** box: a free-text note about the story's places, belongings and money. One indexing-model call (`readQuickSetup`, prompt in `src/lib/storyQuickSetup.ts`) turns it into a draft Lyra previews and ticks through (`QuickSetupPanel`). On create, `applyQuickSetup` saves kept places (with rooms) and belongings as **pinned** index entries, and kept money as a fresh money setup (player wallet, other wallets, regular payments, usual prices), which switches money on. Creating without previewing reads and saves the whole note. The note is read before the story is made, so a failed read doesn't leave a half-made story.
 
+The draft is fully editable by hand (`SetupEditor`): places with kind, description, associations and rooms (name, owner, contents); belongings (owner, starting whereabouts, description); money (currency, wallets and starting balances, the player wallet, regular payments and transfers with schedules, usual prices); the start day (weekday and/or date); and the RPG party, which can only be kept or dropped per member (stats and gear are edited in the party drawer after creation). A note read when there's already a setup is **merged** into it rather than replacing it. The kept setup is stored on the story as `startingSetup`; sequels don't inherit it.
+
+### 15.2b Setup templates
+
+**Files:** `src/lib/setupTemplates.ts`, `SetupTemplates.tsx`, `SetupEditor.tsx`, `QuickSetupPanel.tsx`, `StoryIndexDrawer.tsx`
+
+- **What:** a `SetupTemplate` is a named `QuickSetupDraft` (with an optional description and, when saved from a story, its source). Stored in the `setupTemplates` store, **synced** and included in workspace backups.
+- **Managed in Quick Setup:** New template, Edit, Duplicate, Delete, and "Save as a template" (new, or replacing an existing one) for the current draft. Templates can be made without starting a story; an editor can also read a note in.
+- **Applying:** tap a template, pick its sections (places, belongings, money, start day, RPG), and it's merged into the draft with no AI call. Several templates can be combined. `findSetupConflicts` matches by name (places, belongings, wallets — the player wallet by role — payments by wallet and label, prices, start day, party members); each clash offers keep current (default), use the new one, or for places, add the missing rooms. Identical entries never clash. A different currency or RPG template keeps the current one with a note.
+- **Independence:** applying deep-copies the template, and creating the story mints new ids, so editing or deleting a template never touches a story, and changes for one story never reach the template unless saved back.
+- **From a story:** "Save as template" in Story State builds a setup with `setupFromStory` (current places, rooms, belongings, money and day, and the party) without moments, developments, provenance, ledger history, summaries, relationships, knowledge, running bits or threads. Stories created from 4.23.0 on can also save their starting setup instead.
+
 ### 15.3 Cadence
 
 Per story, `indexingCadence`: `every_message`, `every_5_messages` (default), `every_10_messages`, `every_15_messages`, `every_20_messages` or `every_chapter`. Updates can also be run by hand from Story State.
@@ -1047,7 +1059,7 @@ Requests to `/api/*`, `/mcp` and `/.well-known/oauth*` run the Worker first; eve
 
 **Files:** `src/lib/sync/syncEngine.ts`, `syncStores.ts`, `syncConfig.ts`, `CloudSyncScheduler.tsx`, `CloudSyncPanel.tsx`
 
-- **Synced stores:** universes, player characters, stories, messages, deleted messages, chapters, summaries, story states, story AI configs, universe imports and Story Indexes. **AI settings and keys are never synced.**
+- **Synced stores:** universes, player characters, stories, messages, deleted messages, chapters, summaries, story states, story AI configs, universe imports, Story Indexes and setup templates. **AI settings and keys are never synced.**
 - **Outbox:** local writes to synced stores are queued in `syncOutbox`; switching sync on seeds the outbox with everything.
 - **Push / pull:** batches of up to 100 changes pushed, up to 500 pulled from a cursor; each record carries `updatedAt` and the later write wins; records over ~1.8 MB are rejected.
 - **Schedule:** every minute and when the app becomes visible.

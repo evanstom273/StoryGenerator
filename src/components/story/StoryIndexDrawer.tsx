@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
 import { Button } from "../ui/Button";
 import { DRAWER_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "../../app/ui/motion";
 import { cn } from "../../utils/cn";
 import { StoryIndexSection } from "./StoryIndexSection";
+import { SetupTemplateEditor, type TemplateEditorInit } from "./SetupTemplates";
+import { setupFromStory } from "../../lib/setupTemplates";
 
 interface StoryIndexDrawerProps {
   open: boolean;
@@ -12,8 +14,22 @@ interface StoryIndexDrawerProps {
 }
 
 export function StoryIndexDrawer({ open, onClose, storyId }: StoryIndexDrawerProps) {
-  const { stories } = useStoryEngine();
+  const { stories, storyIndexes, getPlayerCharacterById } = useStoryEngine();
   const story = useMemo(() => stories.find((s) => s.id === storyId), [stories, storyId]);
+  const [templateEditor, setTemplateEditor] = useState<TemplateEditorInit | null>(null);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+
+  function openTemplateEditor() {
+    if (!story) return;
+    const current = setupFromStory(story, storyIndexes.find((i) => i.storyId === storyId) ?? null);
+    setSavedNote(null);
+    setTemplateEditor({
+      title: "Save as a template",
+      name: story.title,
+      setup: current,
+      fromStory: { storyId, storyTitle: story.title, current, ...(story.startingSetup ? { start: story.startingSetup } : {}) },
+    });
+  }
   const drawerScrollRef = useRef<HTMLDivElement>(null);
 
   function scrollSectionIntoView(section: HTMLDivElement) {
@@ -68,14 +84,31 @@ export function StoryIndexDrawer({ open, onClose, storyId }: StoryIndexDrawerPro
               {story?.title ?? "Story Memory"}
             </div>
           </div>
-          <Button variant="ghost" onClick={onClose}>
-            Close
-          </Button>
+          <div className="flex items-center gap-2">
+            {savedNote ? <span className="text-xs text-ink-muted">{savedNote}</span> : null}
+            <Button variant="secondary" size="sm" onClick={openTemplateEditor} disabled={!story}>
+              Save as template
+            </Button>
+            <Button variant="ghost" onClick={onClose}>
+              Close
+            </Button>
+          </div>
         </div>
         <div ref={drawerScrollRef} className="flex-1 overflow-y-auto p-4 overscroll-contain [overflow-anchor:none]">
           <StoryIndexSection storyId={storyId} onSectionOpen={scrollSectionIntoView} />
         </div>
       </div>
+      {templateEditor && story ? (
+        <SetupTemplateEditor
+          init={templateEditor}
+          playerName={getPlayerCharacterById(story.playerCharacterId)?.name ?? "the player"}
+          onClose={() => setTemplateEditor(null)}
+          onSaved={(saved) => {
+            setTemplateEditor(null);
+            setSavedNote(`Saved "${saved.name}"`);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

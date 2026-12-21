@@ -1,5 +1,6 @@
 import { QuickSetupPanel } from "../components/story/QuickSetupPanel";
 import type { QuickSetupDraft } from "../lib/storyQuickSetup";
+import { findSetupConflicts, mergeSetup } from "../lib/setupTemplates";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
@@ -94,6 +95,8 @@ export function StoryCreatePage() {
   const [formState, setFormState] = useState(initialFormState);
   const [quickSetupNote, setQuickSetupNote] = useState("");
   const [quickSetupDraft, setQuickSetupDraft] = useState<QuickSetupDraft | null>(null);
+  // The note as last read into the setup: creating the story only reads it if it's changed since.
+  const [quickSetupReadNote, setQuickSetupReadNote] = useState("");
   const [creationMode, setCreationMode] = useState<"new" | "sequel">("new");
   const [sequelParentStoryId, setSequelParentStoryId] = useState("");
   const [sequelTitle, setSequelTitle] = useState("");
@@ -170,16 +173,14 @@ export function StoryCreatePage() {
     return getPlayerCharacterById(formState.playerCharacterId)?.name ?? "the player";
   }
 
-  async function readQuickSetupNote() {
-    const draft = await readQuickSetup({
-      note: quickSetupNote,
+  async function readQuickSetupNote(note = quickSetupNote) {
+    return readQuickSetup({
+      note,
       playerName: quickSetupPlayerName(),
       otherNames: formState.importedCharacterIds
         .map((id) => getPlayerCharacterById(id)?.name)
         .filter((name): name is string => Boolean(name)),
     });
-    setQuickSetupDraft(draft);
-    return draft;
   }
   const selectableCharacters = useMemo(
     () => filterCharactersBySearch(availableCharacters, characterSearch, stories),
@@ -245,7 +246,15 @@ export function StoryCreatePage() {
 
     try {
       // Quick setup is read before the story exists, so a failed read doesn't leave a half-made story.
-      const setupDraft = quickSetupNote.trim() ? quickSetupDraft ?? (await readQuickSetupNote()) : null;
+      let setupDraft = quickSetupDraft;
+      if (quickSetupNote.trim() && quickSetupNote !== quickSetupReadNote) {
+        const fromNote = await readQuickSetupNote();
+        if (setupDraft && findSetupConflicts(setupDraft, fromNote).length) {
+          setErrorMessage("The setup note clashes with what's already in Quick Setup. Press \"Add to the setup\" to choose what to keep, then create the story.");
+          return;
+        }
+        setupDraft = setupDraft ? mergeSetup(setupDraft, fromNote).setup : fromNote;
+      }
 
       let resolvedPlayerCharacterId = formState.playerCharacterId;
 
@@ -1117,9 +1126,9 @@ export function StoryCreatePage() {
               onNoteChange={setQuickSetupNote}
               draft={quickSetupDraft}
               onDraftChange={setQuickSetupDraft}
-              onRead={async () => {
-                await readQuickSetupNote();
-              }}
+              readNote={(note) => readQuickSetupNote(note)}
+              onNoteRead={setQuickSetupReadNote}
+              playerName={quickSetupPlayerName()}
               disabled={isSubmitting}
             />
 

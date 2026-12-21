@@ -2,7 +2,7 @@ import { isCloudSyncEnabled } from "./sync/syncConfig";
 import { SYNCED_STORES, isSyncedStore, type SyncChange, type SyncedStoreName } from "./sync/syncStores";
 
 const DATABASE_NAME = "story-engine-db";
-const DATABASE_VERSION = 15;
+const DATABASE_VERSION = 16;
 
 export type StoreName =
   | "universes"
@@ -28,7 +28,8 @@ export type StoreName =
   | "autoBackups"
   | "geminiTtsCache"
   | "mediaLibrary"
-  | "storyIndexes";
+  | "storyIndexes"
+  | "setupTemplates";
 
 let databasePromise: Promise<IDBDatabase> | null = null;
 
@@ -166,6 +167,7 @@ export function openStoryEngineDatabase() {
       });
 
       ensureStore("storyIndexes", { keyPath: "storyId" });
+      ensureStore("setupTemplates", { keyPath: "id" });
 
       const runMigrations = (fromVersion: number, toVersion: number) => {
         if (fromVersion < 2 && toVersion >= 2) {

@@ -221,6 +221,8 @@ export interface Story {
   branchedFromMessageId?: EntityId;
   /** Experimental: money tracking for this story (wallets, ledger, paydays). */
   money?: StoryMoneyState;
+  /** The Quick Setup the story was created with (templates can be saved from it later). */
+  startingSetup?: import("../lib/storyQuickSetup").QuickSetupDraft;
   /** Experimental Story Schedule: what day it is in the story and how it got there. */
   schedule?: StoryScheduleState;
   /** Experimental RPG systems: the party's sheets, resources and inventories. */
@@ -1298,6 +1300,18 @@ export interface GuardedDeleteResult {
   reason?: string;
 }
 
+/** A reusable Quick Setup: places, belongings, money, start day and RPG party, saved by name. */
+export interface SetupTemplate {
+  id: EntityId;
+  name: string;
+  description?: string;
+  setup: import("../lib/storyQuickSetup").QuickSetupDraft;
+  /** Saved from a story: which one, and whether from its starting setup or how it stood then. */
+  source?: { storyId: EntityId; storyTitle: string; kind: "start" | "current" };
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
 export type StoryEngineBackupV1 = {
   backupVersion: 1;
   exportedAt: Timestamp;
@@ -1312,6 +1326,7 @@ export type StoryEngineBackupV1 = {
     storyAiConfigs: StoryAIConfig[];
     storyUiStates?: StoryUiState[];
     storyIndexes?: StoryIndex[];
+    setupTemplates?: SetupTemplate[];
     metaChatThreads?: import("../features/metachat/types").Conversation[];
     metaChatConversations?: MetaChatConversation[];
     storyMetaMessages?: StoryMetaMessage[];

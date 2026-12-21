@@ -16,7 +16,8 @@ import type {
 import { createEntityId } from "./ids";
 import { HEAT_MEANING, clampHeat } from "./storyDice";
 import { describeRecurring, formatMoney } from "./storyMoney";
-import { quickSetupIndexEntries, quickSetupMoneyState, quickSetupWantsSchedule, type QuickSetupDraft } from "./storyQuickSetup";
+import { isQuickSetupEmpty, quickSetupIndexEntries, quickSetupMoneyState, quickSetupWantsSchedule, type QuickSetupDraft } from "./storyQuickSetup";
+import { keptSetup } from "./setupTemplates";
 import { effectiveMax, levelForXp, quickSetupRpgState, unspentBoosts, xpForLevel } from "./storyRpg";
 import { createScheduleState, currentCalendar, describeDay, describePaymentSchedule, scheduleOverview } from "./storySchedule";
 
@@ -179,6 +180,7 @@ export function buildNewStory(input: NewStoryInput): { story: Story; chapterStar
   let index: StoryIndex | null = null;
   const setup = input.setup;
   if (setup) {
+    if (!isQuickSetupEmpty(keptSetup(setup))) story = { ...story, startingSetup: keptSetup(setup) };
     const { locations, items } = quickSetupIndexEntries(setup, now);
     if (locations.length || items.length) {
       index = {
