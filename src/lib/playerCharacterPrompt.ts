@@ -1,5 +1,5 @@
 import type { PlayerCharacter, PlayerCharacterDraft, PlayerIdentityBasis, StoryIndex, StoryIndexCharacter, StoryMessage, StoryStateData, StoryStateDataV2 } from "../types/models";
-import { isDeniedSpeakerLabel } from "./storyText/speakerLabels";
+import { isDeniedSpeakerLabel, withoutLeadingArticle } from "./storyText/speakerLabels";
 import {
 	detectEstablishedPlayerIdentityFromMessages,
 } from "./storyText/playerSceneName";
@@ -207,12 +207,14 @@ export function resolvePlayerCharacterPreferredSceneName(
 		return aliases[0];
 	}
 
-	const tokens = name.split(/\s+/).filter(Boolean);
+	// "The Doctor" goes by Doctor: the article is never a first name (and "The" can't be a speaker).
+	const bare = withoutLeadingArticle(name);
+	const tokens = bare.split(/\s+/).filter(Boolean);
 	if (tokens.length > 1) {
-		return tokens[0] ?? name;
+		return tokens[0] ?? bare;
 	}
 
-	return name;
+	return bare || name;
 }
 
 export function resolvePlayerCharacterSceneName(
@@ -478,7 +480,7 @@ export function getPlayerCharacterNameVariants(
 		variants.add(alias);
 	}
 
-	const tokens = name.split(/\s+/).filter(Boolean);
+	const tokens = withoutLeadingArticle(name).split(/\s+/).filter(Boolean);
 	const firstToken = tokens[0] ?? "";
 	const lastToken = tokens.length > 1 ? tokens[tokens.length - 1] : "";
 

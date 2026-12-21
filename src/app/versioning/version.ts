@@ -8,9 +8,17 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.23.1";
+export const APP_VERSION = "4.23.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.23.2": {
+    title: "Doctor who? (properly)",
+    releasedAt: "2026-12-21T00:00:00+00:00",
+    fixed: [
+      "The Doctor really is \"Doctor\" now. 4.23.1 fixed the clean-up step but the story AI was still told the player's name was \"The\" (the first word of a sheet name with no aliases), so it kept writing \"The:\" and every attempt still failed",
+    ],
+    knownIssues: [],
+  },
   "4.23.1": {
     title: "Doctor who?",
     releasedAt: "2026-12-21T00:00:00+00:00",
