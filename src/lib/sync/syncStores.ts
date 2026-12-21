@@ -17,6 +17,7 @@ export const SYNCED_STORES = {
 	storyAiConfigs: "id",
 	universeImports: "id",
 	storyIndexes: "storyId",
+	setupTemplates: "id",
 } as const;
 
 export type SyncedStoreName = keyof typeof SYNCED_STORES;

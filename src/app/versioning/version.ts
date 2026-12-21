@@ -8,9 +8,24 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.22.0";
+export const APP_VERSION = "4.23.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.23.0": {
+    title: "Home, again",
+    releasedAt: "2026-12-21T00:00:00+00:00",
+    added: [
+      "Setup templates: save a Quick Setup (places and rooms, belongings, money, regular payments, usual prices, start day, RPG party) by name and reuse it in new stories, like character sheets",
+      "Templates live in Quick Setup on the New Story screen: tap one to add it, choosing which parts to bring in. No AI call. Add several (the family home, the finances, the cars) and they combine",
+      "When two templates or a note bring the same place, belonging, wallet, payment or price, you choose what to keep; nothing is overwritten unless you say so. For a place you can keep it and just add the rooms it's missing",
+      "Everything in Quick Setup can now be edited by hand before the story's made: names, descriptions, rooms, owners, where things are, wallets and balances, payments and schedules, prices and the start day. You can also build a setup by hand without a note",
+      "Make, edit, duplicate and delete templates without starting a story, and save the setup you've got as a new template or over an existing one",
+      "Save as template in Story State: a story's places, rooms, belongings, money and day as they stand, without any of its history. Stories made from now on also remember how they started, so you can save that instead",
+      "Templates sync between your devices and are in backups. A story gets its own copy: changing or deleting a template never touches stories made with it",
+    ],
+    fixed: ["Changing the Quick Setup note no longer throws away the setup you'd already previewed; reading it again adds to it"],
+    knownIssues: ["RPG parties in templates can be kept or dropped per member, but stats and gear are edited in the party drawer once the story exists"],
+  },
   "4.22.0": {
     title: "Notes from ChatGPT",
     releasedAt: "2026-12-18T00:00:00+00:00",

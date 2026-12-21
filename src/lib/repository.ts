@@ -15,6 +15,7 @@ import type {
   StoryExportBundle,
   StoryChapter,
   StoryUiState,
+  SetupTemplate,
   StoryMetaMessage,
   MetaChatConversation,
   StoryState,
@@ -70,6 +71,9 @@ export interface StoryEngineRepository {
   getPlayerCharacter(id: EntityId): Promise<PlayerCharacter | null>;
   savePlayerCharacter(character: PlayerCharacter): Promise<PlayerCharacter>;
   deletePlayerCharacter(id: EntityId): Promise<void>;
+  listSetupTemplates(): Promise<SetupTemplate[]>;
+  saveSetupTemplate(template: SetupTemplate): Promise<SetupTemplate>;
+  deleteSetupTemplate(id: EntityId): Promise<void>;
   listStories(): Promise<Story[]>;
   /** Metadata-only discovery; never reads story transcripts. */
   listStoryCatalog(): Promise<Story[]>;
@@ -787,6 +791,15 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
     deleteDeveloperTestingNote(id) {
       return deleteFromStore("developerTestingNotes", id);
     },
+    listSetupTemplates() {
+      return getAllFromStore<SetupTemplate>("setupTemplates");
+    },
+    saveSetupTemplate(template) {
+      return putInStore("setupTemplates", template);
+    },
+    deleteSetupTemplate(id) {
+      return deleteFromStore("setupTemplates", id);
+    },
     async exportWorkspaceBackup() {
       const [
         universes,
@@ -803,6 +816,7 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
         metaChatThreads,
         metaChatConversations,
         storyMetaMessages,
+        setupTemplates,
       ] = await Promise.all([
         getAllFromStore<Universe>("universes"),
         getAllFromStore<PlayerCharacter>("playerCharacters"),
@@ -818,6 +832,7 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
         getAllFromStore<Conversation>("metaChatThreads"),
         getAllFromStore<MetaChatConversation>("metaChatConversations"),
         getAllFromStore<StoryMetaMessage>("storyMetaMessages"),
+        getAllFromStore<SetupTemplate>("setupTemplates"),
       ]);
 
       const sanitizedAISettings = (() => {
@@ -871,6 +886,7 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
           metaChatThreads,
           metaChatConversations,
           storyMetaMessages,
+          setupTemplates,
         },
         uiPrefs: {
           rightSidebarCollapsed: readPref("story-engine:v2:right-collapsed", true),
@@ -916,6 +932,7 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
         clearStore("backgroundJobs"),
         clearStore("storyUiStates"),
         clearStore("storyIndexes"),
+        clearStore("setupTemplates"),
         clearStore("aiSettings"),
         clearStore("developerBugs"),
         clearStore("developerFeatureRequests"),
@@ -1130,7 +1147,7 @@ export function createIndexedDbStoryEngineRepository(): StoryEngineRepository {
       }
 
       // Old backups lack these optional fields: preserve existing chats in that case.
-      for (const store of ["metaChatThreads", "metaChatConversations", "storyMetaMessages"] as const) {
+      for (const store of ["metaChatThreads", "metaChatConversations", "storyMetaMessages", "setupTemplates"] as const) {
         const records = data[store];
         if (!Array.isArray(records)) continue;
         for (const record of records) assertHasId(store, record);
