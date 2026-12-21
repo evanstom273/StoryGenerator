@@ -10,7 +10,7 @@ import { isDeniedSpeakerLabel } from "./speakerLabels";
 import { splitDialogueQuoteRegions } from "./dialogueQuoteRegions";
 import { findSpeakerColonIndex, looksLikeClockTimeFragment } from "./clockTimeInProse";
 import { isSubjectPronounPseudoSpeaker } from "./narratorBlockRepair";
-import { normalizeSceneSpeakerLabel } from "./speakerLabels";
+import { normalizeSceneSpeakerLabel, withoutLeadingArticle } from "./speakerLabels";
 import type { PlayerTranscriptIdentity } from "./playerTranscriptIdentity";
 import { speakerLabelRefersToPlayer } from "./playerTranscriptIdentity";
 
@@ -21,7 +21,8 @@ function escapeRegex(value: string) {
 }
 
 function nameTokens(value: string) {
-	return value.trim().split(/\s+/).filter(Boolean);
+	// "The Doctor" is Doctor: the article must never count as a first name.
+	return withoutLeadingArticle(value).split(/\s+/).filter(Boolean);
 }
 
 export function isLegalNameReference(label: string, legalName: string) {
@@ -336,7 +337,8 @@ function replacePlayerNameInUnquotedProse(
 		}
 
 		let prose = region.text;
-		prose = prose.replace(fullNamePattern, sceneLabel);
+		// "The Doctor" reads as itself in narration; only the speaker label drops the article.
+		prose = prose.replace(fullNamePattern, withoutLeadingArticle(legalName) !== legalName.trim() ? sceneName.trim() : sceneLabel);
 		if (firstNamePattern && firstName.toLowerCase() !== sceneLabel.toLowerCase()) {
 			prose = prose.replace(firstNamePattern, sceneLabel);
 		}

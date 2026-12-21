@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.23.0";
+export const APP_VERSION = "4.23.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.23.1": {
+    title: "Doctor who?",
+    releasedAt: "2026-12-21T00:00:00+00:00",
+    fixed: [
+      "A player character whose name starts with \"The\" (The Doctor) couldn't get a reply when the story wrote their lines: their label was shortened to \"The:\", which isn't allowed as a speaker, so every attempt failed. They're now \"Doctor:\", whether the AI writes The, The Doctor or Doctor",
+      "Narration no longer risks having \"The\" swapped for their name (\"The living room\" stays the living room), and \"The Doctor\" stays \"The Doctor\" in narration",
+    ],
+    knownIssues: [],
+  },
   "4.23.0": {
     title: "Home, again",
     releasedAt: "2026-12-21T00:00:00+00:00",

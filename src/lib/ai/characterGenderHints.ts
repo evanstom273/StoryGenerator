@@ -1,3 +1,4 @@
+import { withoutLeadingArticle } from "../storyText/speakerLabels";
 import type { PlayerCharacter, StoryIndexCharacter, StoryStateData, StoryStateDataV2 } from "../../types/models";
 
 export type CharacterGenderHint = "male" | "female";
@@ -63,7 +64,7 @@ function applyGenderHint(
   if (!key) return;
 
   hints[key] = gender;
-  const firstToken = key.split(" ")[0] ?? "";
+  const firstToken = withoutLeadingArticle(key).split(" ")[0] ?? "";
   if (firstToken.length >= 2) {
     hints[firstToken] = gender;
   }
@@ -91,7 +92,7 @@ export function buildCharacterGenderHintsFromStoryState(
   );
 
   for (const label of Array.from(playerIdentityLabels)) {
-    const firstName = label.split(" ")[0];
+    const firstName = withoutLeadingArticle(label).split(" ")[0];
     if (firstName) playerIdentityLabels.add(firstName);
   }
 
