@@ -26,6 +26,11 @@ export function isDeniedSpeakerLabel(value: string | null | undefined): boolean 
   return DENIED_SPEAKER_LABELS.has(trimmed) || DENIED_SPEAKER_LABELS.has(first);
 }
 
+/** "The Doctor" -> "Doctor": a leading article is never part of how someone is named. */
+export function withoutLeadingArticle(value: string): string {
+  return value.trim().replace(/^(?:the|a|an)\s+(?=\S)/i, "");
+}
+
 export function isPossessiveSpeakerLabel(value: string | null | undefined): boolean {
   return /^[A-Z][a-zA-Z''-]*['']s$/i.test(value?.trim() ?? "");
 }
@@ -41,7 +46,7 @@ const TITLE_OR_ROLE = new RegExp(
 
 /**
  * The label a speaker is shown under. A full name shortens to the first name
- * ("Jake Peralta" -> "Jake"), but titles and descriptive labels stay whole
+ * ("Jake Peralta" -> "Jake"), a leading article goes ("The Doctor" -> "Doctor"), but titles and descriptive labels stay whole
  * ("Nurse Gwen", "Officer Dan", "Dr. Henderson", "Older officer", "Paramedic 2"),
  * so two different people never collapse into one "Officer".
  */
@@ -50,8 +55,10 @@ export function normalizeSceneSpeakerLabel(value: string | null | undefined): st
   if (!trimmed || isPossessiveSpeakerLabel(trimmed)) return trimmed;
   const nickname = trimmed.match(/^([^\s"']+)\s+["'][^"']+["']\s+/);
   if (nickname?.[1]) return nickname[1];
-  const words = trimmed.split(/\s+/);
-  if (words.length === 1) return trimmed;
+  // "The Doctor", "The Master": the article is never the name (and "The" can't be a speaker).
+  const named = withoutLeadingArticle(trimmed);
+  const words = named.split(/\s+/);
+  if (words.length === 1) return named;
   const descriptive = words.slice(1).some((word) => /^[a-z0-9]/.test(word));
   if (TITLE_OR_ROLE.test(words[0]!) || descriptive) return words.join(" ");
   return words[0] ?? trimmed;

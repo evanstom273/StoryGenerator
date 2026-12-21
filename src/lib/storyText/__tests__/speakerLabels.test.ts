@@ -58,3 +58,25 @@ Maya: *sets her paperback down on her desk with a faint smirk* "Told you."`;
 		);
 	});
 });
+
+describe("names that start with an article", () => {
+  it("labels The Doctor as Doctor, never The", async () => {
+    const { normalizeSceneSpeakerLabel, isDeniedSpeakerLabel } = await import("../speakerLabels");
+    expect(normalizeSceneSpeakerLabel("The Doctor")).toBe("Doctor");
+    expect(normalizeSceneSpeakerLabel("the Master")).toBe("Master");
+    expect(isDeniedSpeakerLabel(normalizeSceneSpeakerLabel("The Doctor"))).toBe(false);
+    expect(normalizeSceneSpeakerLabel("Jake Peralta")).toBe("Jake");
+    expect(normalizeSceneSpeakerLabel("The")).toBe("The");
+  });
+});
+
+describe("a player called The Doctor", () => {
+  it("relabels the player's lines as Doctor and leaves 'The' in narration alone", async () => {
+    const { applyPlayerSpeakerLabelsToTranscript } = await import("../playerSceneName");
+    const out = applyPlayerSpeakerLabelsToTranscript(
+      'Narrator: *The living room goes quiet. The Doctor sits.*\nThe Doctor: "Right. Well."',
+      { legalName: "The Doctor", sceneName: "The Doctor", aliases: ["The Doctor", "Doctor"] },
+    );
+    expect(out).toBe('Narrator: *The living room goes quiet. The Doctor sits.*\nDoctor: "Right. Well."');
+  });
+});
