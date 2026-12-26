@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.23.2";
+export const APP_VERSION = "4.23.3";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.23.3": {
+    title: "Dad snorts",
+    releasedAt: "2026-12-26T00:00:00+00:00",
+    fixed: [
+      "When your own turn gives someone else a reaction (\"I hear Dad snort next to me, then hear Mom chuckle\"), the reply is now told to have them play it, in their own line, and carry the mood on. Before, the story AI was told your whole turn had already happened, so it skipped straight past",
+      "Your own character's actions and words still aren't repeated back to you",
+    ],
+    knownIssues: [],
+  },
   "4.23.2": {
     title: "Doctor who? (properly)",
     releasedAt: "2026-12-21T00:00:00+00:00",

@@ -213,6 +213,7 @@ import { detectChapterBoundary } from "../../lib/storyText/chapterDetection";
 import { resolveEditedChapterBoundary } from "../../lib/storyText/chapterNavigation";
 import {
   formatHumanNovelistProseGuidance,
+  CONTINUE_FROM_PLAYER_TURN_RULE,
 } from "../../lib/storyProseGuidance";
 import {
   normalizePlayerCharacterAliases,
@@ -5919,7 +5920,7 @@ export function StoryEngineProvider({
           formatHumanNovelistProseGuidance(),
           allowDirectedPlayerControl
             ? "Do not repeat the latest Director note verbatim. Realize it as scene content and continue from the next beat."
-            : "Do not re-narrate the latest player message. Treat it as established scene state and continue from the next beat.",
+            : CONTINUE_FROM_PLAYER_TURN_RULE,
           allowDirectedPlayerControl ? formatDirectorNoteInterpretationGuidance() : "",
           "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
           "Only resolve success or failure when the player's message leaves the outcome open as an attempt.",
@@ -5952,7 +5953,7 @@ export function StoryEngineProvider({
           "Sanitization rules:",
           allowDirectedPlayerControl
             ? "- Never repeat the latest Director note."
-            : "- Never repeat the latest player message.",
+            : "- Never repeat the latest player message (acting out a reaction it gives another character is not repetition).",
           "- Never use asterisks for emphasis.",
         ].join("\n");
 
@@ -5966,9 +5967,9 @@ export function StoryEngineProvider({
             playerIdentity.pronouns,
           ),
           "Never narrate actions/thoughts for the player character.",
-          "Remove any repetition of the latest player message.",
+          "Remove any repetition of the latest player message, but keep other characters' reactions it asked for.",
           "Keep continuity, character voice, and natural pacing.",
-          "Do not re-narrate the latest player message. Treat it as established scene state and continue from the next beat.",
+          CONTINUE_FROM_PLAYER_TURN_RULE,
           "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
           "Asterisks are reserved exclusively for actions; never use asterisks for emphasis.",
           "Formatting rules:",
@@ -6005,7 +6006,7 @@ export function StoryEngineProvider({
           ),
           allowDirectedPlayerControl
             ? "Do not repeat the Director note as dialogue. Realize it as scene content and continue naturally."
-            : "Do not re-narrate the latest player message. Treat it as established scene state and continue from the next beat.",
+            : CONTINUE_FROM_PLAYER_TURN_RULE,
           "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
           allowDirectedPlayerControl
             ? "Do not attribute the Director note to what the player character said."
@@ -8001,7 +8002,7 @@ export function StoryEngineProvider({
             formatHumanNovelistProseGuidance(),
             allowDirectedPlayerControl
               ? "Do not repeat the latest Director note verbatim. Realize it as scene content and continue from the next beat."
-              : "Do not re-narrate the latest player message. Treat it as established scene state and continue from the next beat.",
+              : CONTINUE_FROM_PLAYER_TURN_RULE,
             allowDirectedPlayerControl ? formatDirectorNoteInterpretationGuidance() : "",
             "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
             "Only resolve success or failure when the player's message leaves the outcome open as an attempt.",
@@ -8034,7 +8035,7 @@ export function StoryEngineProvider({
             "Sanitization rules:",
             allowDirectedPlayerControl
               ? "- Never repeat the latest Director note."
-              : "- Never repeat the latest player message.",
+              : "- Never repeat the latest player message (acting out a reaction it gives another character is not repetition).",
             "- Never use asterisks for emphasis.",
           ].join("\n");
 
@@ -8057,11 +8058,11 @@ export function StoryEngineProvider({
               : "Never narrate actions/thoughts for the player character.",
             allowDirectedPlayerControl
               ? "Do not treat the Director note itself as dialogue spoken by the player character."
-              : "Remove any repetition of the latest player message.",
+              : "Remove any repetition of the latest player message, but keep other characters' reactions it asked for.",
             "Keep continuity, character voice, and natural pacing.",
             allowDirectedPlayerControl
               ? "Do not repeat the Director note verbatim. Realize it as scene content and continue from the next beat."
-              : "Do not re-narrate the latest player message. Treat it as established scene state and continue from the next beat.",
+              : CONTINUE_FROM_PLAYER_TURN_RULE,
             "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
             "Asterisks are reserved exclusively for actions; never use asterisks for emphasis.",
             "Formatting rules:",
@@ -8098,7 +8099,7 @@ export function StoryEngineProvider({
             ),
             allowDirectedPlayerControl
               ? "Do not repeat the Director note as dialogue. Realize it as scene content and continue naturally."
-              : "Do not re-narrate the latest player message. Treat it as established scene state and continue from the next beat.",
+              : CONTINUE_FROM_PLAYER_TURN_RULE,
             "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
             allowDirectedPlayerControl
               ? "Do not attribute the Director note to what the player character said."
