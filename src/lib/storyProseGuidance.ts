@@ -37,6 +37,16 @@ export function formatNarrativeCraftGuidance(): string {
 }
 
 /** Short reminder placed in the final user turn, next to the transcript, where recency matters most. */
+/**
+ * A player's turn can direct other characters ("I hear Dad snort, then Mom chuckle"). "Already
+ * happened, don't re-describe it" made the story AI skip those, so nobody ever played them.
+ */
+export const OTHER_CHARACTER_REACTIONS_RULE =
+	"OTHER CHARACTERS' REACTIONS: if this turn has another character react or act (\"I hear Dad snort\"), the player is directing them. Have them visibly play it, once, briefly, in fresh words within their own line, and carry that mood on. Never skip or ignore it. Never repeat the player character's own actions or words, or dialogue already written for others.";
+
+/** Used by the retry prompts for ordinary player turns. */
+export const CONTINUE_FROM_PLAYER_TURN_RULE = `Do not re-narrate the latest player message. Treat it as established scene state and continue from the next beat. ${OTHER_CHARACTER_REACTIONS_RULE}`;
+
 export function formatFreshBeatReminder(options: { directorNote: boolean }): string {
 	const reminder =
 		"continue naturally, preserving established facts without imitating previous phrasing or gestures. Let participation follow the scene rather than automatically giving every present character a line.";

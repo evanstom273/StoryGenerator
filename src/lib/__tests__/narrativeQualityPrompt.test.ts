@@ -21,7 +21,8 @@ import type { AIChatMessage } from "../ai/types";
  * size test below (Scene Direction block / whole request). Guards prompt growth.
  */
 const BASELINE_CHARS = {
-  player: { sceneDirection: 18_120, total: 19_683 },
+  // +316 (4.23.3): play the reactions a player's turn gives other characters.
+  player: { sceneDirection: 18_120, total: 19_999 },
   // +157 (4.17.3): distinct labels for minor characters (no two bare "Officer:" labels).
   director: { sceneDirection: 19_571, total: 20_434 },
 };
