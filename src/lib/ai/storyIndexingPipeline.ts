@@ -1,3 +1,4 @@
+import { INDEXING_AUTHORITY_RULES, indexingSpeakerLabel } from "../storyText/authorAuthority";
 import { currentCalendar, parseDueOn } from "../storySchedule";
 import type {
   EntityId,
@@ -647,20 +648,21 @@ export function buildIndexingPrompt(params: {
 
   const transcriptText = newMessages
     .map((m) => {
-      const speaker = m.speakerName ? `${m.speakerName}: ` : m.role === "user" ? "Player: " : "";
-      return `[Message ${m.id}]\n${speaker}${m.content}`;
+      return `[Message ${m.id}]\n${indexingSpeakerLabel(m, playerCharacter.name)}${m.content}`;
     })
     .join("\n\n");
 
   return [
     `You are the StoryEngine Indexing Intelligence. Analyze the new story transcript messages for "${storyTitle}" (Active Chapter: "${chapterLabel}") and extract coherent structured indexing memory.`,
     "",
+    INDEXING_AUTHORITY_RULES,
+    "",
     "### Authoritative Canon Constraints (Strict):",
     `- Initial Player Character Sheet: "${playerCharacter.name}" (Aliases: [${(playerCharacter.aliases ?? []).map((a) => `"${a}"`).join(", ")}]). Pronouns: ${playerCharacter.pronouns || "Unknown"}. Gender: ${playerCharacter.gender || "Unknown"}.`,
     "- The transcript is authoritative. The index is derived narrative memory.",
     "- The player character sheet is the INITIAL identity baseline. Do not casually overwrite core profile facts, but the transcript may explicitly establish a later preferred name or pronouns.",
     "- STABLE CHARACTER IDENTITY: If a character is referred to by a nickname, alias, title, former name, or newly chosen name, resolve them to the SAME canonical character record rather than creating a duplicate person.",
-    "- CORRECTIONS: when the transcript (especially a Director note) states something that contradicts a character's existing description (they don't work there, they retired years ago, they're older), rewrite the description without the contradicted fact, set corrected true, and put any title that's no longer true in dropAliases.",
+    "- CORRECTIONS: when the transcript (above all the author) states something that contradicts a character's existing description (they don't work there, they retired years ago, they're older), rewrite the description without the contradicted fact, set corrected true, and put any title that's no longer true in dropAliases.",
     "- SHARED SCENES: when two characters who already have a relationship share a scene in the new messages (talk to each other, react to each other, act together), include that relationship with an updated state and a short development, even for a small moment. A state of \"Not yet seen together\" must be replaced the first time they share a scene.",
     "- IDENTITY EVOLUTION: Only when the transcript explicitly establishes that a character now uses a different name and/or pronouns, return identityUpdate for that existing character. Never infer an identity change from a nickname, disguise, title, typo, or one-off form of address.",
     "- When identityUpdate is present, use the character's CURRENT preferred name and pronouns throughout character and relationship text. Keep former names as aliases.",

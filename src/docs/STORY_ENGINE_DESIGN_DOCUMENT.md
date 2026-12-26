@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.23.3  
+**Application version:** 4.24.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -92,8 +92,8 @@ All story data lives on-device in **IndexedDB**. The app works with no server of
 ### 2.1 Core narrative contract
 
 1. **The player authors their character.** The AI never narrates the player character's inner thoughts, voluntary actions or spoken dialogue, except where a Director note stages them.
-2. **The AI owns the world.** Other characters, consequences, environment and scene progression are AI-generated within canon.
-3. **The transcript is truth.** The message history is the canonical record. Everything derived from it (the Story Index, money, heat, the phone) follows the transcript: deleting or regenerating a reply undoes what it caused.
+2. **The user is the author.** Whatever they explicitly establish, about anyone or anything, is canon the moment they write it ([section 13.4](#134-narrative-authority)). The AI owns only what they leave open: other characters, consequences, environment and scene progression.
+3. **The transcript is truth,** below the author's own direction. The message history is the canonical record. Everything derived from it (the Story Index, money, heat, the phone) follows the transcript: deleting or regenerating a reply undoes what it caused.
 4. **The character sheet is authoritative** for identity: name, aliases, age, gender, pronouns, species, background. The AI must not contradict it or infer pronouns from stereotypes.
 5. **It is a storytelling tool, not a game.** Optional systems add stakes and texture but never take the story away from the writer. Every system can be switched off per story; dice can be skipped per turn; a roll keeps the writer's intent even when it fails.
 
@@ -561,7 +561,7 @@ Before context assembly, `sendChatMessage` detects:
 | Input type | Module | Effect |
 |------------|--------|--------|
 | Speaker prefix (`Jamie:`) | `extractSpeakerPrefix.ts` | Who the turn is from; the prefix is optional for the player |
-| Director note | `directorMode.ts`, `directorSyntax.ts` | Staging without player authorship; hidden from prose |
+| Director note | `directorMode.ts`, `directorSyntax.ts` | The author deciding what happens; hidden from prose |
 | Continue | `continueMode.ts` | The AI continues the scene without a player turn |
 | Author directive | `authorDirectives.ts` | Canon / Secret / Reveal / Retcon |
 | Director intent | `directorIntent.ts` | Time skips and scene cuts, applied as temporal guidance |
@@ -681,7 +681,7 @@ Titles written with a full stop (`Dr`, `Mr`, `Mrs`, `Sgt`, `Det`, …, `TITLE_AB
 
 ### 13.1 Director mode
 
-**Purpose:** out-of-character scene staging. The player describes what should happen; the AI writes the scene.
+**Purpose:** the author says what happens, out of character; the AI writes the scene. What a note establishes is canon in itself, not only if the generated scene goes along with it.
 
 **Syntax** (`directorSyntax.ts`):
 
@@ -704,7 +704,27 @@ The AI continues the current scene without a player turn (`continueMode.ts`). Hi
 | Reveal | Promotes a secret to active canon |
 | Retcon | Overrides prior canon with an audit trail |
 
-**Module:** `authorDirectives.ts`, merged into the story's runtime state (`storyRuntimeState.ts`) and shown to the AI as Author Declarations.
+**Module:** `authorDirectives.ts`, merged into the story's runtime state (`storyRuntimeState.ts`) and shown to the AI as Author Declarations, built from the turns themselves so a new entry counts immediately. When one is the newest turn, it's sent as the author's entry, not as the player character's turn.
+
+### 13.4 Narrative authority
+
+**Module:** `src/lib/storyText/authorAuthority.ts`. Every generation path takes its wording from here, so prompts can't contradict each other.
+
+Order of authority:
+
+1. The author's newest explicit direction
+2. Their earlier directions
+3. Generated replies and story memory
+4. Character sheets, NPC motives, show canon
+5. Realism, law, medicine, procedure, and the model's own idea of a better story
+
+- **Direction** is a Director note, a Canon or Retcon entry, or the narration (outside quotation marks) in a player turn. **Dialogue is not direction:** a player character asking or arguing leaves NPCs free. "I try" leaves the result open. Anything undecided still belongs to the AI, including disagreement.
+- **Where it's stated:** once at the top of Scene Direction (`AUTHOR_AUTHORITY_RULES`), beside the newest turn (`AUTHOR_TURN_REMINDER`), and in every retry and rewrite (`AUTHOR_RETRY_RULE`). All providers get the same text.
+- **Settled by the Author:** `standingDirections()` lists up to 14 recent directions (3,600 characters) from the whole story, because only the last 30 entries are sent as transcript. It's derived from the turns, so deleting, editing or branching updates it. From ordinary turns only outcomes are kept.
+- **The check:** when a turn directs something, or something was settled in the last 12 entries, one call to the indexing model compares the reply with the direction (`buildDirectionCheckPrompt`). A reply that contradicts it, adds conditions, swaps in another obstacle or reopens the matter is regenerated with the exact problem named, at most twice (`MAX_DIRECTION_RETRIES`). After that, or if the check fails, the reply is let through rather than losing the turn.
+- **Dice:** a roll decides the one attempt it was made for. Everything else the turn establishes stands.
+- **The index:** the author's turns are labelled in the indexer's transcript, outrank generated replies as evidence, and close the threads and statuses they settle ([section 15.4](#154-what-the-indexer-is-told)).
+- **Limits:** provider safety rules and player-character control still apply.
 
 ---
 
@@ -722,6 +742,7 @@ The AI continues the current scene without a player turn (`continueMode.ts`). Hi
 | Ownership | `ownership` | Player authorship violation |
 | Hidden dialogue | `hidden_dialogue` | Dialogue without quotes |
 | Scene state | `scene_state` | Re-narration of the player's scene |
+| Direction | `direction` | Goes against what the author established ([section 13.4](#134-narrative-authority)); checked last, by the indexing model, on well-formed replies only |
 
 Speaker-attribution failures expose content-free structured metadata (kind, line, block, speaker, evidence, confidence, reason).
 
@@ -803,6 +824,7 @@ Per story, `indexingCadence`: `every_message`, `every_5_messages` (default), `ev
 
 The indexing prompt (`buildIndexingPrompt`) carries the existing index with IDs (so the model matches rather than duplicates) and strict rules. The main ones:
 
+- **The author's word first:** what Director notes, Canon/Retcon entries and player narration establish happened, even if the reply after it hedged. Conflicts record only the author's version, and settled threads are resolved.
 - **Canonise conservatively:** never upgrade symptoms to diagnoses, tension to hostility or plans to completed actions; record what happened in plain words, not the jokes used to say it.
 - **Places:** every place a scene is set, including crime scenes, stashes, hideouts and streets where something big happened; smaller spots become rooms; places named in a description get their rooms.
 - **Characters:** anyone with a real scene with the player character, even unnamed, under a stable descriptive name until the story names them.
@@ -900,7 +922,7 @@ Running tallies (`StoryIndexScoreboard`): the bets record (computed from settled
 - **Judge:** a small call (indexing model) decides whether the attempt is genuinely risky, what it is, a bonus from −2 to +2 from the character sheet and the situation, and whether the police could notice.
 - **Roll:** 2d6 + bonus (− heat penalty for police matters): **10+** success, **7–9** success with a cost, **6 or less** miss. Random from `crypto.getRandomValues`.
 - **Binding but fair:** the result sits beside the turn in the timeline and in a "Dice (binding)" block. If the writer's turn already wrote the ending, a hit plays it as written, a mixed result adds a cost, and a miss keeps the setup and spirit but turns the ending against them, in proportion and failing forward. The player character is never killed outright.
-- **Game master:** with dice on, the story AI is told to add its own complications, make escapes earned and keep consequences.
+- **Game master:** with dice on, the story AI is told to add its own complications, make escapes earned and keep consequences, but only where the author has left things open.
 - **Sticky:** the roll is stored on the player turn, so regenerating the reply keeps it; deleting the turn clears it.
 
 ### 16.7 Heat

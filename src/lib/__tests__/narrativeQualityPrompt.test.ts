@@ -22,9 +22,10 @@ import type { AIChatMessage } from "../ai/types";
  */
 const BASELINE_CHARS = {
   // +316 (4.23.3): play the reactions a player's turn gives other characters.
-  player: { sceneDirection: 18_120, total: 19_999 },
+  // +1,385 / +1,671 (4.24.0): one authority hierarchy, plus its reminder beside the newest turn.
+  player: { sceneDirection: 19_505, total: 21_844 },
   // +157 (4.17.3): distinct labels for minor characters (no two bare "Officer:" labels).
-  director: { sceneDirection: 19_571, total: 20_434 },
+  director: { sceneDirection: 21_242, total: 22_375 },
 };
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -229,7 +230,7 @@ describe.each(scenarios)("narrative quality prompt: $name", (scenario) => {
   it("includes the craft defaults exactly once, with Director precedence stated", () => {
     expect(allText(context).split("Writing craft defaults:").length - 1).toBe(1);
     expect(direction).toContain(formatNarrativeCraftGuidance());
-    expect(direction).toContain("These are defaults, not limits. An explicit Director note");
+    expect(direction).toContain("These are defaults, not limits. Anything the author has explicitly directed");
   });
 
   it("keeps character sheets, imported characters, author declarations and memory", () => {
@@ -247,7 +248,7 @@ describe.each(scenarios)("narrative quality prompt: $name", (scenario) => {
     expect(latest?.role).toBe("user");
     expect(latest?.content).toContain(scenario.latestUserMessage);
     if (isDirector) {
-      expect(latest?.content.startsWith("Director note for the next scene only:")).toBe(true);
+      expect(latest?.content.startsWith("Director note (this happens):")).toBe(true);
       expect(latest?.content).toContain("Unless this note says otherwise: continue naturally, preserving established facts");
       expect(direction).toContain("If the Director explicitly asks for exact wording, use that dialogue as written.");
     } else {
