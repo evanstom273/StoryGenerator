@@ -461,7 +461,7 @@ export function buildDirectorIndexedMemory(
   const relevantThreads = selectRelevantThreads(allThreads, recentMessages, activeNames);
   if (relevantThreads.length) {
     sections.push(
-      `#### Open Threads (set up but not finished; keep them consistent and don't resolve one unless this scene does. Don't force them in)\n${formatThreadsForDirector(relevantThreads)}`,
+      `#### Open Threads (set up but not finished; keep them consistent and don't resolve one unless this scene does. One the author has settled is closed, even if it's still listed. Don't force them in)\n${formatThreadsForDirector(relevantThreads)}`,
     );
   }
 

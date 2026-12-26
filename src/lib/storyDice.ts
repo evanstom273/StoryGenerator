@@ -186,7 +186,7 @@ export function formatRollForStoryAI(roll: StoryRoll): string {
     roll.damage
       ? `It hurt: they took a ${roll.outcome === "mixed" ? "light" : roll.danger === "severe" ? "severe" : "heavy"} hit (${roll.damage.amount} health${roll.damage.armour ? `, armour took ${roll.damage.armour}` : ""}). Show the injury in proportion; it's already counted.`
       : "",
-    "The result is binding, but it serves the writer's story. If the player's or Director's turn already wrote how it ends, treat that as what they were hoping for: on a success it happens as written; on success with a cost it happens, with the cost; on a miss it does NOT happen as written. Keep their setup, their characters' choices and the spirit of the scene, but turn the ending against them.",
+    "The roll decides this one attempt and nothing else: every other fact, decision and reaction the turn establishes stands as written. The result is binding, but it serves the writer's story. If the player's or Director's turn already wrote how it ends, treat that as what they were hoping for: on a success it happens as written; on success with a cost it happens, with the cost; on a miss it does NOT happen as written. Keep their setup, their characters' choices and the spirit of the scene, but turn the ending against them.",
     "Keep consequences in proportion to the stakes and fail forward: a miss changes the situation and keeps the story moving, it doesn't punish the writer or derail their plans for good. Don't mention dice or numbers in the story.",
   ]
     .filter(Boolean)
@@ -196,6 +196,7 @@ export function formatRollForStoryAI(roll: StoryRoll): string {
 /** With dice on, the story AI acts more like a game master. */
 export const DICE_GM_GUIDANCE = [
   "Dice are on, so act like a game master, not just a narrator:",
+  "- The author still decides what they explicitly establish: anything stated as already so (and not rolled) simply is. Everything below is for what they leave open.",
   "- Push back. Introduce your own complications: witnesses, owners coming back, timers, rival crews, NPCs with their own plans. Don't wait for the player to hand you trouble.",
   "- Don't hand out easy outs. Escape routes, convenient gaps and lucky breaks have to be earned by a roll, not just described into existence.",
   "- Keep consequences: damage, injuries, heat and losses carry over into later scenes.",

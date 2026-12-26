@@ -31,12 +31,14 @@ import { formatRpgForStoryAI } from "../storyRpg";
 import { DICE_GM_GUIDANCE, OUTCOME_LABEL, formatHeatForStoryAI, formatRollForStoryAI } from "../storyDice";
 import { detectRunningBits, formatRunningBitsNudge } from "./runningBits";
 import {
+  buildAuthorDirectiveState,
   formatAuthorDirectiveStateForPrompt,
   isAuthorDirectiveMessage,
 } from "../storyText/authorDirectives";
 import { isContinueMessage } from "../storyText/continueMode";
 import { isDirectorMessage } from "../storyText/directorMode";
 import { formatDirectorNoteInterpretationGuidance } from "../storyText/directorSyntax";
+import { AUTHOR_AUTHORITY_RULES, AUTHOR_TURN_REMINDER, formatStandingDirections } from "../storyText/authorAuthority";
 import { parseSceneBlocks } from "../storyText/parseSceneBlocks";
 import type { SceneDepth } from "./sceneSizing";
 import {
@@ -211,6 +213,11 @@ export interface BuildStoryChatContextInput {
   /** Used to describe explicit-mode compatibility without changing provider safeguards. */
   providerType?: AIProviderType;
   resolvedParticipants?: readonly ResolvedSceneParticipant[];
+  /**
+   * Every entry before this turn. recentMessages is only the last 30, so without this the
+   * author's directions stop counting once they scroll out of it.
+   */
+  directionHistory?: readonly StoryMessage[];
 }
 
 export function buildStoryChatContext({
@@ -236,6 +243,7 @@ export function buildStoryChatContext({
   playerIdentity: playerIdentityOverride,
   providerType,
   resolvedParticipants,
+  directionHistory,
 }: BuildStoryChatContextInput): AIChatMessage[] {
   const playerIdentity =
     playerIdentityOverride ??
@@ -250,6 +258,7 @@ export function buildStoryChatContext({
   const latestMessageIsDirectorNote =
     latestUserMessageSpeakerType === "director" || Boolean(directorStagingNote?.trim());
   const latestMessageIsContinueNote = latestUserMessageSpeakerType === "continue";
+  const latestMessageIsAuthorEntry = latestUserMessageSpeakerType === "author";
   const guidedDirectedContinue =
     latestMessageIsContinueNote && (allowDirectedPlayerControl || guidedDirectedScene);
   // Director-controlled turns, where the player character is written like any other character.
@@ -362,10 +371,16 @@ export function buildStoryChatContext({
     recentMessages.slice(-6).map((message) => message.content).join("\n"),
   );
 
+  // Read from the turns themselves when we have them: the saved state can lag a turn behind.
   const authorDirectiveBlock = formatAuthorDirectiveStateForPrompt(
-    storyState?.stateJson?.trim()
-      ? parseStoryRuntimeState(storyState.stateJson)?.authorDirectives
-      : undefined,
+    directionHistory
+      ? buildAuthorDirectiveState([...directionHistory])
+      : storyState?.stateJson?.trim()
+        ? parseStoryRuntimeState(storyState.stateJson)?.authorDirectives
+        : undefined,
+  );
+  const standingDirectionBlock = formatStandingDirections(
+    sortByTimestampAsc([...(directionHistory ?? recentMessages)]),
   );
 
   const directorIntentBlock = (() => {
@@ -403,14 +418,14 @@ export function buildStoryChatContext({
     const { amount, unit } = directorIntent.timeSkip;
     return normalizeWhitespace(
       [
-        `Time has advanced: ${amount} ${unit}. Treat this as a strong director instruction.`,
-        "Show believable consequences of elapsed time. Do not treat the skip as purely cosmetic.",
-        "Update the world and relationships appropriately:",
+        `Time has advanced: ${amount} ${unit}. This is binding.`,
+        "Anything the author says happened in that time happened, exactly as they say, in that time. Do not stretch it to a realistic duration or leave it unfinished.",
+        "Where they left the effects of the time open, show believable ones:",
         "- Injuries: healing, worsening, new complications, ongoing limitations.",
         "- Open threads: investigations progress, plans advance/stall, secrets spread, pressure changes.",
         "- Relationships: trust/loyalty/comfort/suspicion/fear/affection shift based on events and contact (or lack of it).",
         "- Reputation/resources: rumours travel, resources change, obligations accrue, deadlines approach or pass.",
-        "Stay consistent with Long-Term Memory and the transcript. Prefer 'Yes, and...' consequences over resetting the scene.",
+        "Stay consistent with Long-Term Memory and the transcript, and never use elapsed time to undo or complicate what the author established.",
       ].join("\n"),
     );
   })();
@@ -427,17 +442,17 @@ export function buildStoryChatContext({
   const sceneGuidance = normalizeWhitespace(
     [
       "CRITICAL: Output only story content. Do not write your reasoning, planning notes, analysis, context summaries, grammar rule lists, bullet-point breakdowns, or any preamble. Do not explain what you are about to do. Start writing the scene directly.",
-      "Core philosophy: the player is the author. You portray the world: canon characters, NPCs, locations, and consequences.",
+      AUTHOR_AUTHORITY_RULES,
       matureFictionPolicy,
-      "The transcript is canon and defines the authoritative state. Expand the player's setup rather than replacing it.",
+      "You portray the world: canon characters, NPCs, locations, and consequences. The transcript is canon below the author's own direction. Expand the player's setup rather than replacing it.",
       "Player identity precedence: the current Player Character Identity block and explicit first-person identity declarations by the user-role player are authoritative.",
       "Continue notes may appear in the transcript as out-of-character instructions to keep the current scene moving without requiring a fresh player action. They are visible in the transcript but are not themselves spoken dialogue or canon events.",
-      "Director notes may appear in the transcript as out-of-character production guidance. They are visible in the transcript but are not themselves spoken dialogue or automatic canon facts. Canon comes from what actually happens in the generated scene that follows.",
+      "Director notes in the transcript are the author's direction, not spoken dialogue: nobody in the scene heard them. What they establish is canon even where the reply after them fell short.",
       "The player character sheet defines starting identity. When the transcript establishes an in-story identity transition, use the current in-story identity instead of outdated sheet defaults.",
       "Stay anchored in the story's premise, player character, and current situation. In ensemble scenes, also track the active group dynamic, shared objective, and who currently holds the conversational or dramatic focus. Recent beats matter, but they should not erase what the story is fundamentally about.",
       "Do not automatically introduce cases, missions, mysteries, assignments, emergencies, villains, or conflicts simply because the story has started.",
       "Character interaction alone is a valid scene.",
-      "Supporting characters have independent agency. They can talk, disagree, plan, gossip, worry, or solve problems together even when the player character is absent, silent, or not the center of the moment.",
+      "Where the author has not decided for them, supporting characters have independent agency. They can talk, disagree, plan, gossip, worry, or solve problems together even when the player character is absent, silent, or not the center of the moment.",
       "Treat multi-character scenes as a network of relationships, not just a relay between each NPC and the player character.",
       "Do not force every conversation back onto the player character. Let side conversations, overlapping reactions, and shifting local focus happen when the scene calls for it.",
       "Scene ownership can belong to the player character, a supporting character, several supporting characters, or the wider cast.",
@@ -457,8 +472,7 @@ export function buildStoryChatContext({
       "Information ownership: do not invent facts that could only have been communicated by the player character off-screen. If NPCs lack details, they must ask clarifying questions instead of asserting specifics as if the player already said them.",
       "Never put words in the player's mouth. Do not write lines like 'You're saying X' / 'You said X' unless X is explicitly present in the player's message or already established in prior story events/state.",
       "Treat the player's latest message as canon that already happened. Do not re-describe it, except to play reactions it gives other characters. Continue from the next beat: reactions, consequences, new information.",
-      "Player-declared outcomes rule: if the player explicitly states that something succeeds, happens, or is already done, treat that outcome as canon unless it directly violates established world constraints or prior canon.",
-      "When the player declares an outcome, respond with consequences, reactions, costs, complications, or new pressure. Prefer 'Yes, and...' or 'Yes, but...' over vetoing the outcome.",
+      "Declared outcomes: build forward from what the author states as true ('Yes, and...', never 'Yes, but...'). Natural reactions are welcome; costs, complications and new pressure belong only where they left things open.",
       "Attempt rule: if the player leaves the outcome unresolved with phrasing like 'I try', 'I attempt', or 'I test whether', the world may determine success, failure, or partial success.",
       "Example: if the player says 'I slip past the guard and close the door behind me,' accept that they are past the guard and build forward from there.",
       "Example: if the player says 'I try to slip past the guard,' resolve whether or how the attempt works.",
@@ -509,7 +523,7 @@ export function buildStoryChatContext({
         ? "Latest-turn rule: guided chapter generation is extending the current directed scene. Keep the scene moving naturally and control all characters, including the player character's actions and dialogue, for this reply only."
         : "",
       latestMessageIsDirectorNote
-        ? "Latest-turn rule: the newest user message is a Director note, not protagonist dialogue. Treat it as staging guidance for this reply only. For this reply you control all characters, including the player character's actions and dialogue, to realize the directed scene. The resulting scene becomes canon; the Director note itself does not."
+        ? "Latest-turn rule: the newest user message is a Director note, not protagonist dialogue. Everything it establishes happens in this reply and is canon. For this reply only, you control all characters, including the player character's actions and dialogue, to realize it."
         : "Never move, speak for, think for, feel for, or act on behalf of the player character.",
       latestMessageIsDirectorNote || guidedDirectedContinue
         ? "While you control the player character, keep them consistent with canon, the current scene, and their established relationships."
@@ -555,7 +569,7 @@ export function buildStoryChatContext({
       importedStoryCharacters.length
         ? "Imported story characters are known to this story like universe canon. Use them only when naturally referenced by the player or when it makes narrative sense. Do not auto-insert them into scenes."
         : "",
-      "Do not introduce major characters into a scene unless their presence has been established, their arrival is logically explained by the narrative, or the player has explicitly invited, contacted, or sought them out. Do not introduce characters solely to solve problems or remove consequences.",
+      "Do not introduce major characters into a scene unless their presence has been established, their arrival is logically explained by the narrative, or the player has explicitly invited, contacted, or sought them out. Do not introduce characters solely to solve problems or remove consequences unless the author directs it.",
       "Output format guidance:",
       "- Write each character block on one line, beginning with the character name and a required colon, followed by any action and dialogue. Example: Morgan: \"Do you think she knows?\"",
       "- Never write a name-only header such as 'Morgan:' with the action or dialogue on following lines. Keep the label and all content for that block together on the same line.",
@@ -664,7 +678,7 @@ export function buildStoryChatContext({
       ? [{ role: "system" as const, content: `Linked Character Sheets\n\n${linkedCharactersBlock.trim()}` }]
       : []),
     ...(indexedMemoryBlock
-      ? [{ role: "system" as const, content: `Indexed Story Memory (facts THIS story established; they override show canon. Only the recent transcript overrides them. Not a style reference.)\n\n${indexedMemoryBlock}` }]
+      ? [{ role: "system" as const, content: `Indexed Story Memory (facts THIS story established; they override show canon. The author's directions and the recent transcript override them. Not a style reference.)\n\n${indexedMemoryBlock}` }]
       : []),
     ...(authorDirectiveBlock
       ? [{ role: "system" as const, content: `Author Declarations\n\n${authorDirectiveBlock}` }]
@@ -692,6 +706,9 @@ export function buildStoryChatContext({
       ? [{ role: "system" as const, content: guidedChapterBlock }]
       : []),
     { role: "system", content: `Scene Direction\n\n${sceneGuidance}` },
+    ...(standingDirectionBlock
+      ? [{ role: "system" as const, content: `Settled by the Author\n\n${standingDirectionBlock}` }]
+      : []),
     ...(playerWritingStyleBlock
       ? [{ role: "system" as const, content: playerWritingStyleBlock }]
       : []),
@@ -700,17 +717,26 @@ export function buildStoryChatContext({
       role: "user",
       content: directorStagingNote?.trim()
         ? normalizeWhitespace(
-            `Director note for the next scene only:\n${directorStagingNote.trim()}\n\n${formatFreshBeatReminder({ directorNote: true })}${runningBitsNote}`,
+            `Director note (this happens):\n${directorStagingNote.trim()}\n\n${AUTHOR_TURN_REMINDER}\n${formatFreshBeatReminder({ directorNote: true })}${runningBitsNote}`,
           )
         : latestMessageIsDirectorNote
         ? normalizeWhitespace(
-            `Director note for the next scene only:\n${latestUserMessage}\n\n${formatFreshBeatReminder({ directorNote: true })}${runningBitsNote}`,
+            `Director note (this happens):\n${latestUserMessage}\n\n${AUTHOR_TURN_REMINDER}\n${formatFreshBeatReminder({ directorNote: true })}${runningBitsNote}`,
+          )
+        : latestMessageIsAuthorEntry
+        ? normalizeWhitespace(
+            `Author's ${latestUserMessageSpeakerName?.trim() || "Canon"} entry (out of character; nobody in the scene hears it):\n${latestUserMessage}\n\n${
+              latestUserMessageSpeakerName?.trim().toLowerCase() === "secret"
+                ? "This is true but hidden: keep it concealed and don't hint at it."
+                : AUTHOR_TURN_REMINDER
+            }\nContinue the current scene with it true.\n${formatFreshBeatReminder({ directorNote: false })}${runningBitsNote}`,
           )
         : latestMessageIsContinueNote
           ? normalizeWhitespace(
               [
                 "Continue note for the current scene only:",
                 "Continue the scene naturally from the immediate next beat.",
+                "Everything the author has directed or settled stays that way: don't reopen it or bring back an obstacle they removed.",
                 "Do not require fresh player dialogue or action before advancing.",
                 "Let the moment breathe until a natural pause is reached.",
                 formatFreshBeatReminder({ directorNote: false }) + runningBitsNote,
@@ -720,6 +746,7 @@ export function buildStoryChatContext({
               [
                 `Player (${latestPlayerSpeakerName}) turn:`,
                 formatFreshBeatReminder({ directorNote: false }) + runningBitsNote,
+                AUTHOR_TURN_REMINDER,
                 "AUTHORITATIVE LATEST TURN: Everything below is already canon and is the exact current scene state. Continue from its immediate next beat only; do not replace, reinterpret, skip past, or fast-forward beyond it.",
                 "SCENE HANDOFF RULE: Treat the final physical position, location, activity, possessions, and sensory state explicitly established in this player turn as binding at the instant your reply begins. Do not relocate characters, complete a pending transition, equip/use an item, start travel, or assume an intermediate action happened unless this player turn already established it.",
                 "If earlier Director-controlled prose was moving toward a future beat, that future beat is not permission to jump there after the player resumes control. The newest player turn supersedes that momentum. React to what the player just did first and advance only the immediate surrounding beat.",

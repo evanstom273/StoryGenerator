@@ -18,7 +18,8 @@ export function formatDirectorNoteAuthoringGuidance() {
 export function formatDirectorNoteInterpretationGuidance() {
 	return [
 		"Director note interpretation:",
-		"- The Director note is out-of-character staging guidance, not in-world dialogue or narration.",
+		"- The Director note is the author deciding what happens. It is out of character: not in-world dialogue or narration.",
+		"- Every outcome, decision, reaction and change it states takes place in this reply, as stated. Characters it says agree, agree; what it ends, ends.",
 		"- Realize prose beats inside *...* as scene action, blocking, and story movement.",
 		'- Treat ("gist") parentheticals after a character as approximate dialogue intent only.',
 		"- Write the actual spoken line in that character's voice with fresh wording. Never echo gist text word-for-word.",

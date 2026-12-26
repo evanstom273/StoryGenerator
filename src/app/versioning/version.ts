@@ -8,9 +8,26 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.23.3";
+export const APP_VERSION = "4.24.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.24.0": {
+    title: "I am the author",
+    releasedAt: "2026-12-26T00:00:00+00:00",
+    added: [
+      "What you explicitly decide now outranks everything: NPC motives, earlier replies, the index, character sheets, realism, and the AI's own idea of what should happen. If you say someone's discharged, agrees, or changes their mind, that's what happens. It counts in Director notes, Canon and Retcon entries, and the narration in your own turns. What your character says out loud is still just dialogue, so people can still disagree with it",
+      "Replies are checked against what you decided. If one adds a condition, swaps in another obstacle, agrees and then carries on arguing, or reopens something you'd settled, it's thrown away and rewritten with the exact problem pointed out (up to twice). This uses one small extra call to your indexing model, only on turns that decide something or soon after one did",
+      "Your directions keep counting after they scroll out of the last 30 entries, so a long chapter can't wear them down",
+    ],
+    fixed: [
+      "The story AI was told that Director notes weren't canon and only the generated scene was, so a reply that dodged your note became the truth",
+      "Outcomes you stated could be overruled by \"established world constraints\", and the AI was told to answer them with costs, complications and new pressure. Every retry asked for new tension too",
+      "Canon and Retcon entries were sent to the AI as if your character had said them",
+      "The index treats your words as stronger evidence than generated replies, and closes threads and statuses you've settled, so an old obstacle can't come back from memory",
+      "With dice on, a roll decides the attempt it was for and nothing else in your turn",
+    ],
+    knownIssues: ["If the AI ignores a direction three times running, the last reply is kept rather than losing your turn. An AI provider's own safety limits still apply"],
+  },
   "4.23.3": {
     title: "Dad snorts",
     releasedAt: "2026-12-26T00:00:00+00:00",

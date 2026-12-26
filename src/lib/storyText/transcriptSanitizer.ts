@@ -1206,7 +1206,9 @@ export type AssistantTranscriptValidationStage =
 	| "ownership"
 	| "hidden_dialogue"
 	| "scene_state"
-	| "participation";
+	| "participation"
+	/** It reads fine, but goes against what the author explicitly established. */
+	| "direction";
 
 export type AssistantTranscriptValidationResult = {
 	valid: boolean;

@@ -1,3 +1,4 @@
+import { AUTHOR_RETRY_RULE, buildDirectionCheckPrompt, createDirectionChecker, formatDirectionRetry, parseDirectionCheck, shouldCheckDirection, type DirectionProblem } from "../../lib/storyText/authorAuthority";
 import { tidyIdentities } from "../../lib/storyIdentity";
 import { applyMechanics, buildMechanicsCheckPrompt, carryRpgIntoSequel, createRpgState, quickSetupRpgState, findMember, mentionsMechanics, parseMechanicsCheck, reconcileRpg, recordRpgChange, restChanges, rollBonuses, rollDamage, type MechanicsResult } from "../../lib/storyRpg";
 import { addScheduleChange, buildScheduleCheckPrompt, createScheduleState, currentCalendar, describeDay, mentionsTime, nextOccurrence, parseScheduleCheck, reconcileSchedule, type ScheduleRun } from "../../lib/storySchedule";
@@ -1107,8 +1108,7 @@ function buildLightSceneRewritePrompt(args: {
 		"Keep each character recognisable through their judgement, relationships, and speech, without exaggerating their best-known traits.",
 		"Not every character needs to speak; keep participation natural.",
 		"Never speak for the player character. Do not generate suggested player lines or options.",
-		"Preserve explicit player-declared outcomes as canon. Add fallout, cost, or reaction instead of contradicting them.",
-		"Only determine success or failure when the player leaves the outcome unresolved as an attempt.",
+		AUTHOR_RETRY_RULE,
 		"Asterisks are reserved exclusively for actions; never use asterisks for emphasis.",
 		"Formatting rules:",
 		"- Every character line must start with 'Name:'.",
@@ -1191,6 +1191,8 @@ async function resolveStreamedAssistantTranscript(args: {
 	geminiMatureFictionMode?: boolean;
 	knownTies?: string[];
 	transcriptText?: string;
+	/** Checks a well-formed reply against what the author established (null = nothing to check). */
+	checkDirection?: ((reply: string, attempt: number, isLastAttempt: boolean) => Promise<DirectionProblem[]>) | null;
 }): Promise<{
 	text: string;
 	diagnostic: string;
@@ -1243,7 +1245,9 @@ async function resolveStreamedAssistantTranscript(args: {
 		hidden_dialogue: withSpeakerRegistry(args.rewritePrompts.hiddenDialogue),
 		scene_state: withSpeakerRegistry(args.rewritePrompts.sceneState),
 		participation: withSpeakerRegistry(args.rewritePrompts.format),
+		direction: withSpeakerRegistry(args.rewritePrompts.format),
 	};
+	let directionProblems: DirectionProblem[] = [];
 
 	const resolution = await resolveStreamTranscript<
 		AssistantTranscriptValidationResult
@@ -1252,8 +1256,8 @@ async function resolveStreamedAssistantTranscript(args: {
 		initialProviderAttemptsUsed,
 		allowProviderRewrites: args.allowProviderRewrites,
 		maxLocalRepairPasses: 1,
-		validateCandidate: (text, context) => {
-			const validation = validateAssistantTranscriptForSave({
+		validateCandidate: async (text, context) => {
+			let validation = validateAssistantTranscriptForSave({
 				text,
 				latestUserMessage: args.latestUserMessage,
 				playerName: args.playerName,
@@ -1270,6 +1274,17 @@ async function resolveStreamedAssistantTranscript(args: {
 				repairTranscript: false,
 				resolvedParticipants: args.resolvedParticipants,
 			});
+			if (validation.valid && args.checkDirection) {
+				directionProblems = await args.checkDirection(validation.text, context.providerAttempt, context.providerAttempt >= context.maxProviderAttempts);
+				if (directionProblems.length) {
+					validation = {
+						...validation,
+						valid: false,
+						stage: "direction",
+						diagnostic: `rewrite_stage=direction; problems=${directionProblems.length}`,
+					};
+				}
+			}
 			if (!validation.valid) {
 				validationDiagnostics.push(
 					[
@@ -1295,9 +1310,11 @@ async function resolveStreamedAssistantTranscript(args: {
 				"The previous generated candidate failed validation and has been discarded.",
 				"Generate a completely new scene from scratch from the original story context and latest user turn.",
 				"Do not edit, repair, paraphrase, imitate, continue from, or reconstruct the rejected candidate. It is intentionally not included in this request.",
-				"Preserve established canon and the user's intent, but use a fresh composition, fresh dialogue phrasing, and fresh prose.",
+				"Use a fresh composition, fresh dialogue phrasing, and fresh prose.",
+				AUTHOR_RETRY_RULE,
 				`Validation failure category: ${stage ?? "unknown"}.`,
 				retryPrompt,
+				...(stage === "direction" ? [formatDirectionRetry(directionProblems)] : []),
 			].join("\n\n");
 
 			args.onChunkReset?.();
@@ -4669,6 +4686,52 @@ export function StoryEngineProvider({
       });
     };
 
+    /**
+     * One small call to the indexing model per reply, only when the turn directs something or
+     * something was settled recently: did the reply do what the author said? Fails open.
+     */
+    const createStoryDirectionCheck = async (args: {
+      storyId: string;
+      turn: StoryMessage;
+      history: StoryMessage[];
+      playerName: string;
+      signal?: AbortSignal;
+    }) => {
+      if (!shouldCheckDirection(args.turn, args.history)) return null;
+      const settings = await getNormalizedAISettings();
+      if (!settings) return null;
+      const config = await repository.getStoryAIConfig(args.storyId);
+      const providerType = config?.providerType ?? settings.activeProviderType;
+      const profile = await resolveAIProfile(providerType, config?.model, "indexing").catch(() => null);
+      if (!profile) return null;
+      return createDirectionChecker(async (reply) => {
+        const prompt = buildDirectionCheckPrompt({
+          turn: args.turn,
+          history: args.history,
+          playerName: args.playerName,
+          reply,
+          roll: args.turn.roll ? `${args.turn.roll.attempt} (${args.turn.roll.outcome})` : undefined,
+        });
+        const response = await generateResponseWithRetry({
+          providerType,
+          provider: createAIProvider(providerType),
+          apiKey: profile.apiKey,
+          model: profile.model,
+          messages: [
+            { role: "system", content: prompt.system },
+            { role: "user", content: prompt.user },
+          ],
+          maxTokens: 600,
+          temperature: 0,
+          jsonMode: true,
+          maxAttempts: 1,
+          timeoutMs: 20_000,
+          signal: args.signal,
+        });
+        return parseDirectionCheck(response.content);
+      }, args.signal);
+    };
+
     return {
       loading,
       refreshLibrary: () => hydrate(false),
@@ -5776,6 +5839,9 @@ export function StoryEngineProvider({
         // History is everything before the reply except the turn itself (any notes after the turn stay in).
         const historyMessages = existingMessages.slice(0, -1).filter((message) => message.id !== previousMessage.id).slice(-30);
 
+        // The author's directions keep counting after they scroll out of those 30 entries.
+        const directionHistory = existingMessages.slice(0, -1).filter((message) => message.id !== previousMessage.id);
+
         const sanitizedHistoryMessages = historyMessages;
 
         const latestPriorUserMessage = getLatestPriorUserMessage(sanitizedHistoryMessages);
@@ -5817,6 +5883,7 @@ export function StoryEngineProvider({
             latestUserRoll: previousMessage.roll ?? null,
             latestUserMessageSpeakerType: previousMessage.speakerType,
             latestUserMessageSpeakerName: previousMessage.speakerName,
+            directionHistory,
             allowDirectedPlayerControl,
             directorIntent: previousMessage.directorIntent ?? null,
             importedStoryCharacters,
@@ -5922,8 +5989,7 @@ export function StoryEngineProvider({
             ? "Do not repeat the latest Director note verbatim. Realize it as scene content and continue from the next beat."
             : CONTINUE_FROM_PLAYER_TURN_RULE,
           allowDirectedPlayerControl ? formatDirectorNoteInterpretationGuidance() : "",
-          "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
-          "Only resolve success or failure when the player's message leaves the outcome open as an attempt.",
+          AUTHOR_RETRY_RULE,
           "Formatting rules (strict):",
           "- Every paragraph must begin with either a character name followed by a colon (e.g. Morgan: *action* \"dialogue\") or 'Narrator:' followed by the narration in *...*.",
           "- Every character line must start with 'Name:'.",
@@ -5970,7 +6036,7 @@ export function StoryEngineProvider({
           "Remove any repetition of the latest player message, but keep other characters' reactions it asked for.",
           "Keep continuity, character voice, and natural pacing.",
           CONTINUE_FROM_PLAYER_TURN_RULE,
-          "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
+          AUTHOR_RETRY_RULE,
           "Asterisks are reserved exclusively for actions; never use asterisks for emphasis.",
           "Formatting rules:",
           "- Every character line must start with 'Name:'.",
@@ -6007,7 +6073,7 @@ export function StoryEngineProvider({
           allowDirectedPlayerControl
             ? "Do not repeat the Director note as dialogue. Realize it as scene content and continue naturally."
             : CONTINUE_FROM_PLAYER_TURN_RULE,
-          "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
+          AUTHOR_RETRY_RULE,
           allowDirectedPlayerControl
             ? "Do not attribute the Director note to what the player character said."
             : "Do not attribute extra details to what the player said.",
@@ -6030,10 +6096,10 @@ export function StoryEngineProvider({
             : "Generate a brand-new continuation without re-narrating the latest player-established scene state.",
           formatHumanNovelistProseGuidance(),
           allowDirectedPlayerControl
-            ? `The latest Director note is staging guidance, not spoken dialogue:\n${previousMessage.content}`
+            ? `The latest Director note is the author's direction, not spoken dialogue. Everything it establishes happens:\n${previousMessage.content}`
             : `The latest player message is canon scene state:\n${previousMessage.content}`,
-          "Do not restate those facts in new words. Continue from the current moment and show consequences and NPC/world reactions.",
-          "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
+          "Do not restate those facts in new words. Continue from the current moment with them true, and show how people react.",
+          AUTHOR_RETRY_RULE,
           "If a character enters/arrives or a reveal is already stated by the player, start after that moment (reactions, responses, new beats).",
           "Formatting rules:",
           "- Every character line must start with 'Name:'.",
@@ -6067,6 +6133,14 @@ export function StoryEngineProvider({
           importedCharacters: importedStoryCharacters,
         });
 
+        const checkDirection = await createStoryDirectionCheck({
+          storyId,
+          turn: previousMessage,
+          history: directionHistory,
+          playerName: playerIdentity.sceneName,
+          signal: opts?.signal,
+        }).catch(() => null);
+
         const validateCandidate = (initialText: string) =>
           resolveStreamedAssistantTranscript({
             initialText,
@@ -6091,6 +6165,7 @@ export function StoryEngineProvider({
               }),
             hiddenDialoguePattern: hiddenDialogueInferencePattern,
             knownTies: normalizePlayerCharacterKnownTies(playerCharacter.knownTies),
+            checkDirection,
             transcriptText: transcriptRepairContext,
             rewritePrompts: {
               format: formatRewritePrompt,
@@ -7615,6 +7690,8 @@ export function StoryEngineProvider({
             ? recentMessages.slice(0, -1)
             : recentMessages;
 
+        // The author's directions keep counting after they scroll out of those 30 entries.
+        const directionHistory = sortByTimestampAsc(refreshedMessages).filter((message) => message.id !== userMessage.id);
         const sanitizedHistoryMessages = historyMessages;
         const inputSafetyAnalysis = analyzeStoryInputSafety({
           playerCharacterName: playerCharacter.name,
@@ -7742,6 +7819,7 @@ export function StoryEngineProvider({
               latestUserRoll: userMessage.roll ?? null,
               latestUserMessageSpeakerType: userMessage.speakerType,
               latestUserMessageSpeakerName: userMessage.speakerName,
+              directionHistory,
               allowDirectedPlayerControl,
               directorIntent: userMessage.directorIntent ?? null,
               directorStagingNote: opts?.directorStagingNote,
@@ -7909,6 +7987,7 @@ export function StoryEngineProvider({
                       : userMessage.content,
                     latestUserMessageSpeakerType: userMessage.speakerType,
               latestUserMessageSpeakerName: userMessage.speakerName,
+              directionHistory,
                     allowDirectedPlayerControl,
                     directorIntent: userMessage.directorIntent ?? null,
                     directorStagingNote: opts?.directorStagingNote,
@@ -8004,8 +8083,7 @@ export function StoryEngineProvider({
               ? "Do not repeat the latest Director note verbatim. Realize it as scene content and continue from the next beat."
               : CONTINUE_FROM_PLAYER_TURN_RULE,
             allowDirectedPlayerControl ? formatDirectorNoteInterpretationGuidance() : "",
-            "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
-            "Only resolve success or failure when the player's message leaves the outcome open as an attempt.",
+            AUTHOR_RETRY_RULE,
             "Formatting rules (strict):",
             "- Every paragraph must begin with either a character name followed by a colon (e.g. Morgan: *action* \"dialogue\") or 'Narrator:' followed by the narration in *...*.",
             "- Every character line must start with 'Name:'.",
@@ -8063,7 +8141,7 @@ export function StoryEngineProvider({
             allowDirectedPlayerControl
               ? "Do not repeat the Director note verbatim. Realize it as scene content and continue from the next beat."
               : CONTINUE_FROM_PLAYER_TURN_RULE,
-            "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
+            AUTHOR_RETRY_RULE,
             "Asterisks are reserved exclusively for actions; never use asterisks for emphasis.",
             "Formatting rules:",
             "- Every character line must start with 'Name:'.",
@@ -8100,7 +8178,7 @@ export function StoryEngineProvider({
             allowDirectedPlayerControl
               ? "Do not repeat the Director note as dialogue. Realize it as scene content and continue naturally."
               : CONTINUE_FROM_PLAYER_TURN_RULE,
-            "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
+            AUTHOR_RETRY_RULE,
             allowDirectedPlayerControl
               ? "Do not attribute the Director note to what the player character said."
               : "Do not attribute extra details to what the player said.",
@@ -8123,10 +8201,10 @@ export function StoryEngineProvider({
               : "Generate a brand-new continuation without re-narrating the latest player-established scene state.",
             formatHumanNovelistProseGuidance(),
             allowDirectedPlayerControl
-              ? `The latest Director note is staging guidance, not spoken dialogue:\n${userMessage.content}`
+              ? `The latest Director note is the author's direction, not spoken dialogue. Everything it establishes happens:\n${userMessage.content}`
               : `The latest player message is canon scene state:\n${userMessage.content}`,
-            "Do not restate those facts in new words. Continue from the current moment and show consequences and NPC/world reactions.",
-            "Preserve explicit player-declared outcomes as canon. Add consequences, reactions, or new tension instead of contradicting them.",
+            "Do not restate those facts in new words. Continue from the current moment with them true, and show how people react.",
+            AUTHOR_RETRY_RULE,
             "If a character enters/arrives or a reveal is already stated by the player, start after that moment (reactions, responses, new beats).",
             "Formatting rules:",
             "- Every character line must start with 'Name:'.",
@@ -8160,6 +8238,16 @@ export function StoryEngineProvider({
             importedCharacters: importedStoryCharacters,
           });
 
+          const checkDirection = await createStoryDirectionCheck({
+            storyId,
+            turn: opts?.directorStagingNote?.trim()
+              ? { ...userMessage, speakerType: "director", speakerName: "Director", authorDirective: undefined, content: opts.directorStagingNote.trim() }
+              : userMessage,
+            history: directionHistory,
+            playerName: playerIdentity.sceneName,
+            signal: opts?.signal,
+          }).catch(() => null);
+
           const validateCandidate = (initialText: string) =>
             resolveStreamedAssistantTranscript({
               initialText,
@@ -8185,6 +8273,7 @@ export function StoryEngineProvider({
                 }),
               hiddenDialoguePattern: hiddenDialogueInferencePattern,
               knownTies: normalizePlayerCharacterKnownTies(playerCharacter.knownTies),
+              checkDirection,
               transcriptText: transcriptRepairContext,
               rewritePrompts: {
                 format: formatRewritePrompt,
