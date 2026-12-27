@@ -181,6 +181,13 @@ describe("direction outlives its turn", () => {
 		expect(list).toEqual(["The hearing is on Friday.", "There is no hearing. It was settled this morning."]);
 	});
 
+	it("keeps a directed mood going, over the character's usual personality", () => {
+		const all = text(build(entry('"We... we go home..."'), [director("*It's House. He's not himself, at all. It's not his usual arrogance.*")]));
+		expect(all).toContain("He's not himself, at all");
+		expect(all).toContain("a mood, manner or state");
+		expect(all).toContain("outranks that character's usual personality");
+	});
+
 	it("follows the turns themselves, so a deleted direction stops counting", () => {
 		expect(standingDirections([discharged])).toHaveLength(1);
 		expect(standingDirections([])).toEqual([]);

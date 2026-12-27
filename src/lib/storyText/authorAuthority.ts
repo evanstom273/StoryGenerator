@@ -106,7 +106,7 @@ export function formatStandingDirections(messages: readonly StoryMessage[]): str
 	const entries = standingDirections(messages);
 	if (!entries.length) return "";
 	return [
-		"The author's own recent directions, oldest first. The scenes have passed, but the outcomes, decisions, agreements, facts and exceptions they established still hold. A later one replaces an earlier one. They outrank story memory and any earlier reply that says otherwise. Don't replay them.",
+		"The author's own recent directions, oldest first. The scenes have passed, but the outcomes, decisions, agreements, facts and exceptions they established still hold. So does how they said someone is: a mood, manner or state (\"he's not himself\", \"she's barely speaking\") lasts until the author changes it or the story gives it a real reason and time to pass. It outranks that character's usual personality. A later one replaces an earlier one. They outrank story memory and any earlier reply that says otherwise. Don't replay them.",
 		...entries.map((entry) => `- ${entry}`),
 	].join("\n");
 }

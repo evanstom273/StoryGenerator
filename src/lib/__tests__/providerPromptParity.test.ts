@@ -53,14 +53,35 @@ function build(providerType: "gemini" | "anthropic", mode: Story["adultContentMo
 	});
 }
 
+/** The only allowed differences: Claude is told to keep the story's voice where Gemini is told not to copy itself. */
+const withoutVoiceRules = (messages: ReturnType<typeof build>) =>
+	messages.map((m) => ({
+		...m,
+		content: m.content
+			.replace(/^- (?:This story already has a narrative voice|Earlier replies and story memory record).*$/m, "[voice]")
+			.replace(/^Writing reminder: .*$/m, "[reminder]"),
+	}));
+
 describe("Claude and Gemini receive the same story prompt", () => {
-	it.each(["standard", "mature_non_graphic"] as const)("is identical in %s mode", (mode) => {
-		expect(build("anthropic", mode)).toEqual(build("gemini", mode));
+	it("asks Claude to carry on the story's voice, and leaves Gemini's prompt alone", () => {
+		const claude = build("anthropic", "standard").map((m) => m.content).join("\n");
+		const gemini = build("gemini", "standard").map((m) => m.content).join("\n");
+		expect(claude).toContain("Carry it on as the same author");
+		expect(claude).toContain("a shaken person does not snap back to banter");
+		expect(claude).not.toContain("not a style to copy");
+		expect(claude).not.toContain("without imitating previous phrasing");
+		expect(gemini).toContain("not a style to copy");
+		expect(gemini).toContain("without imitating previous phrasing");
+		expect(gemini).not.toContain("Carry it on as the same author");
+	});
+
+	it.each(["standard", "mature_non_graphic"] as const)("is otherwise identical in %s mode", (mode) => {
+		expect(withoutVoiceRules(build("anthropic", mode))).toEqual(withoutVoiceRules(build("gemini", mode)));
 	});
 
 	it("differs only in the provider capability line in explicit mode", () => {
-		const gemini = build("gemini", "explicit_consensual_adults").map((message) => message.content).join("\n");
-		const claude = build("anthropic", "explicit_consensual_adults").map((message) => message.content).join("\n");
+		const gemini = withoutVoiceRules(build("gemini", "explicit_consensual_adults")).map((message) => message.content).join("\n");
+		const claude = withoutVoiceRules(build("anthropic", "explicit_consensual_adults")).map((message) => message.content).join("\n");
 		const geminiLines = gemini.split("\n");
 		const claudeLines = claude.split("\n");
 		const differing = geminiLines.filter((line, index) => line !== claudeLines[index]);

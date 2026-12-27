@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.25.0";
+export const APP_VERSION = "4.25.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.25.1": {
+    title: "Same author",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: [
+      "Switching a story to Claude changed its writing style: thinner narration, banter in serious scenes. The story AI was told earlier replies weren't a style to copy, and Claude took that literally. Claude is now told to carry on the story's voice and stay in the moment. Gemini's instructions haven't changed",
+      "A mood you direct (\"House isn't himself\") now lasts until you change it or the story earns it, on every model. Before, only outcomes and decisions carried on",
+    ],
+    knownIssues: ["Models still have their own natural voice, so a switch mid-story may show"],
+  },
   "4.25.0": {
     title: "Two Sonnets",
     releasedAt: "2026-12-27T00:00:00+00:00",

@@ -12,12 +12,23 @@ export function formatHumanNovelistProseGuidance(): string {
 	].join("\n");
 }
 
+/** Tells Gemini not to recycle itself. Claude takes it literally and drops the story's voice. */
+const NOT_A_STYLE_TO_COPY =
+	"- Earlier replies and story memory record what happened, not a style to copy; do not reuse their jokes or emotional descriptions.";
+/** What Claude gets instead: same ban on recycling, but the voice carries on. */
+const KEEP_THE_STORY_VOICE =
+	"- This story already has a narrative voice, set by the earlier replies. Carry it on as the same author: the same richness and amount of narration, sensory detail, length and rhythm, so nobody could tell where one reply ends and yours begins. Do not reuse their exact phrases, jokes or gestures.";
+
+/** Beside the newest turn for Claude, in place of "without imitating previous phrasing". */
+const KEEP_THE_MOMENT =
+	"stay inside the emotional moment the last reply left off in, with narration as full and atmospheric as before. Use fresh wording, not a new style. How someone is right now, as the recent scenes and the author show them, outweighs their usual traits: a shaken person does not snap back to banter. In a grave scene, do not reach for jokes, tidy closing quips, or logistics (who drives, who sits where, who sleeps in which room); stay with the people and what this costs them. Let participation follow the scene rather than automatically giving every present character a line.";
+
 /**
  * Default craft guidance for story scene generation. Deliberately framed as
  * defaults so Director notes, Author declarations, guided plans and the
  * player's own style keep creative authority.
  */
-export function formatNarrativeCraftGuidance(): string {
+export function formatNarrativeCraftGuidance(options: { keepVoice?: boolean } = {}): string {
 	return [
 		"Writing craft defaults:",
 		"These are defaults, not limits. Anything the author has explicitly directed, a guided chapter plan, or the player's own established style overrides them. If asked for slapstick, melodrama, exaggerated behaviour, dark humour, lavish description, long conversations, or specific dialogue, deliver it fully.",
@@ -31,7 +42,7 @@ export function formatNarrativeCraftGuidance(): string {
 		"- Trust the reader. Do not name, explain, or justify a feeling the dialogue or action already shows, label comfort as reassuring, or explain why a joke landed. Let significant moments stand without a closing reflection. Interiority is welcome when it adds something the reader could not infer.",
 		"- Match emotional scale to the beat and the character. Build from strong player-authored beats instead of restating or amplifying them, do not automatically escalate into tears, embraces, speeches, or declarations, and preserve ambiguity the player leaves open.",
 		"- Vary the shape of each reply: line and paragraph length, how many people speak, how much description, the balance of action and dialogue. Do not open every reply with setting or close every reply on a poignant line. Rich description, long conversations, and intense scenes are right when the moment earns them.",
-		"- Earlier replies and story memory record what happened, not a style to copy; do not reuse their jokes or emotional descriptions.",
+		options.keepVoice ? KEEP_THE_STORY_VOICE : NOT_A_STYLE_TO_COPY,
 		"- Avoid stock phrases such as \"a beat passes\", \"lets out a breath\", and \"the air is thick with tension\".",
 	].join("\n");
 }
@@ -47,8 +58,8 @@ export const OTHER_CHARACTER_REACTIONS_RULE =
 /** Used by the retry prompts for ordinary player turns. */
 export const CONTINUE_FROM_PLAYER_TURN_RULE = `Do not re-narrate the latest player message. Treat it as established scene state and continue from the next beat. ${OTHER_CHARACTER_REACTIONS_RULE}`;
 
-export function formatFreshBeatReminder(options: { directorNote: boolean }): string {
-	const reminder =
+export function formatFreshBeatReminder(options: { directorNote: boolean; keepVoice?: boolean }): string {
+	const reminder = options.keepVoice ? KEEP_THE_MOMENT :
 		"continue naturally, preserving established facts without imitating previous phrasing or gestures. Let participation follow the scene rather than automatically giving every present character a line.";
 	return options.directorNote
 		? `Unless this note says otherwise: ${reminder}`
