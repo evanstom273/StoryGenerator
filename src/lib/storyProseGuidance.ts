@@ -27,7 +27,11 @@ const FULLER_TURNS =
 
 /** Beside the newest turn for Claude, in place of "without imitating previous phrasing". */
 const KEEP_THE_MOMENT =
-	"stay inside the emotional moment the last reply left off in, in the same narrative voice. Use fresh wording, not a new style. How someone is right now, as the recent scenes and the author show them, outweighs their usual traits: a shaken person does not snap back to banter. In a grave scene, do not reach for jokes, tidy closing quips, or logistics (who drives, who sits where, who sleeps in which room); stay with the people and what this costs them. Write fewer, fuller turns, not a ping-pong of one-line replies. Before writing, decide how much this turn needs. A groan, a word or a small gesture usually needs only one or two people and a few lines, then stop, however many are in the room.";
+	"stay inside the moment the last reply left off in, in the same narrative voice. Use fresh wording, not a new style. Everyone copes in their own way, so play it how these particular people would, as the recent scenes and the author show them right now: a shaken person does not snap back to banter, but people who have been through this before may stay calm, get practical, or make a joke that is truly theirs. Unless the author says otherwise, let people be all right: when something hits hard, usually one person shows it while the others hold steady, not every voice breaking and every eye filling at once. When the worst has passed, let the mood lift. If a scene is light, let it be light and funny; do not go looking for the pain in it. In a grave scene, skip tidy closing quips and logistics (who drives, who sits where, who sleeps in which room). Write fewer, fuller turns, not a ping-pong of one-line replies. Before writing, decide how much this turn needs. A groan, a word or a small gesture usually needs only one or two people and a few lines, then stop, however many are in the room.";
+
+/** Who speaks. The usual line says quieter characters "still react", which Claude reads as all of them, every reply. */
+export const CHOOSE_WHO_REACTS =
+	"Choose who reacts from context: whoever is most affected, or has something new to add. The rest can stay silent this time. Across several replies, not within one, give quieter and comic characters their turn, so the same few voices don't carry the story.";
 
 /**
  * How long a reply should be, for Claude, in place of a word target. It treats a target as an

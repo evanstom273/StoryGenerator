@@ -1,4 +1,5 @@
 import type { AIProviderType } from "../../types/models";
+import type { AIChatMessage } from "./types";
 import {
 	resolveExplicitAdultRefusalFallback,
 	type AdultContentMode,
@@ -241,4 +242,18 @@ export function buildContentMinimizedAdultRefusalRetryPlan(options: {
 			"adult_refusal_fallback:source_content_omitted",
 		],
 	};
+}
+
+export const GENTLER_RETRY_NOTE =
+	"You declined to write this turn as it stood. Write a milder version instead: keep what happens and how people respond, but keep it non-graphic, and cut away from or only imply anything you should not show. Leave out anything you still should not write. Reply only with the story, in the usual format, with no comment about this note.";
+
+/**
+ * The same request, openly asking for a milder scene, for one retry after Claude declines a turn.
+ * Nothing is disguised or reworded, and Claude is free to decline again.
+ */
+export function withGentlerRetryNote(messages: readonly AIChatMessage[]): AIChatMessage[] {
+	const lastUser = messages.map((message) => message.role).lastIndexOf("user");
+	return messages.map((message, index) =>
+		index === lastUser ? { ...message, content: `${message.content}\n\n${GENTLER_RETRY_NOTE}` } : message,
+	);
 }

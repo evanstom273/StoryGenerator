@@ -3,6 +3,8 @@ import {
 	buildContentMinimizedAdultRefusalRetryPlan,
 	buildMatureFictionTransmitSafeSystemNote,
 	makeTransmitSafe,
+	withGentlerRetryNote,
+	GENTLER_RETRY_NOTE,
 } from "../ai/transmitSafe";
 
 describe("makeTransmitSafe", () => {
@@ -83,5 +85,20 @@ describe("buildContentMinimizedAdultRefusalRetryPlan", () => {
 				fallbackAttemptsUsed: 1,
 			}),
 		).toBeNull();
+	});
+});
+
+describe("withGentlerRetryNote", () => {
+	it("adds the note to the newest user turn and leaves every word of the original in place", () => {
+		const messages = [
+			{ role: "system" as const, content: "Rules" },
+			{ role: "user" as const, content: "Earlier" },
+			{ role: "assistant" as const, content: "Reply" },
+			{ role: "user" as const, content: "Jamie's in agony." },
+		];
+		const retry = withGentlerRetryNote(messages);
+		expect(retry.slice(0, 3)).toEqual(messages.slice(0, 3));
+		expect(retry[3].content).toBe(`Jamie's in agony.\n\n${GENTLER_RETRY_NOTE}`);
+		expect(messages[3].content).toBe("Jamie's in agony.");
 	});
 });

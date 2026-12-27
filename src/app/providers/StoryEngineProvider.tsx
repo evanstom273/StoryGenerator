@@ -106,6 +106,7 @@ import {
   buildMatureFictionTransmitSafeSystemNote,
   buildTransmitSafeSystemNote,
   makeTransmitSafe,
+  withGentlerRetryNote,
 } from "../../lib/ai/transmitSafe";
 import {
   buildContentMinimizedAdultRefusalRetryMessages,
@@ -1086,6 +1087,29 @@ async function generateResponseWithRetry(params: {
       maxAttempts,
     }),
   );
+}
+
+/**
+ * One milder retry when Claude declines a turn. Returns null when it doesn't apply or Claude
+ * declines again, so the caller shows the original refusal. Explicit mode is never retried.
+ */
+async function tryGentlerClaudeRetry(
+	failure: unknown,
+	adultContentMode: AdultContentMode,
+	params: Parameters<typeof generateResponseWithRetry>[0],
+): Promise<GenerateResponseResult | null> {
+	const refused = (error: unknown) => isGenerationFailureError(error) && error.failure.kind === "provider_refusal";
+	if (params.providerType !== "anthropic" || adultContentMode === "explicit_consensual_adults" || !refused(failure)) {
+		return null;
+	}
+	params.onChunkReset?.();
+	try {
+		return await generateResponseWithRetry({ ...params, messages: withGentlerRetryNote(params.messages) });
+	} catch (error) {
+		if (!refused(error)) throw error;
+		params.onChunkReset?.();
+		return null;
+	}
 }
 
 type StreamedTranscriptRewritePrompts = {
@@ -5961,8 +5985,29 @@ export function StoryEngineProvider({
                 debugStage: "regenerate-explicit-refusal-fallback",
               })
             : null;
+          const gentlerRetry = await tryGentlerClaudeRetry(error, adultContentMode, {
+            providerType,
+            provider,
+            apiKey,
+            model,
+            messages: context,
+            signal: opts?.signal,
+            idleTimeoutMs: getStoryStreamIdleTimeoutMs(model),
+            onChunk: opts?.onChunk,
+            onChunkReset: opts?.onChunkReset,
+            debugTrace: {
+              traceId,
+              mode: "story",
+              storyId,
+              stage: "regenerate-gentler-retry",
+              lastUserText: previousMessage.content,
+              redactContent: redactSensitiveContent,
+            },
+          });
           if (fallback) {
             assistantContent = fallback;
+          } else if (gentlerRetry) {
+            assistantContent = gentlerRetry;
           } else if (refusalFailure) {
             throw new GenerationFailureError({
               ...refusalFailure,
@@ -7950,8 +7995,31 @@ export function StoryEngineProvider({
                   })
                 : null;
 
+            const gentlerRetry = await tryGentlerClaudeRetry(error, adultContentMode, {
+              providerType,
+              provider,
+              apiKey,
+              model,
+              messages: context,
+              maxTokens: opts?.guidedChapterContext ? 4096 : undefined,
+              signal: opts?.signal,
+              idleTimeoutMs: getStoryStreamIdleTimeoutMs(model),
+              onChunk: opts?.onChunk,
+              onChunkReset: opts?.onChunkReset,
+              debugTrace: {
+                traceId,
+                mode: "story",
+                storyId,
+                stage: "gentler-retry",
+                lastUserText: userMessage.content,
+                redactContent: redactSensitiveContent,
+              },
+            });
+
             if (contentMinimizedFallback) {
               assistantContent = contentMinimizedFallback;
+            } else if (gentlerRetry) {
+              assistantContent = gentlerRetry;
             } else if (redactSensitiveContent && isProviderRefusal) {
               if (baseFailure) {
                 throw new GenerationFailureError({

@@ -21,7 +21,7 @@ import { getAdultContentProviderCapability } from "./providerCapabilities";
 import { analyzeStoryInputSafety } from "./storyInputSafety";
 import { formatUniverseWikiSources } from "../universeSources";
 import { formatPlayerCharacterIdentityForPrompt, formatPlayerCharacterKnownTiesForPrompt, formatPlayerPrimaryAliasNamingPolicy, resolveEffectivePlayerIdentity, type EffectivePlayerIdentity } from "../playerCharacterPrompt";
-import { JUDGE_THE_LENGTH, OTHER_CHARACTER_REACTIONS_RULE, formatFreshBeatReminder, formatNarrativeCraftGuidance } from "../storyProseGuidance";
+import { CHOOSE_WHO_REACTS, JUDGE_THE_LENGTH, OTHER_CHARACTER_REACTIONS_RULE, formatFreshBeatReminder, formatNarrativeCraftGuidance } from "../storyProseGuidance";
 import { formatStoryImportedCharactersForPrompt } from "../storyImportedCharacters";
 import { buildDirectorIndexedMemory } from "./storyIndexRetrieval";
 import { formatMoneyForPrompt } from "../storyMoney";
@@ -492,7 +492,7 @@ export function buildStoryChatContext({
           ? "Major scene: allow richer emotion and escalation, but stay anchored in the current scene; no unnecessary re-establishing shots."
           : "Standard scene: balanced dialogue and narration; advance the moment naturally without over-writing routine beats.",
       "One player message equals one scene. A scene can include multiple speakers, narration, actions, and scene progression.",
-      "Choose who reacts from context: in ensembles the most affected or authoritative usually lead, but quieter and comic characters still react. Don't let the same few voices carry every reply.",
+      keepVoice ? CHOOSE_WHO_REACTS : "Choose who reacts from context: in ensembles the most affected or authoritative usually lead, but quieter and comic characters still react. Don't let the same few voices carry every reply.",
       "Characters are not narrators of the story's emotional meaning. Do not use dialogue to explain the significance or theme of events the audience has witnessed, or have several characters repeat the same support or concern.",
       "Relationship awareness: characters behave differently depending on who they are speaking to and their power dynamics. Let established relationships show through behaviour, familiarity, humour, or presence rather than repeated declarations.",
       ...(universeMode === "referenced"

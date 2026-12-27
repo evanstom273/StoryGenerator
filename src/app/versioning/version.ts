@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.25.3";
+export const APP_VERSION = "4.25.4";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.25.4": {
+    title: "Let them take the piss",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    added: ["If Claude declines to write a turn or a reroll, StoryEngine now asks it once for a milder version before showing you an error. Your own words aren't changed. Explicit mode isn't affected"],
+    fixed: [
+      "Claude made everything too sad, with everyone's voice breaking at once. Characters now cope in their own way, jokes included, usually only one person falls apart, and the mood can lift again afterwards",
+      "Claude was told both to leave people out and to have the quieter ones react, so everyone queued up to speak. Now only people with something to add do. Gemini hasn't changed",
+    ],
+    knownIssues: [],
+  },
   "4.25.3": {
     title: "Urgh...",
     releasedAt: "2026-12-27T00:00:00+00:00",
