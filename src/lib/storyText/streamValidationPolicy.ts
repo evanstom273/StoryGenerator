@@ -37,3 +37,13 @@ export function getStreamValidationAttemptLimit(args?: {
 		Math.min(STREAM_VALIDATION_MAX_ATTEMPTS, Math.floor(requested)),
 	);
 }
+
+/**
+ * Attempts that may be thrown away for repeating the player's turn. It's a matter of style, not
+ * a broken reply, so after this the reply is kept: it must never cost the user their turn.
+ */
+export const MAX_RENARRATION_ATTEMPTS = 2;
+
+export function shouldSkipSceneStateCheck(providerAttempt: number, skip?: boolean): boolean {
+	return Boolean(skip) || providerAttempt > MAX_RENARRATION_ATTEMPTS;
+}
