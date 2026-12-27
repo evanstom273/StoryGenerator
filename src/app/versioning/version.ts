@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.25.7";
+export const APP_VERSION = "4.26.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.26.0": {
+    title: "Fuller character sheets",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    added: [
+      "Generate character details now knows what a good answer looks like in every written box, with examples based on Oli Blackwood and the Jamies. Backgrounds go through a character's life in order, with ages, turning points and reasons, instead of \"served, left, became an investigator\"",
+      "Personality shows people through what they do and includes a real flaw, and Notes sticks to habits and details a scene can use. It works for whole sheets and for Regenerate on a single box, with every AI provider",
+    ],
+    fixed: [],
+    knownIssues: [],
+  },
   "4.25.7": {
     title: "Room for the narrator too",
     releasedAt: "2026-12-27T00:00:00+00:00",

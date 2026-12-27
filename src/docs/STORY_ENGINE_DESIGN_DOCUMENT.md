@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.25.7  
+**Application version:** 4.26.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -456,6 +456,8 @@ Deleted transcript messages are kept in `deletedMessages` for 30 days and can be
 | Scope | `scope`: `library` (reusable) or `story` (single-story) |
 | Links | `universeId`, `universeIds`, `linkedCharacterIds`, known ties |
 | Variants | A short tag telling apart sheets that share a name ("Skipped a grade") |
+
+**Generate character details** (`characterGenerator.ts`) sends a guide and examples for each written box being generated (`characterFieldGuide.ts`): what a good answer covers, how long it is, and that the examples are for detail only. Canon characters are only mentioned when they are in the concept, Known ties or linked sheets.
 
 Sheets can be imported into a story as extra characters (`Story.importedCharacterIds`). The player's sheet, imported sheets and sheets they link to form the story's **setup context**, used by generation and by the indexer's starting cast.
 

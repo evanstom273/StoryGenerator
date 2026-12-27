@@ -1,5 +1,6 @@
 import type { AIProviderType, Universe } from "../../types/models";
 import { formatCharacterConceptGuideForPrompt } from "./characterConceptGuide";
+import { formatCharacterFieldGuides } from "./characterFieldGuide";
 import { formatUniverseWikiSources } from "../universeSources";
 
 export type CharacterConceptConstraintField =
@@ -105,7 +106,7 @@ export function buildCharacterGeneratorSystemPrompt({
     `Generate: ${requested}.`,
     "JSON schema (exact keys):",
     '{ "name": string, "age": string, "gender": string, "species": string, "pronouns": string, "appearance": string, "personality": string, "speechStyle": string, "background": string, "notes": string }',
-    "speechStyle is how they talk, in one or two sentences: rhythm, vocabulary, humour, verbal habits, what they never say. Make it specific to this person and distinct from the people around them (canon characters included), not a restatement of personality.",
+    formatCharacterFieldGuides(fields),
     "All values must be plain text strings (no nested objects, no arrays).",
     "If pronouns are provided or implied by the existing request, keep them consistent and do not invent conflicting pronouns.",
     "Asterisks are reserved for actions in story text; do not use asterisks for emphasis in any field values.",
