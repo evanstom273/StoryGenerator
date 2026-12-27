@@ -59,6 +59,7 @@ const withoutVoiceRules = (messages: ReturnType<typeof build>) =>
 		...m,
 		content: m.content
 			.replace(/^- (?:This story already has a narrative voice|Earlier replies and story memory record).*$/m, "[voice]")
+			.replace(/^- Let conversation sound like conversation.*$/m, "[conversation]")
 			.replace(/^Writing reminder: .*$/m, "[reminder]"),
 	}));
 
@@ -70,6 +71,11 @@ describe("Claude and Gemini receive the same story prompt", () => {
 		expect(claude).toContain("a shaken person does not snap back to banter");
 		expect(claude).not.toContain("not a style to copy");
 		expect(claude).not.toContain("without imitating previous phrasing");
+		expect(claude).toContain("in fewer, fuller turns");
+		expect(claude).toContain("not a ping-pong of one-line replies");
+		expect(claude).not.toContain("short answers, plain questions");
+		expect(gemini).toContain("short answers, plain questions");
+		expect(gemini).not.toContain("fuller turns");
 		expect(gemini).toContain("not a style to copy");
 		expect(gemini).toContain("without imitating previous phrasing");
 		expect(gemini).not.toContain("Carry it on as the same author");

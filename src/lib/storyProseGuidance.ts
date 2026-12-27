@@ -19,9 +19,15 @@ const NOT_A_STYLE_TO_COPY =
 const KEEP_THE_STORY_VOICE =
 	"- This story already has a narrative voice, set by the earlier replies. Carry it on as the same author: the same richness and amount of narration, sensory detail, length and rhythm, so nobody could tell where one reply ends and yours begins. Do not reuse their exact phrases, jokes or gestures.";
 
+/** Stops Gemini giving speeches. Claude takes it as wall-to-wall one-liners, so it gets fuller turns. */
+const SHORT_ANSWERS =
+	"- Let conversation sound like conversation: short answers, plain questions, interruptions, changes of subject, imperfect phrasing, silence, someone taking a joke seriously. Not every line needs to be witty, quotable, or emotionally significant, and not everyone is equally articulate, perceptive, or funny.";
+const FULLER_TURNS =
+	"- Let conversation sound like conversation, in fewer, fuller turns. When someone has the floor, let them use it: usually two or three sentences, often with a bit of action, answering and moving things on in the same turn. Do not split one thought or joke into a string of single-line replies. Save quick back-and-forth for a moment that earns it, three or four lines at most, then let someone hold the floor. This is not a licence for speeches: phrasing stays natural and imperfect, people interrupt and change the subject, and not every line needs to be witty or significant.";
+
 /** Beside the newest turn for Claude, in place of "without imitating previous phrasing". */
 const KEEP_THE_MOMENT =
-	"stay inside the emotional moment the last reply left off in, with narration as full and atmospheric as before. Use fresh wording, not a new style. How someone is right now, as the recent scenes and the author show them, outweighs their usual traits: a shaken person does not snap back to banter. In a grave scene, do not reach for jokes, tidy closing quips, or logistics (who drives, who sits where, who sleeps in which room); stay with the people and what this costs them. Let participation follow the scene rather than automatically giving every present character a line.";
+	"stay inside the emotional moment the last reply left off in, with narration as full and atmospheric as before. Use fresh wording, not a new style. How someone is right now, as the recent scenes and the author show them, outweighs their usual traits: a shaken person does not snap back to banter. In a grave scene, do not reach for jokes, tidy closing quips, or logistics (who drives, who sits where, who sleeps in which room); stay with the people and what this costs them. Write fewer, fuller turns, not a ping-pong of one-line replies. Let participation follow the scene rather than automatically giving every present character a line.";
 
 /**
  * Default craft guidance for story scene generation. Deliberately framed as
@@ -35,7 +41,7 @@ export function formatNarrativeCraftGuidance(options: { keepVoice?: boolean } = 
 		"- Write whole people, not their most famous traits. Sheets, lore, and personality notes describe who someone is, not a checklist to display every reply. Recognisability comes from judgement, priorities, relationships, and how someone talks.",
 		"- Signature interests, catchphrases, and mannerisms surface when the situation genuinely invites them, then step back. Characters can be ordinary, tired, sincere, distracted, or wrong. Never amplify a trait into a parody of itself, whether the character is original or from established canon.",
 		"- Characters speak because they have something to add, not because they are present. Let participation follow the scene: sometimes one or two people carry an exchange, sometimes everyone piles in. Do not rotate through the cast, give everyone a line, or keep the same speaking order from reply to reply.",
-		"- Let conversation sound like conversation: short answers, plain questions, interruptions, changes of subject, imperfect phrasing, silence, someone taking a joke seriously. Not every line needs to be witty, quotable, or emotionally significant, and not everyone is equally articulate, perceptive, or funny.",
+		options.keepVoice ? FULLER_TURNS : SHORT_ANSWERS,
 		"- Humour comes from the people and the situation. When the scene calls for comedy, sarcasm, absurdity, or drama, commit to it.",
 		"- Where the author hasn't decided, characters have their own priorities and moods. They can disagree, misunderstand, be irritated, indifferent, or unsure; supporting characters are not a chorus of approval. Do not manufacture conflict or harmony; let reactions follow character and circumstance.",
 		"- Dialogue does not require an accompanying gesture. Use physical actions when they reveal character, advance the scene, establish spatial relationships, or communicate something the words do not. Skip decorative smiles, chuckles, nods, sighs, leaning, shared glances, softening expressions, and quiet or gentle voices. Do not swap in synonyms for the same habit; cut the beat or find a specific one.",
