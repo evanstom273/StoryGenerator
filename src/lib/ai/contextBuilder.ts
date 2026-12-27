@@ -258,6 +258,8 @@ export function buildStoryChatContext({
   const latestMessageIsDirectorNote =
     latestUserMessageSpeakerType === "director" || Boolean(directorStagingNote?.trim());
   const latestMessageIsContinueNote = latestUserMessageSpeakerType === "continue";
+  // Claude follows the anti-repetition rules so literally that it drops the story's voice.
+  const keepVoice = providerType === "anthropic";
   const latestMessageIsAuthorEntry = latestUserMessageSpeakerType === "author";
   const guidedDirectedContinue =
     latestMessageIsContinueNote && (allowDirectedPlayerControl || guidedDirectedScene);
@@ -499,7 +501,7 @@ export function buildStoryChatContext({
       directorIntent?.sceneCut
         ? "Director intent: the player has requested a scene cut/transition. Treat this as permission to transition scenes cleanly without re-litigating the previous beat."
         : "",
-      formatNarrativeCraftGuidance(),
+      formatNarrativeCraftGuidance({ keepVoice }),
       directedPlayerTurn
         ? "Directed turn: when the Director note involves the player character, write their actions and spoken dialogue in their own voice, under their name. Do not leave them silent while others talk unless they cannot speak."
         : "Do not generate suggested player lines or options unless explicitly asked via Player Assist. Focus on canon characters, NPCs, and narration.",
@@ -717,11 +719,11 @@ export function buildStoryChatContext({
       role: "user",
       content: directorStagingNote?.trim()
         ? normalizeWhitespace(
-            `Director note (this happens):\n${directorStagingNote.trim()}\n\n${AUTHOR_TURN_REMINDER}\n${formatFreshBeatReminder({ directorNote: true })}${runningBitsNote}`,
+            `Director note (this happens):\n${directorStagingNote.trim()}\n\n${AUTHOR_TURN_REMINDER}\n${formatFreshBeatReminder({ directorNote: true, keepVoice })}${runningBitsNote}`,
           )
         : latestMessageIsDirectorNote
         ? normalizeWhitespace(
-            `Director note (this happens):\n${latestUserMessage}\n\n${AUTHOR_TURN_REMINDER}\n${formatFreshBeatReminder({ directorNote: true })}${runningBitsNote}`,
+            `Director note (this happens):\n${latestUserMessage}\n\n${AUTHOR_TURN_REMINDER}\n${formatFreshBeatReminder({ directorNote: true, keepVoice })}${runningBitsNote}`,
           )
         : latestMessageIsAuthorEntry
         ? normalizeWhitespace(
@@ -729,7 +731,7 @@ export function buildStoryChatContext({
               latestUserMessageSpeakerName?.trim().toLowerCase() === "secret"
                 ? "This is true but hidden: keep it concealed and don't hint at it."
                 : AUTHOR_TURN_REMINDER
-            }\nContinue the current scene with it true.\n${formatFreshBeatReminder({ directorNote: false })}${runningBitsNote}`,
+            }\nContinue the current scene with it true.\n${formatFreshBeatReminder({ directorNote: false, keepVoice })}${runningBitsNote}`,
           )
         : latestMessageIsContinueNote
           ? normalizeWhitespace(
@@ -739,13 +741,13 @@ export function buildStoryChatContext({
                 "Everything the author has directed or settled stays that way: don't reopen it or bring back an obstacle they removed.",
                 "Do not require fresh player dialogue or action before advancing.",
                 "Let the moment breathe until a natural pause is reached.",
-                formatFreshBeatReminder({ directorNote: false }) + runningBitsNote,
+                formatFreshBeatReminder({ directorNote: false, keepVoice }) + runningBitsNote,
               ].join("\n"),
             )
           : normalizeWhitespace(
               [
                 `Player (${latestPlayerSpeakerName}) turn:`,
-                formatFreshBeatReminder({ directorNote: false }) + runningBitsNote,
+                formatFreshBeatReminder({ directorNote: false, keepVoice }) + runningBitsNote,
                 AUTHOR_TURN_REMINDER,
                 "AUTHORITATIVE LATEST TURN: Everything below is already canon and is the exact current scene state. Continue from its immediate next beat only; do not replace, reinterpret, skip past, or fast-forward beyond it.",
                 "SCENE HANDOFF RULE: Treat the final physical position, location, activity, possessions, and sensory state explicitly established in this player turn as binding at the instant your reply begins. Do not relocate characters, complete a pending transition, equip/use an item, start travel, or assume an intermediate action happened unless this player turn already established it.",
