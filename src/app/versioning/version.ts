@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.25.2";
+export const APP_VERSION = "4.25.3";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.25.3": {
+    title: "Urgh...",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: ["Claude's replies were all long, with everyone in the room taking a turn, even when you'd only groaned. It was following a word target that grows with the number of people present, and matching the length of earlier replies. It now judges each reply: a few lines from one or two people for something small, longer when there's a lot to play out. Gemini hasn't changed"],
+    knownIssues: [],
+  },
   "4.25.2": {
     title: "Hold the floor",
     releasedAt: "2026-12-27T00:00:00+00:00",
