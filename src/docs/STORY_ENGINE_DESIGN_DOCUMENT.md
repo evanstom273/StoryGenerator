@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.25.1  
+**Application version:** 4.25.2  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -719,7 +719,7 @@ Order of authority:
 5. Realism, law, medicine, procedure, and the model's own idea of a better story
 
 - **Direction** is a Director note, a Canon or Retcon entry, or the narration (outside quotation marks) in a player turn. **Dialogue is not direction:** a player character asking or arguing leaves NPCs free. "I try" leaves the result open. Anything undecided still belongs to the AI, including disagreement.
-- **Where it's stated:** once at the top of Scene Direction (`AUTHOR_AUTHORITY_RULES`), beside the newest turn (`AUTHOR_TURN_REMINDER`), and in every retry and rewrite (`AUTHOR_RETRY_RULE`). All providers get the same text. (The one difference between providers' story prompts: Claude is told to carry on the story's narrative voice, where Gemini is told not to copy earlier replies; `keepVoice` in `storyProseGuidance.ts`.)
+- **Where it's stated:** once at the top of Scene Direction (`AUTHOR_AUTHORITY_RULES`), beside the newest turn (`AUTHOR_TURN_REMINDER`), and in every retry and rewrite (`AUTHOR_RETRY_RULE`). All providers get the same text. (The only differences between providers' story prompts: Claude is told to carry on the story's narrative voice, where Gemini is told not to copy earlier replies, and to write fewer, fuller dialogue turns, where Gemini is told to keep answers short; `keepVoice` in `storyProseGuidance.ts`.)
 - **Settled by the Author:** `standingDirections()` lists up to 14 recent directions (3,600 characters) from the whole story, because only the last 30 entries are sent as transcript. It's derived from the turns, so deleting, editing or branching updates it. A directed mood or state ("he's not himself") lasts until the author changes it or the story earns the change. From ordinary turns only outcomes are kept.
 - **The check:** only for a reply that *fights* a decision. It needs a decision-level direction (agrees, discharged, settled…, not staging like "Robert gets the key") in this turn or the last 6 entries, and pushback wording in the reply; without both, no AI call is made (`shouldCheckDirection`). Then one call to the indexing model must name a kind of fight (refuses, condition, obstacle, keeps arguing, reopens) and quote words that are really in the reply (`parseDirectionCheck`). Missing or different details never count. The reply is regenerated once (`MAX_DIRECTION_RETRIES`); after that, or if the check fails, it's let through.
 - **Dice:** a roll decides the one attempt it was made for. Everything else the turn establishes stands.

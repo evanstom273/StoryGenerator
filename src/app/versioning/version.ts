@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.25.1";
+export const APP_VERSION = "4.25.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.25.2": {
+    title: "Hold the floor",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: ["Claude wrote conversations as a long string of one-line replies. It's now told to give people fewer, fuller turns, and to save quick back-and-forth for when it lands. Gemini's instructions haven't changed"],
+    knownIssues: [],
+  },
   "4.25.1": {
     title: "Same author",
     releasedAt: "2026-12-27T00:00:00+00:00",
