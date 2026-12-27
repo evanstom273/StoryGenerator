@@ -54,16 +54,34 @@ function build(providerType: "gemini" | "anthropic", mode: Story["adultContentMo
 }
 
 /** The only allowed differences: Claude is told to keep the story's voice where Gemini is told not to copy itself. */
+const LENGTH_LINES = /^(?:Length: you judge it|Scene depth:|Light interaction:|Major scene:|Standard scene:).*\n?/gm;
 const withoutVoiceRules = (messages: ReturnType<typeof build>) =>
 	messages.map((m) => ({
 		...m,
 		content: m.content
+			.replace(LENGTH_LINES, "")
+			.replace(/\n{2,}/g, "\n")
 			.replace(/^- (?:This story already has a narrative voice|Earlier replies and story memory record).*$/m, "[voice]")
 			.replace(/^- Let conversation sound like conversation.*$/m, "[conversation]")
 			.replace(/^Writing reminder: .*$/m, "[reminder]"),
 	}));
 
 describe("Claude and Gemini receive the same story prompt", () => {
+	it("lets Claude judge the length of a reply instead of giving it a target", () => {
+		const inRoom = (providerType: "gemini" | "anthropic", latestUserMessage: string) =>
+			buildStoryChatContext({ universe, story: story("standard"), playerCharacter, imports: [], recentMessages: [], latestUserMessage, providerType }).map((m) => m.content).join("\n");
+		const claude = inRoom("anthropic", '"Urgh..."');
+		expect(claude).toContain("Length: you judge it");
+		expect(claude).toContain("roughly 30-120 words");
+		expect(claude).toContain("A groan, a word or a small gesture usually needs only one or two people");
+		expect(claude).toContain("never length");
+		expect(claude).not.toMatch(/Target length: \d+-\d+ words/);
+		expect(claude).not.toContain("narration as full");
+		const gemini = inRoom("gemini", '"Urgh..."');
+		expect(gemini).toMatch(/Target length: \d+-\d+ words/);
+		expect(gemini).not.toContain("Length: you judge it");
+	});
+
 	it("asks Claude to carry on the story's voice, and leaves Gemini's prompt alone", () => {
 		const claude = build("anthropic", "standard").map((m) => m.content).join("\n");
 		const gemini = build("gemini", "standard").map((m) => m.content).join("\n");

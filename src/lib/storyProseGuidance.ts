@@ -17,7 +17,7 @@ const NOT_A_STYLE_TO_COPY =
 	"- Earlier replies and story memory record what happened, not a style to copy; do not reuse their jokes or emotional descriptions.";
 /** What Claude gets instead: same ban on recycling, but the voice carries on. */
 const KEEP_THE_STORY_VOICE =
-	"- This story already has a narrative voice, set by the earlier replies. Carry it on as the same author: the same richness and amount of narration, sensory detail, length and rhythm, so nobody could tell where one reply ends and yours begins. Do not reuse their exact phrases, jokes or gestures.";
+	"- This story already has a narrative voice, set by the earlier replies. Carry it on as the same author: the same richness of language, sensory eye and rhythm, so nobody could tell where one reply ends and yours begins. That is about voice, never length: do not match how long earlier replies were or how many people spoke in them. Do not reuse their exact phrases, jokes or gestures.";
 
 /** Stops Gemini giving speeches. Claude takes it as wall-to-wall one-liners, so it gets fuller turns. */
 const SHORT_ANSWERS =
@@ -27,7 +27,19 @@ const FULLER_TURNS =
 
 /** Beside the newest turn for Claude, in place of "without imitating previous phrasing". */
 const KEEP_THE_MOMENT =
-	"stay inside the emotional moment the last reply left off in, with narration as full and atmospheric as before. Use fresh wording, not a new style. How someone is right now, as the recent scenes and the author show them, outweighs their usual traits: a shaken person does not snap back to banter. In a grave scene, do not reach for jokes, tidy closing quips, or logistics (who drives, who sits where, who sleeps in which room); stay with the people and what this costs them. Write fewer, fuller turns, not a ping-pong of one-line replies. Let participation follow the scene rather than automatically giving every present character a line.";
+	"stay inside the emotional moment the last reply left off in, in the same narrative voice. Use fresh wording, not a new style. How someone is right now, as the recent scenes and the author show them, outweighs their usual traits: a shaken person does not snap back to banter. In a grave scene, do not reach for jokes, tidy closing quips, or logistics (who drives, who sits where, who sleeps in which room); stay with the people and what this costs them. Write fewer, fuller turns, not a ping-pong of one-line replies. Before writing, decide how much this turn needs. A groan, a word or a small gesture usually needs only one or two people and a few lines, then stop, however many are in the room.";
+
+/**
+ * How long a reply should be, for Claude, in place of a word target. It treats a target as an
+ * order, so "Urgh..." in a room of five came back as hundreds of words with everyone speaking.
+ */
+export const JUDGE_THE_LENGTH = [
+	"Length: you judge it, fresh each time, from what this turn actually gives you.",
+	"Small (a word, a groan, a nod, a quick answer, a bit of banter): roughly 30-120 words. One or two people respond and the rest stay silent, even in a full room or a serious scene. One person, with one action and one right line, can be the whole reply (just never under about 25 words).",
+	"Medium (a real exchange, a question that matters, news landing): roughly 120-300 words.",
+	"Large (a Director note staging several things, a crisis breaking, a long-awaited conversation): as long as it needs, often 300-600 words.",
+	"An emotional scene is not automatically a large one; restraint often hits harder. Vary it: after a long reply, a short one is usually right. Leave people out when they have nothing new to add; do not go round the room giving each person a reaction. Stop at the first good stopping point and give the player room to act.",
+].join(" ");
 
 /**
  * Default craft guidance for story scene generation. Deliberately framed as

@@ -21,7 +21,7 @@ import { getAdultContentProviderCapability } from "./providerCapabilities";
 import { analyzeStoryInputSafety } from "./storyInputSafety";
 import { formatUniverseWikiSources } from "../universeSources";
 import { formatPlayerCharacterIdentityForPrompt, formatPlayerCharacterKnownTiesForPrompt, formatPlayerPrimaryAliasNamingPolicy, resolveEffectivePlayerIdentity, type EffectivePlayerIdentity } from "../playerCharacterPrompt";
-import { OTHER_CHARACTER_REACTIONS_RULE, formatFreshBeatReminder, formatNarrativeCraftGuidance } from "../storyProseGuidance";
+import { JUDGE_THE_LENGTH, OTHER_CHARACTER_REACTIONS_RULE, formatFreshBeatReminder, formatNarrativeCraftGuidance } from "../storyProseGuidance";
 import { formatStoryImportedCharactersForPrompt } from "../storyImportedCharacters";
 import { buildDirectorIndexedMemory } from "./storyIndexRetrieval";
 import { formatMoneyForPrompt } from "../storyMoney";
@@ -483,8 +483,10 @@ export function buildStoryChatContext({
       playerStateHint
         ? `Player State (explicit): ${playerStateHint}`
         : "Preserve all explicitly stated player character states (absent, silent, travelling, waiting, etc.).",
-      `Scene depth: ${sceneDepth}. Target length: ${wordTarget.minWords}-${wordTarget.maxWords} words. This range is guidance, not a quota. If the immediate beat is complete before the minimum, end naturally. Never add narration, reactions, reassurance, dialogue, or extra speakers merely to reach a word count.`,
-      sceneDepth === "light"
+      keepVoice && !guidedChapterContext ? JUDGE_THE_LENGTH : `Scene depth: ${sceneDepth}. Target length: ${wordTarget.minWords}-${wordTarget.maxWords} words. This range is guidance, not a quota. If the immediate beat is complete before the minimum, end naturally. Never add narration, reactions, reassurance, dialogue, or extra speakers merely to reach a word count.`,
+      keepVoice && !guidedChapterContext
+        ? ""
+        : sceneDepth === "light"
         ? "Light interaction: prioritize dialogue and character voice; keep narration minimal; no scene resets; only brief actions when necessary."
         : sceneDepth === "major"
           ? "Major scene: allow richer emotion and escalation, but stay anchored in the current scene; no unnecessary re-establishing shots."
