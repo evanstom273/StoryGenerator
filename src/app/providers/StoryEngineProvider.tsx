@@ -4687,8 +4687,8 @@ export function StoryEngineProvider({
     };
 
     /**
-     * One small call to the indexing model per reply, only when the turn directs something or
-     * something was settled recently: did the reply do what the author said? Fails open.
+     * Catches a reply that fights a decision the author made. One small call to the indexing
+     * model, only when there's a decision to fight and the reply pushes back. Fails open.
      */
     const createStoryDirectionCheck = async (args: {
       storyId: string;
@@ -4697,7 +4697,6 @@ export function StoryEngineProvider({
       playerName: string;
       signal?: AbortSignal;
     }) => {
-      if (!shouldCheckDirection(args.turn, args.history)) return null;
       const settings = await getNormalizedAISettings();
       if (!settings) return null;
       const config = await repository.getStoryAIConfig(args.storyId);
@@ -4705,6 +4704,7 @@ export function StoryEngineProvider({
       const profile = await resolveAIProfile(providerType, config?.model, "indexing").catch(() => null);
       if (!profile) return null;
       return createDirectionChecker(async (reply) => {
+        if (!shouldCheckDirection(args.turn, args.history, reply)) return [];
         const prompt = buildDirectionCheckPrompt({
           turn: args.turn,
           history: args.history,
@@ -4728,7 +4728,7 @@ export function StoryEngineProvider({
           timeoutMs: 20_000,
           signal: args.signal,
         });
-        return parseDirectionCheck(response.content);
+        return parseDirectionCheck(response.content, reply);
       }, args.signal);
     };
 
