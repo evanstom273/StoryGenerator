@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.26.0";
+export const APP_VERSION = "4.26.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.26.1": {
+    title: "Get your own spare key",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: ["Generated character sheets stop borrowing lines from the examples. The AI gets the shape of a good sheet instead of finished sentences, and is told to avoid stock details like \"the closest thing he has to a family\", spare keys and mysterious scars unless your concept asks for them"],
+    knownIssues: [],
+  },
   "4.26.0": {
     title: "Fuller character sheets",
     releasedAt: "2026-12-27T00:00:00+00:00",
