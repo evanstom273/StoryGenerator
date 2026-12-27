@@ -11,6 +11,8 @@ import {
   parseSystemsExtraction,
   payOutBets,
   phoneTurnText,
+  phoneNames,
+  renamePhoneChats,
 } from "../storySystems";
 import { applyEntry, createMoneyState } from "../storyMoney";
 import { carryPinnedLocations } from "../storyIndexManager";
@@ -409,5 +411,38 @@ describe("texts follow the transcript", () => {
     const prompt = formatSystemsForStoryAI(withoutTextsFrom(index, "r2"), { phone: true } as never);
     expect(prompt).toContain("Told you he moved.");
     expect(prompt).not.toContain("hit add");
+  });
+});
+
+describe("phone nicknames", () => {
+  const characters = [
+    { id: "pc", canonicalName: "James Welton-Davies", aliases: ["Jamie"] },
+    { id: "r", canonicalName: "Rebecca Welton", aliases: ["Rebecca", "Aunt Becca", "Boss"] },
+    { id: "t", canonicalName: "Jamie Tartt", aliases: ["Jamie", "Tartt"] },
+    { id: "k", canonicalName: "Keeley Jones", aliases: ["Boss"] },
+  ];
+  const { me, resolve } = phoneNames(characters, { id: "pc", names: ["James Welton-Davies", "Jamie"] });
+  const chat = (id: string, members: string[], texts: Array<[string, string]>) => ({
+    id, name: "", aliases: [], members, isGroup: false, developments: [], provenance: [], updatedAt: "2026-01-01T00:00:00.000Z",
+    messages: texts.map(([from, text], at) => ({ id: `${id}-${at}`, from, text })),
+  });
+
+  it("puts a nicknamed player's texts on their own phone, apart from Jamie Tartt", () => {
+    expect(me).toBe("James Welton-Davies");
+    expect(["Jamie", "Aunt Becca", "Jamie Tartt", "Tartt"].map(resolve)).toEqual(["James Welton-Davies", "Rebecca Welton", "Jamie Tartt", "Jamie Tartt"]);
+    expect(resolve("Boss")).toBe("Boss");
+  });
+
+  it("joins the two halves of a chat that was split by nickname", () => {
+    const chats = [
+      chat("a", ["James Welton-Davies", "Rebecca Welton"], [["James Welton-Davies", "I'm at the cemetery x."]]),
+      chat("b", ["Jamie", "Rebecca"], [["Jamie", "I'm at the cemetery x."], ["Rebecca", "Stay there, sweetheart."]]),
+      chat("c", ["Jamie", "Jamie Tartt"], [["Jamie Tartt", "oi"]]),
+    ];
+    const joined = renamePhoneChats(chats, resolve);
+    expect(joined.map((c) => c.members)).toEqual([["James Welton-Davies", "Rebecca Welton"], ["James Welton-Davies", "Jamie Tartt"]]);
+    expect(joined[0]!.messages.map((m) => m.text)).toEqual(["I'm at the cemetery x.", "Stay there, sweetheart."]);
+    expect(renamePhoneChats(joined, resolve)).toBe(joined);
+    expect(phoneTurnText("Jamie", joined[1]!, "what", me)).toBe('Director: *Jamie texts Jamie Tartt: ("what")*');
   });
 });

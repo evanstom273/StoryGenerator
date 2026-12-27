@@ -272,6 +272,8 @@ import {
   buildPhoneExtractionPrompt,
   mentionsTexting,
   mergePhone,
+  phoneNames,
+  renamePhoneChats,
   orderTexts,
   parseSystemsExtraction,
   transcriptLocator,
@@ -3185,13 +3187,18 @@ export function StoryEngineProvider({
         const locate = transcriptLocator(messages);
         const inOrder = (chats: NonNullable<StoryIndex["phone"]>) => chats.map((chat) => ({ ...chat, messages: orderTexts(chat.messages, position, locate) }));
 
+        const player = await repository.getPlayerCharacter(story.playerCharacterId);
+        const namesIn = (index: StoryIndex | null | undefined) =>
+          phoneNames(index?.characters ?? [], { id: story.playerCharacterId, names: [player?.name, ...(player?.aliases ?? [])] }).resolve;
+
         // 1. Texts follow their messages: deleted or edited out of the story, they come off.
         const before = await repository.getStoryIndex(storyId);
         if (before?.phone?.length) {
-          const reconciled = reconcileTexts(before.phone, messages);
+          const named = renamePhoneChats(before.phone, namesIn(before));
+          const reconciled = reconcileTexts(named, messages);
           const ordered = inOrder(reconciled.chats);
           const moved = ordered.some((chat, at) => chat.messages.some((m, i) => m.id !== reconciled.chats[at]!.messages[i]!.id));
-          if (reconciled.changed || moved) await saveStoryIndexEntries(storyId, { phone: ordered });
+          if (named !== before.phone || reconciled.changed || moved) await saveStoryIndexEntries(storyId, { phone: ordered });
         }
 
         if (options?.extract === false) return;
@@ -3212,10 +3219,10 @@ export function StoryEngineProvider({
         const providerType = storyConfig?.providerType ?? settings.activeProviderType;
         const { apiKey, model } = await resolveAIProfile(providerType, storyConfig?.model, "indexing");
         const provider = createAIProvider(providerType);
-        const player = await repository.getPlayerCharacter(story.playerCharacterId);
         const current = await repository.getStoryIndex(storyId);
         const prompt = buildPhoneExtractionPrompt({
           playerName: player?.name ?? "the player",
+          playerAliases: player?.aliases,
           characterNames: (current?.characters ?? []).map((c) => c.canonicalName),
           chats: current?.phone ?? [],
           turn: turn?.content ?? "",
@@ -3243,7 +3250,13 @@ export function StoryEngineProvider({
         }
         if (!found?.length) return;
         const latest = await repository.getStoryIndex(storyId);
-        const phone = reconcileTexts(mergePhone(latest?.phone ?? [], found, [reply.id], new Date().toISOString(), undefined, reply.id, reply.revision ?? 0), messages).chats;
+        const resolveName = namesIn(latest);
+        const named = found.map((chat) => ({
+          ...chat,
+          members: chat.members.map(resolveName),
+          messages: chat.messages.map((message) => ({ ...message, from: resolveName(message.from) })),
+        }));
+        const phone = reconcileTexts(mergePhone(renamePhoneChats(latest?.phone ?? [], resolveName), named, [reply.id], new Date().toISOString(), undefined, reply.id, reply.revision ?? 0), messages).chats;
         await saveStoryIndexEntries(storyId, { phone: inOrder(phone) });
       } catch (error) {
         console.warn("Phone check failed", error);

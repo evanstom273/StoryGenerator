@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.25.4";
+export const APP_VERSION = "4.25.5";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.25.5": {
+    title: "New phone, who dis",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: ["If your character goes by a nickname that isn't the start of their full name, like Jamie for James Welton-Davies, their texts went to a second phone and yours stayed empty. They're one person now, and chats that were split are joined back together when you open the phone"],
+    knownIssues: [],
+  },
   "4.25.4": {
     title: "Let them take the piss",
     releasedAt: "2026-12-27T00:00:00+00:00",
