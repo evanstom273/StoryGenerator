@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAnthropicProvider, resolveClaudeThinkingParams } from "../ai/anthropicProvider";
+import { createAnthropicProvider, resolveClaudeMaxTokens, resolveClaudeThinkingParams } from "../ai/anthropicProvider";
 import { AIError } from "../ai/errors";
 import { resolveProviderThinkingSettings } from "../ai/geminiThinking";
 import { withStoryThinkingLevel } from "../ai/storyThinking";
@@ -188,5 +188,45 @@ describe("Claude Haiku 5.5 model registration", () => {
 		expect(getProviderDefaultModel("anthropic")).toBe("claude-haiku-5-5");
 		expect(getModelStreamConfig("claude-haiku-5-5").totalTimeoutMs).toBe(300_000);
 		expect(getIndexingRequestConfig("claude-haiku-5-5").maxTokens).toBe(16_384);
+	});
+});
+
+describe("Claude Sonnet 5.6 and 5.5", () => {
+	const SONNETS = ["claude-sonnet-5-6", "claude-sonnet-5-5"];
+
+	it("are listed after Haiku, which stays the default", () => {
+		expect(getProviderModels("anthropic").slice(0, 3).map((m) => m.id)).toEqual(["claude-haiku-5-5", ...SONNETS]);
+		expect(getProviderDefaultModel("anthropic")).toBe("claude-haiku-5-5");
+		for (const id of SONNETS) {
+			expect(getModelStreamConfig(id).totalTimeoutMs).toBe(300_000);
+			expect(getIndexingRequestConfig(id).timeoutMs).toBe(300_000);
+		}
+	});
+
+	it("never get the disabled thinking they reject", () => {
+		expect(resolveClaudeThinkingParams("claude-sonnet-5-6", { thinkingLevel: "minimal" })).toEqual({ thinking: { type: "adaptive" }, output_config: { effort: "low" } });
+		expect(resolveClaudeThinkingParams("claude-sonnet-5-5", { thinkingLevel: "minimal" })).toEqual({ thinking: { type: "between_tools" }, output_config: { effort: "low" } });
+		for (const id of SONNETS) {
+			expect(resolveClaudeThinkingParams(id, undefined)).toEqual({ thinking: { type: "adaptive" }, output_config: { effort: "medium" } });
+			expect(resolveClaudeThinkingParams(id, { thinkingLevel: "low" }).output_config).toEqual({ effort: "low" });
+			expect(resolveProviderThinkingSettings("anthropic", id, "story")).toEqual({ thinkingLevel: "low" });
+		}
+	});
+
+	it("leaves small requests room to think, so they don't come back empty", async () => {
+		expect(resolveClaudeMaxTokens("claude-sonnet-5-6", 300, { type: "adaptive" })).toBe(4_300);
+		expect(resolveClaudeMaxTokens("claude-haiku-5-5", 300, undefined)).toBe(4_300);
+		expect(resolveClaudeMaxTokens("claude-haiku-5-5", 16, { type: "disabled" })).toBe(16);
+		expect(resolveClaudeMaxTokens("claude-sonnet-5-5", 16, { type: "between_tools" })).toBe(16);
+		expect(resolveClaudeMaxTokens("claude-haiku-4-5-20251001", 300, undefined)).toBe(300);
+		expect(resolveClaudeMaxTokens("claude-sonnet-5-6", 16_384, { type: "adaptive" })).toBe(16_384);
+
+		vi.stubGlobal("window", globalThis);
+		const fetchMock = vi.fn().mockResolvedValue(sseResponse(["OK"]));
+		vi.stubGlobal("fetch", fetchMock);
+		await createAnthropicProvider().validateConnection("sk-ant-test", "claude-sonnet-5-6");
+		vi.unstubAllGlobals();
+		expect(sentBody(fetchMock)).toMatchObject({ model: "claude-sonnet-5-6", max_tokens: 4_016, thinking: { type: "adaptive" }, output_config: { effort: "low" } });
+		expect(sentBody(fetchMock)).not.toHaveProperty("temperature");
 	});
 });

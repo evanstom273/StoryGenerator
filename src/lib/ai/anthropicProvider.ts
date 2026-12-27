@@ -13,7 +13,17 @@ const DEFAULT_MAX_TOKENS = 16_000;
  * Models that take adaptive thinking and output_config.effort. Others (e.g.
  * Haiku 4.5) get neither and run with their API defaults.
  */
-const THINKING_EFFORT_MODELS = new Set(["claude-haiku-5-5", "claude-sonnet-4-6", "claude-opus-4-8"]);
+const THINKING_EFFORT_MODELS = new Set(["claude-haiku-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-4-6", "claude-opus-4-8"]);
+
+/** Models that think unless told not to, so their thinking counts against a small max_tokens. */
+const THINKS_BY_DEFAULT = new Set(["claude-haiku-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5"]);
+
+/**
+ * Room for thinking on top of a small output cap (a dice check asks for 300 tokens). It's only
+ * a ceiling: nothing extra is spent unless the model uses it.
+ */
+const THINKING_HEADROOM = 4_000;
+const SMALL_OUTPUT = 4_096;
 
 type EffortLevel = "low" | "medium" | "high";
 
@@ -26,14 +36,30 @@ export function resolveClaudeThinkingParams(
 	model: string,
 	thinking: GeminiThinkingSettings | undefined,
 ): Pick<Anthropic.MessageCreateParams, "thinking" | "output_config"> {
-	const level = thinking?.thinkingLevel;
-	if (!level || !THINKING_EFFORT_MODELS.has(model.trim().toLowerCase())) {
+	const id = model.trim().toLowerCase();
+	const sonnet5 = id === "claude-sonnet-5-6" || id === "claude-sonnet-5-5";
+	// The two Sonnets have different defaults (medium and high), so always say which.
+	const level = thinking?.thinkingLevel ?? (sonnet5 ? "medium" : undefined);
+	if (!level || !THINKING_EFFORT_MODELS.has(id)) {
 		return {};
 	}
 	if (level === "minimal") {
+		// Sonnet 5.6 can't turn thinking off, and 5.5 has its own way to; both reject "disabled".
+		if (id === "claude-sonnet-5-6") return { thinking: { type: "adaptive" }, output_config: { effort: "low" } };
+		if (id === "claude-sonnet-5-5") return { thinking: { type: "between_tools" }, output_config: { effort: "low" } };
 		return { thinking: { type: "disabled" }, output_config: { effort: "low" } };
 	}
 	return { thinking: { type: "adaptive" }, output_config: { effort: level satisfies EffortLevel } };
+}
+
+/** The output cap to send: small caps get room for thinking when the model will be thinking. */
+export function resolveClaudeMaxTokens(
+	model: string,
+	maxTokens: number,
+	thinking: Anthropic.MessageCreateParams["thinking"],
+): number {
+	const thinks = thinking ? thinking.type === "adaptive" : THINKS_BY_DEFAULT.has(model.trim().toLowerCase());
+	return thinks && maxTokens < SMALL_OUTPUT ? maxTokens + THINKING_HEADROOM : maxTokens;
 }
 
 function splitSystemAndMessages(messages: AIChatMessage[]): {
@@ -130,6 +156,7 @@ async function callMessages(
 		maxRetries: 0,
 	});
 	const requestOptions = { signal: controller.signal };
+	params = { ...params, max_tokens: resolveClaudeMaxTokens(params.model, params.max_tokens, params.thinking) };
 
 	try {
 		// Always stream: long jobs (indexing JSON, MetaChat reviews) are watched by the idle

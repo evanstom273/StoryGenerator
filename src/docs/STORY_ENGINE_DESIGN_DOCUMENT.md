@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.24.2  
+**Application version:** 4.25.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -593,7 +593,7 @@ Assembles the system messages and timeline from:
 | File | Provider |
 |------|----------|
 | `geminiProvider.ts` | Google Gemini |
-| `anthropicProvider.ts` | Anthropic |
+| `anthropicProvider.ts` | Anthropic: Haiku 5.5 (default), Sonnet 5.6 and 5.5, and older models. Sonnet 5.6 always thinks, so Minimal means low effort there; small output caps get extra room for thinking |
 | `openaiProvider.ts` | OpenAI |
 | `openrouterProvider.ts` | OpenRouter |
 
