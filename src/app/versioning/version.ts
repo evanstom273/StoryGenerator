@@ -8,9 +8,16 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.24.2";
+export const APP_VERSION = "4.25.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.25.0": {
+    title: "Two Sonnets",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    added: ["Claude Sonnet 5.6 and Claude Sonnet 5.5, for stories, indexing, creation and MetaChat. Haiku 5.5 stays the default for Anthropic"],
+    fixed: ["Small background jobs on Claude (dice, the direction check, titles) could come back empty because thinking used up their short limit. They now have room for it"],
+    knownIssues: ["Sonnet 5.6 can't turn thinking off, so Minimal uses its lowest effort instead"],
+  },
   "4.24.2": {
     title: "Going home",
     releasedAt: "2026-12-27T00:00:00+00:00",
