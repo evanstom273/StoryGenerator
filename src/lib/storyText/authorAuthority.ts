@@ -113,20 +113,37 @@ export function formatStandingDirections(messages: readonly StoryMessage[]): str
 
 // ── Checking a reply against the direction ───────────────────────────────────
 
-/** Fresh attempts made for ignoring direction, before the reply is let through rather than failing the turn. */
-export const MAX_DIRECTION_RETRIES = 2;
-/** How many recent entries keep a settled matter under watch. */
-const WATCH_WINDOW = 12;
+// Deliberately narrow. A rewrite costs the user a wait and a reply they may have liked, so it's
+// only for a reply that fights them, never for one that merely differs in the details.
 
-/** Whether this reply is worth checking: the turn directs something, or something was settled recently. */
-export function shouldCheckDirection(turn: DirectionMessage, history: readonly StoryMessage[]): boolean {
-	return carriesAuthorDirection(turn) || standingDirections(history.slice(-WATCH_WINDOW)).length > 0;
+/** Fresh attempts made because a reply fought the author. After that it's let through. */
+export const MAX_DIRECTION_RETRIES = 1;
+/** How many recent entries keep a settled decision under watch. */
+const WATCH_WINDOW = 6;
+
+/** Wording a reply needs before it can be fighting anyone: refusing, conditions, hoops to jump through. */
+const PUSHBACK =
+	/\b(can't|cannot|can not|won't|will not|not (?:until|unless|yet|going to|happening|allowed|so fast|that simple)|unless|only if|as long as|on (?:the |one )?condition|provided (?:that|you)|before (?:you|he|she|they|we|i) (?:can|leave|go)|first(?:,| you| we| he| she| they)|have to|has to|need(?:s)? to|must|require[sd]?|requirements?|mandatory|protocol|policy|procedure|regulations?|paperwork|sign[- ]off|approval|refus\w*|den(?:y|ies|ied)|disagree\w*|no,|absolutely not|out of the question|however|but (?:i|we|you|he|she|they|that|the|it)\b|still (?:think|believe|need|have|not))/i;
+
+/** The decisions worth guarding: not staging like "Robert goes to get the key". */
+function decisionsUnderWatch(turn: DirectionMessage, history: readonly StoryMessage[]): string[] {
+	const now = carriesAuthorDirection(turn)
+		? isDirectorMessage(turn) || isAuthorDirectiveMessage(turn) ? turn.content : narrationOf(turn.content)
+		: "";
+	return [...standingDirections(history.slice(-WATCH_WINDOW)), now].filter((text) => OUTCOME.test(text));
+}
+
+/** Whether a reply is even worth asking about. No AI call is made unless both halves are there. */
+export function shouldCheckDirection(turn: DirectionMessage, history: readonly StoryMessage[], reply: string): boolean {
+	return PUSHBACK.test(reply.replace(/’/g, "'")) && decisionsUnderWatch(turn, history).length > 0;
 }
 
 export interface DirectionProblem {
 	direction: string;
 	problem: string;
 }
+
+const FIGHTS = new Set(["refuses", "condition", "obstacle", "keeps_arguing", "reopens"]);
 
 export function buildDirectionCheckPrompt(params: {
 	turn: DirectionMessage;
@@ -136,34 +153,25 @@ export function buildDirectionCheckPrompt(params: {
 	/** With dice on: how the turn's attempt came out. The roll decides that one attempt. */
 	roll?: string;
 }): { system: string; user: string } {
-	const kind = isAuthorDirectiveMessage(params.turn)
-		? "Canon or Retcon entry (all of it is direction)"
-		: isDirectorMessage(params.turn)
-			? "Director note (all of it is direction; (\"…\") after a name is only the gist of a line)"
-			: isContinueMessage(params.turn)
-				? "Continue (no new direction)"
-				: `${params.playerName}'s turn (only the narration outside quotation marks is direction; what ${params.playerName} says aloud is not)`;
-	const standing = standingDirections(params.history.slice(-WATCH_WINDOW));
 	return {
 		system: [
-			"You check whether a story reply respects what the author explicitly established. The author decides what happens; the reply only portrays it. Return JSON only.",
+			"A story reply is thrown away and rewritten if you report it, which annoys the author unless it was really needed. Report it ONLY if the reply FIGHTS a decision the author made: someone or something in it stops that decision from being true. Almost every reply is fine. Return JSON only.",
 			"",
-			'{"problems": [{"direction": "what the author established", "problem": "how the reply contradicts it"}]}',
+			'{"fights": [{"decision": "what the author decided", "how": "refuses | condition | obstacle | keeps_arguing | reopens", "quote": "the exact words in the reply that block it", "problem": "one short sentence"}]}',
 			"",
-			"Report a problem ONLY when the reply materially:",
-			"- contradicts or reverses an established outcome, decision, agreement, reaction or fact, or leaves out the main thing this turn directed;",
-			"- attaches a condition, sign-off, delay or requirement the author didn't ask for;",
-			"- swaps in a different obstacle with the same effect;",
-			"- has someone acknowledge or agree, then carry on arguing or acting against it;",
-			"- reopens something the author already settled.",
+			"- refuses: the opposite happens, or someone refuses or overrules it.",
+			"- condition: it now only holds if someone does something the author never asked for.",
+			"- obstacle: something new stops it from happening.",
+			"- keeps_arguing: someone who agreed, or whose argument was ended, carries on against it.",
+			"- reopens: a matter the author settled is put back in doubt.",
 			"",
-			"NOT problems: a character reaching the directed result in their own voice, with a joke, a wry grumble or visible emotion; extra harmless detail; a beat that hasn't come up yet; people disagreeing about anything the author did not decide; an NPC refusing something the player character only asked for or argued for in dialogue; an attempt ('I try') going wrong.",
-			"When unsure, report nothing. An empty list is the normal answer.",
+			"NEVER report: something missing, delayed by a moment, shown differently, only partly shown, or done by fewer people than stated; small differences in props, timing, position or wording; ordinary advice or concern (\"rest up\", \"come back if it gets worse\"); jokes, teasing, surprise, reluctance or worry from someone who still goes along with it; people disagreeing about anything else; refusing something the player character only asked for out loud; how good the reply is.",
+			'If the decision is still true at the end of the reply, there is no fight. If in any doubt: {"fights": []}',
 		].join("\n"),
 		user: [
-			standing.length ? `Already settled by the author (oldest first; later replaces earlier):\n${standing.map((s) => `- ${s}`).join("\n")}\n` : "",
-			`This turn: ${kind}\n${params.turn.content.trim()}\n`,
-			params.roll ? `Dice decided this turn's attempt, so its success or failure is NOT a problem either way: ${params.roll}\n` : "",
+			`The author decided (oldest first; later replaces earlier):\n${decisionsUnderWatch(params.turn, params.history).map((d) => `- ${d}`).join("\n")}\n`,
+			`${params.playerName} is the author's own character. What ${params.playerName} says aloud is not a decision.\n`,
+			params.roll ? `Dice decided this turn's attempt, so its success or failure is never a fight: ${params.roll}\n` : "",
 			`The reply:\n${params.reply.trim()}`,
 		]
 			.filter(Boolean)
@@ -171,16 +179,26 @@ export function buildDirectionCheckPrompt(params: {
 	};
 }
 
-/** Problems from the check's JSON; anything unreadable counts as none, so a bad check never blocks a reply. */
-export function parseDirectionCheck(raw: string): DirectionProblem[] {
+const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * Real fights from the check's JSON. Each needs a known kind and words that are actually in the
+ * reply; anything vaguer, or unreadable, is ignored.
+ */
+export function parseDirectionCheck(raw: string, reply: string): DirectionProblem[] {
 	try {
-		const found = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { problems?: unknown };
-		if (!Array.isArray(found.problems)) return [];
-		return found.problems
-			.filter((p): p is Record<string, unknown> => Boolean(p) && typeof p === "object")
-			.map((p) => ({ direction: String(p.direction ?? "").trim(), problem: String(p.problem ?? "").trim() }))
-			.filter((p) => p.direction && p.problem)
-			.slice(0, 5);
+		const found = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { fights?: unknown };
+		if (!Array.isArray(found.fights)) return [];
+		const text = plain(reply);
+		return found.fights
+			.filter((f): f is Record<string, unknown> => Boolean(f) && typeof f === "object")
+			.filter((f) => {
+				const quote = plain(String(f.quote ?? ""));
+				return FIGHTS.has(String(f.how ?? "").trim().toLowerCase()) && quote.split(" ").length >= 3 && text.includes(quote);
+			})
+			.map((f) => ({ direction: String(f.decision ?? "").trim(), problem: `${String(f.problem ?? "").trim()} ("${String(f.quote).trim()}")` }))
+			.filter((f) => f.direction)
+			.slice(0, 3);
 	} catch {
 		return [];
 	}

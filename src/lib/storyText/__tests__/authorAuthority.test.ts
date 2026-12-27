@@ -216,8 +216,8 @@ describe("the index records the author's version", () => {
 	});
 });
 
-describe("a reply that goes against the author is thrown back", () => {
-	const conditional = 'Doctor: "You\'re discharged, on the condition you come back every day."';
+describe("only a reply that fights the author is thrown back", () => {
+	const conditional = 'Doctor: "You can\'t leave unless you agree to come back every day."';
 	const obstacle = 'Amy: "I agree. But the insurance form isn\'t signed, so you can\'t leave."';
 	const clean = 'Doctor: "You\'re free to go, Jamie."\n\nJake: "Shotgun picking the music."';
 	const judge = (candidate: string): DirectionProblem[] =>
@@ -227,30 +227,26 @@ describe("a reply that goes against the author is thrown back", () => {
 				? [{ direction: "Jamie goes home", problem: "a new insurance obstacle stops him leaving" }]
 				: [];
 
-	it("(1)(2)(12) retries past conditions and replacement obstacles, saying exactly what was wrong", async () => {
-		const { outcome, prompts, checks } = await play([conditional, obstacle, clean], judge);
-		expect(outcome.ok && outcome.text).toBe(clean);
-		expect(prompts[0]).toContain("adds a daily-return condition");
-		expect(prompts[1]).toContain("a new insurance obstacle");
-		expect(checks).toBe(MAX_DIRECTION_RETRIES);
+	it("(1)(2)(8)(12) rewrites it once, saying exactly what was wrong", async () => {
+		for (const bad of [conditional, obstacle]) {
+			const { outcome, prompts } = await play([bad, clean], judge);
+			expect(outcome.ok && outcome.text).toBe(clean);
+			expect(outcome.attemptsUsed).toBe(2);
+			expect(prompts[0]).toContain(judge(bad)[0]!.problem);
+			expect(prompts[0]).toContain(AUTHOR_RETRY_RULE);
+		}
 	});
 
-	it("(8) carries the direction into every retry", async () => {
-		const { prompts } = await play([conditional, clean], judge);
-		expect(prompts[0]).toContain(AUTHOR_RETRY_RULE);
-		expect(prompts[0]).toContain("Jamie is fully discharged");
-	});
-
-	it("never loses the turn: gives up gracefully, and a broken check lets the reply through", async () => {
-		const stubborn = await play([conditional, conditional, conditional], judge);
-		expect(stubborn.outcome.ok).toBe(true);
-		expect(stubborn.outcome.attemptsUsed).toBe(MAX_DIRECTION_RETRIES + 1);
-		expect(stubborn.checks).toBe(1);
+	it("never costs more than one extra attempt, and a broken check lets the reply through", async () => {
+		const stubborn = await play([conditional, obstacle, clean], judge);
+		expect(stubborn.outcome.ok && stubborn.outcome.text).toBe(obstacle);
+		expect(stubborn.outcome.attemptsUsed).toBe(1 + MAX_DIRECTION_RETRIES);
+		expect(MAX_DIRECTION_RETRIES).toBe(1);
+		const same = await play([conditional, conditional], judge);
+		expect(same.outcome.ok).toBe(true);
+		expect(same.outcome.attemptsUsed).toBe(2);
 		const broken = await play([conditional], () => new Error("offline"));
-		expect(broken.outcome.ok && broken.outcome.text).toBe(conditional);
-		expect(parseDirectionCheck("not json")).toEqual([]);
-		expect(parseDirectionCheck('{"problems":[{"direction":"x"}]}')).toEqual([]);
-		expect(parseDirectionCheck('```json\n{"problems":[{"direction":"She agrees","problem":"She refuses"}]}\n```')).toHaveLength(1);
+		expect(broken.outcome.attemptsUsed).toBe(1);
 	});
 
 	it("stops when cancelled instead of saving the reply", async () => {
@@ -259,12 +255,46 @@ describe("a reply that goes against the author is thrown back", () => {
 		await expect(checker(clean, 1, false)).rejects.toThrow("aborted");
 	});
 
-	it("(3)(10)(11) watches settled matters, but not turns with nothing decided", () => {
-		expect(shouldCheckDirection(entry('"Let me go home!"'), [reply("Amy: \"No.\"")])).toBe(false);
-		expect(shouldCheckDirection(entry('"Ready?"'), [discharged, reply(clean)])).toBe(true);
-		const prompt = buildDirectionCheckPrompt({ turn: entry('"Agree with me!" *Amy laughs.*'), history: [discharged], playerName: "Jamie", reply: clean });
-		expect(prompt.user).toContain("Already settled by the author");
-		expect(prompt.user).toContain("only the narration outside quotation marks is direction");
-		expect(prompt.system).toContain("an NPC refusing something the player character only asked for");
+	it("asks about replies that push back on a decision", () => {
+		expect(shouldCheckDirection(discharged, [], conditional)).toBe(true);
+		expect(shouldCheckDirection(entry('*Amy finally agrees.* "Thanks."'), [], 'Amy: "I still think you need to stay."')).toBe(true);
+		expect(shouldCheckDirection(entry('"Ready?"'), [discharged, reply(clean)], obstacle)).toBe(true);
+	});
+
+	it("doesn't even ask about ordinary turns (real ones that were being regenerated)", () => {
+		const key = director("*Robert goes to get the spare key.*");
+		const fetching = 'Robert: *He turns away from the door.* "I\'m getting the key."\n\nAllison: "Jamie, your dad\'s going downstairs for the key. You don\'t have to carry this by yourself."';
+		expect(shouldCheckDirection(key, [], fetching)).toBe(false);
+		expect(shouldCheckDirection(entry('"Gasp... Gasp... Gasp..."'), [key, reply(fetching)], 'Allison: "You don\'t have to hide from us."')).toBe(false);
+		expect(shouldCheckDirection(entry("*I slowly begin to match their breathing.*"), [key], 'Robert: "Good lad. You need to keep it right there."')).toBe(false);
+		expect(shouldCheckDirection(
+			entry('*I watch as the doctor signs the paperwork.* "Doc, question?" *I grin. She smiles, giving me something insanely hard.*'), [],
+			'Dr. Henderson: *She pauses with the ballpoint hovering over the final release line.* "A hard one, huh?"\n\nMac: "We\'re going to be trapped here until Tuesday."',
+		)).toBe(false);
+		expect(shouldCheckDirection(
+			entry('"Mac, quick... hit your head or something." *All of us laugh, even Dr. Henderson.*'), [],
+			'Mac: "Yeah, absolutely not happening."\n\nDr. Henderson: "Just keep him off any obstacle courses."',
+		)).toBe(false);
+		// A decision, but nobody pushes back.
+		expect(shouldCheckDirection(discharged, [], clean)).toBe(false);
+		// Only asked for out loud.
+		expect(shouldCheckDirection(entry('"Let me go home!"'), [], 'Amy: "No, you can\'t."')).toBe(false);
+	});
+
+	it("only believes the check when it names a real fight and quotes the reply", () => {
+		const fight = (extra: object) => JSON.stringify({ fights: [{ decision: "Jamie is discharged", how: "condition", quote: "unless you agree to come back every day", problem: "Adds a condition", ...extra }] });
+		expect(parseDirectionCheck(fight({}), conditional)).toHaveLength(1);
+		expect(parseDirectionCheck("```json\n" + fight({}) + "\n```", conditional)).toHaveLength(1);
+		expect(parseDirectionCheck(fight({ how: "missing" }), conditional)).toEqual([]);
+		expect(parseDirectionCheck(fight({ quote: "you must stay here forever" }), conditional)).toEqual([]);
+		expect(parseDirectionCheck(fight({ quote: "" }), conditional)).toEqual([]);
+		expect(parseDirectionCheck("not json", conditional)).toEqual([]);
+	});
+
+	it("tells the check to leave small differences alone", () => {
+		const prompt = buildDirectionCheckPrompt({ turn: entry('"Agree with me!"'), history: [discharged], playerName: "Jamie", reply: obstacle });
+		expect(prompt.user).toContain("Jamie is fully discharged from hospital");
+		expect(prompt.system).toContain("NEVER report: something missing");
+		expect(prompt.system).toContain("If in any doubt");
 	});
 });

@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.24.0  
+**Application version:** 4.24.1  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -721,7 +721,7 @@ Order of authority:
 - **Direction** is a Director note, a Canon or Retcon entry, or the narration (outside quotation marks) in a player turn. **Dialogue is not direction:** a player character asking or arguing leaves NPCs free. "I try" leaves the result open. Anything undecided still belongs to the AI, including disagreement.
 - **Where it's stated:** once at the top of Scene Direction (`AUTHOR_AUTHORITY_RULES`), beside the newest turn (`AUTHOR_TURN_REMINDER`), and in every retry and rewrite (`AUTHOR_RETRY_RULE`). All providers get the same text.
 - **Settled by the Author:** `standingDirections()` lists up to 14 recent directions (3,600 characters) from the whole story, because only the last 30 entries are sent as transcript. It's derived from the turns, so deleting, editing or branching updates it. From ordinary turns only outcomes are kept.
-- **The check:** when a turn directs something, or something was settled in the last 12 entries, one call to the indexing model compares the reply with the direction (`buildDirectionCheckPrompt`). A reply that contradicts it, adds conditions, swaps in another obstacle or reopens the matter is regenerated with the exact problem named, at most twice (`MAX_DIRECTION_RETRIES`). After that, or if the check fails, the reply is let through rather than losing the turn.
+- **The check:** only for a reply that *fights* a decision. It needs a decision-level direction (agrees, discharged, settled…, not staging like "Robert gets the key") in this turn or the last 6 entries, and pushback wording in the reply; without both, no AI call is made (`shouldCheckDirection`). Then one call to the indexing model must name a kind of fight (refuses, condition, obstacle, keeps arguing, reopens) and quote words that are really in the reply (`parseDirectionCheck`). Missing or different details never count. The reply is regenerated once (`MAX_DIRECTION_RETRIES`); after that, or if the check fails, it's let through.
 - **Dice:** a roll decides the one attempt it was made for. Everything else the turn establishes stands.
 - **The index:** the author's turns are labelled in the indexer's transcript, outrank generated replies as evidence, and close the threads and statuses they settle ([section 15.4](#154-what-the-indexer-is-told)).
 - **Limits:** provider safety rules and player-character control still apply.
@@ -742,7 +742,7 @@ Order of authority:
 | Ownership | `ownership` | Player authorship violation |
 | Hidden dialogue | `hidden_dialogue` | Dialogue without quotes |
 | Scene state | `scene_state` | Re-narration of the player's scene |
-| Direction | `direction` | Goes against what the author established ([section 13.4](#134-narrative-authority)); checked last, by the indexing model, on well-formed replies only |
+| Direction | `direction` | Fights a decision the author made ([section 13.4](#134-narrative-authority)); checked last, by the indexing model, on well-formed replies only |
 
 Speaker-attribution failures expose content-free structured metadata (kind, line, block, speaker, evidence, confidence, reason).
 

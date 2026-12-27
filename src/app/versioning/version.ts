@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.24.0";
+export const APP_VERSION = "4.24.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.24.1": {
+    title: "Pick your battles",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: [
+      "Good replies were being thrown away and regenerated, usually twice. A reply is now only rewritten when it actually fights something you decided: refusing it, adding a condition, inventing an obstacle, or carrying on arguing. Missing or slightly different details never count",
+      "Everyday turns (\"Robert goes to get the spare key\", dialogue, someone laughing) aren't checked at all, so they don't wait or cost an extra call",
+      "At most one rewrite, down from two",
+    ],
+    knownIssues: [],
+  },
   "4.24.0": {
     title: "I am the author",
     releasedAt: "2026-12-26T00:00:00+00:00",
