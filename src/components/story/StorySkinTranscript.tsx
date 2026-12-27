@@ -4,7 +4,7 @@ import type { StoryChapter, StoryMessage } from "../../types/models";
 import type { SkinKey } from "../../app/theming/skins";
 import { cn } from "../../utils/cn";
 import { parseActionSegments } from "../../lib/storyText/parseActionSegments";
-import { parseSceneBlocks } from "../../lib/storyText/parseSceneBlocks";
+import { parseSceneBlocks, speechParagraphs } from "../../lib/storyText/parseSceneBlocks";
 import { normalizeSceneSpeakerLabel } from "../../lib/storyText/speakerLabels";
 import { isAuthorDirectiveMessage } from "../../lib/storyText/authorDirectives";
 import { isContinueMessage } from "../../lib/storyText/continueMode";
@@ -287,7 +287,9 @@ export function StorySkinTranscript({
               hue={byPlayer ? undefined : hashHue(speaker)}
               voicedByAi={byPlayer}
             >
-              <p className="se-line">{renderSegments(block.text.split("\n").join(" ").replace(/\s+/g, " ").trim())}</p>
+              {speechParagraphs(block.text).map((paragraph, index) => (
+                <p key={index} className="se-line">{renderSegments(paragraph)}</p>
+              ))}
             </Entry>
           );
         })}

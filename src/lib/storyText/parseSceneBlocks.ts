@@ -238,6 +238,19 @@ function parseInlineSpeakerLine(line: string) {
 	};
 }
 
+/**
+ * One speaker's block as the paragraphs to show under their name. A blank line is a new
+ * paragraph, and so is a line break between two quotes, which would otherwise read `." "I`.
+ */
+export function speechParagraphs(text: string): string[] {
+  return text
+    .replace(/\r\n/g, "\n")
+    .replace(/(["”])[ \t]*\n[ \t]*(?=["“])/g, "$1\n\n")
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
 export function parseSceneBlocks(content: string): SceneBlock[] {
   // Older replies had "Dr. Henderson:" split at the title's full stop; join it back.
   const lines = rejoinSplitTitleLabels(content.replace(/\r\n/g, "\n")).split("\n");

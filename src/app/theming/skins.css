@@ -152,6 +152,8 @@ html[data-skin="manuscript"] .se-topbar { border-bottom-color: rgb(var(--divider
 }
 .se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-body,
 .se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-line { display: inline; text-indent: 0; }
+.se-transcript[data-layout="manuscript"] .se-speech .se-line + .se-line,
+.se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-line + .se-line { display: block; text-indent: 1.4em; }
 .se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-tag { font-size: 1em; text-align: left; }
 .se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-tag::before { content: none; }
 .se-transcript[data-layout="manuscript"] .se-player[data-voiced="ai"] .se-tag::after { content: " — "; color: rgb(var(--ink-rgb)); font-variant: normal; font-weight: 400; }

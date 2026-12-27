@@ -1,3 +1,4 @@
+import { speechParagraphs } from "../parseSceneBlocks";
 import { describe, expect, it } from "vitest";
 import { formatNarratorBlockForDisplay, parseSceneBlocks, stripNarratorDisplayArtifacts } from "../parseSceneBlocks";
 
@@ -87,4 +88,29 @@ describe("formatNarratorBlockForDisplay", () => {
 	it("strips narrator display artifacts from a single line", () => {
 		expect(stripNarratorDisplayArtifacts("*He narrator:*")).toBe("");
 	});
+});
+
+describe("speechParagraphs", () => {
+  it("keeps the gaps when one person speaks several times in a row", () => {
+    const [block, ...others] = parseSceneBlocks(
+      [
+        'Rebecca: "You practise on your mum and dad." *She lets the next hitch pass before going on.*',
+        'Rebecca: "I don\'t suppose it\'s much fun, though, getting a blackbird."',
+        "",
+        'Rebecca: "I can\'t tell you what she\'d have said." *She draws the side of her coat round.*',
+        "",
+        'Rebecca: "Have your cry, my darling girl."',
+      ].join("\n"),
+    );
+    expect(others).toEqual([]);
+    expect(speechParagraphs(block!.text)).toEqual([
+      '"You practise on your mum and dad." *She lets the next hitch pass before going on.* "I don\'t suppose it\'s much fun, though, getting a blackbird."',
+      '"I can\'t tell you what she\'d have said." *She draws the side of her coat round.*',
+      '"Have your cry, my darling girl."',
+    ]);
+  });
+
+  it("never leaves two quotes back to back", () => {
+    expect(speechParagraphs('"Good."\n"That I can do."')).toEqual(['"Good."', '"That I can do."']);
+  });
 });

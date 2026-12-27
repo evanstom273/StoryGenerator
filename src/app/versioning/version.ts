@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.25.5";
+export const APP_VERSION = "4.25.6";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.25.6": {
+    title: "Room to breathe",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: ["When one character speaks several times in a row, the story shows it as separate paragraphs under their name, instead of one big block with quote marks back to back. Stories you've already written are fixed too", "A character who speaks, does something and carries on speaking stays in one flowing line. The app was cutting it in two and repeating their name"],
+    knownIssues: [],
+  },
   "4.25.5": {
     title: "New phone, who dis",
     releasedAt: "2026-12-27T00:00:00+00:00",

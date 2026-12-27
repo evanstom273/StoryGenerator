@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import type { StoryChapter, StoryMessage } from "../../types/models";
 import { cn } from "../../utils/cn";
 import { parseActionSegments } from "../../lib/storyText/parseActionSegments";
-import { parseSceneBlocks } from "../../lib/storyText/parseSceneBlocks";
+import { parseSceneBlocks, speechParagraphs } from "../../lib/storyText/parseSceneBlocks";
 import { normalizeSceneSpeakerLabel } from "../../lib/storyText/speakerLabels";
 import { isAuthorDirectiveMessage } from "../../lib/storyText/authorDirectives";
 import { isContinueMessage } from "../../lib/storyText/continueMode";
@@ -349,7 +349,6 @@ export function StoryTranscriptView({
             >
               {isAssistantTranscript ? blocks.map((block, blockIndex) => {
                 const isNarration = !block.speakerLabel || block.speakerLabel === "Narrator";
-                const lines = block.text.split("\n");
                 const speakerLabel = normalizeSceneSpeakerLabel(block.speakerLabel) || "Unknown";
                 // Your character's lines look like yours even when the AI wrote them.
                 const speakerKind: SpeakerKind = isNarration
@@ -379,7 +378,9 @@ export function StoryTranscriptView({
                     <div className="flex items-start gap-3 text-sm leading-7">
                       <div className={tag.tagClass}>{tag.label}:</div>
                       <div className={cn("min-w-0 flex-1 space-y-2 whitespace-pre-wrap break-words", tag.contentClass)}>
-                        {renderInlineContent(lines.join(" ").replace(/\s+/g, " "))}
+                        {speechParagraphs(block.text).map((paragraph, index) => (
+                          <div key={index}>{renderInlineContent(paragraph)}</div>
+                        ))}
                       </div>
                     </div>
                   </div>

@@ -1,3 +1,4 @@
+import { joinSplitSpeakerTurns, repairMalformedTranscriptFormat as repairFormat } from "../transcriptFormatRepair";
 import { describe, expect, it } from "vitest";
 import { repairMalformedTranscriptFormat } from "../transcriptFormatRepair";
 import { sanitizeAssistantTranscript } from "../transcriptSanitizer";
@@ -57,5 +58,20 @@ describe("transcriptFormatRepair", () => {
 		expect(result.formatValid).toBe(true);
 		expect(result.text).toContain("Rebecca: *steps smoothly into the middle aisle");
 		expect(result.text).not.toContain("*.*");
+	});
+});
+
+describe("one person's turn stays in one block", () => {
+	const flowing =
+		'Rebecca: "You try it on someone who can answer back." *She lets the next hitch pass before going on.* "I don\'t suppose it\'s much fun, though, getting a blackbird."';
+
+	it("leaves speech, action, speech as written", () => {
+		expect(repairFormat(flowing)).toBe(flowing);
+	});
+
+	it("joins a turn that arrives split, but keeps real paragraphs and other people apart", () => {
+		expect(repairFormat(flowing.replace('.* "I', '.*\nRebecca: "I'))).toBe(flowing);
+		const apart = 'Rebecca: "Good." *She nods.*\n\nRebecca: "That I can do."\nRoy: *He grunts.*\nTed: "Morning."';
+		expect(joinSplitSpeakerTurns(apart)).toBe(apart);
 	});
 });
