@@ -63,6 +63,7 @@ const withoutVoiceRules = (messages: ReturnType<typeof build>) =>
 			.replace(/\n{2,}/g, "\n")
 			.replace(/^- (?:This story already has a narrative voice|Earlier replies and story memory record).*$/m, "[voice]")
 			.replace(/^- Let conversation sound like conversation.*$/m, "[conversation]")
+			.replace(/^Choose who reacts from context: .*$/m, "[who reacts]")
 			.replace(/^Writing reminder: .*$/m, "[reminder]"),
 	}));
 
@@ -80,6 +81,19 @@ describe("Claude and Gemini receive the same story prompt", () => {
 		const gemini = inRoom("gemini", '"Urgh..."');
 		expect(gemini).toMatch(/Target length: \d+-\d+ words/);
 		expect(gemini).not.toContain("Length: you judge it");
+	});
+
+	it("lets Claude's characters cope their own way and stay silent", () => {
+		const claude = build("anthropic", "standard").map((m) => m.content).join("\n");
+		const gemini = build("gemini", "standard").map((m) => m.content).join("\n");
+		expect(claude).toContain("make a joke that is truly theirs");
+		expect(claude).toContain("usually one person shows it while the others hold steady");
+		expect(claude).not.toContain("what this costs them");
+		expect(claude).not.toContain("do not reach for jokes");
+		expect(claude).toContain("The rest can stay silent this time");
+		expect(claude).not.toContain("comic characters still react");
+		expect(gemini).toContain("comic characters still react");
+		expect(gemini).not.toContain("a joke that is truly theirs");
 	});
 
 	it("asks Claude to carry on the story's voice, and leaves Gemini's prompt alone", () => {
