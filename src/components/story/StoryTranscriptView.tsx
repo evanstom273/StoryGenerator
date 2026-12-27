@@ -360,10 +360,10 @@ export function StoryTranscriptView({
                   ? getSpeakerTag("Narrator", "narrator")
                   : getSpeakerTag(speakerLabel, speakerKind);
                 if (isNarration) {
-                  const displayLines = block.text.split("\n");
+                  const displayLines = block.text.split("\n").filter((line) => line.trim());
                   return (
                     <div key={blockIndex} className={tag.rowClass}>
-                      <div className={cn("min-w-0 text-sm leading-7 whitespace-pre-wrap break-words", tag.contentClass)}>
+                      <div className={cn("min-w-0 space-y-2 text-sm leading-7 whitespace-pre-wrap break-words", tag.contentClass)}>
                         {displayLines.map((line, index) => (
                           <div key={index}>
                             {renderLine(line, { forceItalic: true })}
