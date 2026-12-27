@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.26.1";
+export const APP_VERSION = "4.26.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.26.2": {
+    title: "Indexing with Claude",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: [
+      "Indexing with Haiku or Sonnet has three times the room, because Claude's thinking comes out of the same allowance as the index itself",
+      "A long quiet spell while the model thinks no longer cancels the index",
+      "Speech marks the model forgets to escape no longer make the whole index fail",
+      "If the index runs out of room it now says so, instead of a vague message about malformed JSON",
+    ],
+    knownIssues: [],
+  },
   "4.26.1": {
     title: "Get your own spare key",
     releasedAt: "2026-12-27T00:00:00+00:00",

@@ -187,7 +187,7 @@ describe("Claude Haiku 5.5 model registration", () => {
 		expect(getProviderModels("anthropic")[0]).toEqual({ id: "claude-haiku-5-5", label: "Claude Haiku 5.5" });
 		expect(getProviderDefaultModel("anthropic")).toBe("claude-haiku-5-5");
 		expect(getModelStreamConfig("claude-haiku-5-5").totalTimeoutMs).toBe(300_000);
-		expect(getIndexingRequestConfig("claude-haiku-5-5").maxTokens).toBe(16_384);
+		expect(getIndexingRequestConfig("claude-haiku-5-5").maxTokens).toBe(48_000);
 	});
 });
 

@@ -142,9 +142,10 @@ const INDEXING_REQUEST_CONFIG: Partial<Record<string, IndexingRequestConfig>> = 
   "gemini-3.5-flash": { timeoutMs: 120_000, maxAttempts: 5, maxTokens: 8_192 },
   "gemini-2.5-pro": { timeoutMs: 300_000, maxAttempts: 5, maxTokens: 16_384 },
   "gemini-2.5-flash": { timeoutMs: 120_000, maxAttempts: 5, maxTokens: 8_192 },
-  "claude-haiku-5-5": { timeoutMs: 300_000, maxAttempts: 5, maxTokens: 16_384 },
-  "claude-sonnet-5-6": { timeoutMs: 300_000, maxAttempts: 5, maxTokens: 16_384 },
-  "claude-sonnet-5-5": { timeoutMs: 300_000, maxAttempts: 5, maxTokens: 16_384 },
+  // Claude's thinking counts towards maxTokens, so these need room for both.
+  "claude-haiku-5-5": { timeoutMs: 300_000, maxAttempts: 5, maxTokens: 48_000 },
+  "claude-sonnet-5-6": { timeoutMs: 300_000, maxAttempts: 5, maxTokens: 48_000 },
+  "claude-sonnet-5-5": { timeoutMs: 300_000, maxAttempts: 5, maxTokens: 48_000 },
 };
 
 const DEFAULT_INDEXING_CONFIG: IndexingRequestConfig = {

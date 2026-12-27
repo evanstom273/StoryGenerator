@@ -169,6 +169,14 @@ describe("storyIndexingPipeline", () => {
       expect(result.chapterSummary).toBe("Summary with trailing comma.");
     });
 
+    it("copes with speech marks left unescaped inside a string", () => {
+      const result = parseAndValidateIndexingExtraction(
+        '{"chapterSummary":"Jake said "Ames. The dog has notes." and laughed, "loudly", at that.\nThen lunch.","runningBits":[{"name":"Burned pancake","examples":["Ellie: "A pancake emergency?"", "Jake: \\"It did not make it.\\""]}],"characters":[]}',
+      );
+      expect(result.chapterSummary).toBe('Jake said "Ames. The dog has notes." and laughed, "loudly", at that.\nThen lunch.');
+      expect(result.runningBits?.[0]?.examples).toEqual(['Ellie: "A pancake emergency?"', 'Jake: "It did not make it."']);
+    });
+
     it("throws on completely malformed JSON", () => {
       expect(() => parseAndValidateIndexingExtraction("Not JSON at all")).toThrow(
         /failed to parse structured JSON/i,
@@ -177,6 +185,29 @@ describe("storyIndexingPipeline", () => {
   });
 
   describe("processIndexingBatch", () => {
+    it("gives Claude room to think, thinks less on the retry, and says when it ran out of room", async () => {
+      const requests: GenerateResponseRequest[] = [];
+      const provider = {
+        async generateResponse(request: GenerateResponseRequest) {
+          requests.push(request);
+          return { content: '{"chapterSummary":"cut off', truncated: true };
+        },
+      } as unknown as AIProvider;
+      await expect(processIndexingBatch({
+        story: mockStory,
+        playerCharacter: mockPlayerCharacter,
+        chapterLabel: "Chapter 1",
+        messages: [{ id: "msg-cut", storyId: "story-1", role: "user", content: "Hello", timestamp: "1" }],
+        existingIndex: null,
+        provider,
+        model: "claude-haiku-5-5",
+      })).rejects.toThrow(/ran out of room/);
+      expect(requests).toHaveLength(2);
+      expect(requests[0]).toMatchObject({ maxTokens: 48_000, idleTimeoutMs: 180_000 });
+      expect(requests[0]?.thinking).toBeUndefined();
+      expect(requests[1]?.thinking).toEqual({ thinkingLevel: "low" });
+    });
+
     it("retries once when the model returns malformed JSON", async () => {
       let calls = 0;
       const provider: AIProvider = {
@@ -623,7 +654,7 @@ describe("processIndexingBatch request limits and retries", () => {
   const timeout = () => new AIError("timeout", "The request timed out.");
 
   it.each([
-    ["claude-haiku-5-5", 300_000, 16_384],
+    ["claude-haiku-5-5", 300_000, 48_000],
     ["gemini-2.5-flash", 120_000, 8_192],
   ])("gives %s its indexing time and token budget", async (model, timeoutMs, maxTokens) => {
     const { provider, requests } = scriptedProvider([okJson]);
