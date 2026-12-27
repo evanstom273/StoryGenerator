@@ -7075,7 +7075,7 @@ export function StoryEngineProvider({
               { role: "system", content: systemPrompt },
               { role: "user", content: "Generate the JSON now." },
             ],
-            maxTokens: 3000,
+            maxTokens: 4000,
             temperature: 0,
             jsonMode: true,
           });
