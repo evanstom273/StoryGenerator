@@ -503,6 +503,57 @@ function addMembers(members: string[], names: string[] | undefined) {
   }
 }
 
+/**
+ * One name per person on the phone. A nickname that isn't the start of the full name ("Jamie" for
+ * James Welton-Davies) would otherwise get its own, empty phone. The player's names win a clash,
+ * and a nickname two other people share is left as it is.
+ */
+export function phoneNames(
+  characters: ReadonlyArray<{ id?: EntityId; canonicalName: string; aliases?: string[] }>,
+  player: { id?: EntityId; names: ReadonlyArray<string | undefined> },
+): { me: string; resolve: (name: string) => string } {
+  const given = player.names.filter((name): name is string => Boolean(name?.trim()));
+  const mine = new Set(given.map(nameKey));
+  const self =
+    characters.find((c) => player.id !== undefined && c.id === player.id) ??
+    characters.find((c) => mine.has(nameKey(c.canonicalName)));
+  const me = self?.canonicalName ?? given[0] ?? "";
+  for (const name of [self?.canonicalName, ...(self?.aliases ?? [])]) if (name?.trim()) mine.add(nameKey(name));
+  const others = characters.filter((c) => c !== self);
+  const resolve = (name: string) => {
+    const key = nameKey(name);
+    if (mine.has(key)) return me;
+    const exact = others.find((c) => nameKey(c.canonicalName) === key);
+    if (exact) return exact.canonicalName;
+    const known = others.filter((c) => c.aliases?.some((alias) => nameKey(alias) === key));
+    return known.length === 1 ? known[0]!.canonicalName : name;
+  };
+  return { me, resolve };
+}
+
+/** Puts everyone's full name on the chats, joining one-to-one chats that turn out to be the same two people. */
+export function renamePhoneChats(chats: StoryIndexPhoneChat[], resolve: (name: string) => string): StoryIndexPhoneChat[] {
+  let changed = false;
+  const next: StoryIndexPhoneChat[] = [];
+  for (const chat of chats) {
+    const members = chat.members.map(resolve).filter((name, at, all) => all.indexOf(name) === at);
+    const messages = chat.messages.map((m) => (resolve(m.from) === m.from ? m : { ...m, from: resolve(m.from) }));
+    const renamed = members.join("|") !== chat.members.join("|") || messages.some((m, at) => m !== chat.messages[at]);
+    const twin = chat.isGroup ? undefined : next.find((c) => !c.isGroup && membersKey(c.members) === membersKey(members));
+    if (twin) {
+      changed = true;
+      twin.messages = [...twin.messages, ...messages.filter((m) => !twin.messages.some((t) => sameText(t, m)))];
+      twin.provenance = [...new Set([...twin.provenance, ...chat.provenance])];
+      if (chat.pinned) twin.pinned = true;
+      if (chat.updatedAt > twin.updatedAt) twin.updatedAt = chat.updatedAt;
+      continue;
+    }
+    if (renamed) changed = true;
+    next.push({ ...chat, members, messages });
+  }
+  return changed ? next : chats;
+}
+
 export function mergePhone(
   existing: StoryIndexPhoneChat[],
   extracted: ExtractedPhoneChat[],
@@ -840,8 +891,8 @@ export function formatSystemsForStoryAI(index: StoryIndex | null, experiments: S
 }
 
 /** The Director turn posted when Lyra sends a text from the phone drawer. */
-export function phoneTurnText(from: string, chat: Pick<StoryIndexPhoneChat, "name" | "members" | "isGroup">, body: string): string {
-  const others = chat.members.filter((m) => !samePerson(m, from));
+export function phoneTurnText(from: string, chat: Pick<StoryIndexPhoneChat, "name" | "members" | "isGroup">, body: string, self = from): string {
+  const others = chat.members.filter((m) => !samePerson(m, self));
   const to = chat.isGroup ? (chat.name ? `the ${chat.name} group chat (${others.join(", ")})` : `the group chat (${others.join(", ")})`) : others[0] ?? "someone";
   return `Director: *${from} texts ${to}: ("${body.trim()}")*`;
 }
@@ -868,6 +919,7 @@ export function mentionsTexting(text: string): boolean {
 /** Small prompt that pulls the texts out of one exchange, so the phone updates straight away. */
 export function buildPhoneExtractionPrompt(params: {
   playerName: string;
+  playerAliases?: string[];
   characterNames: string[];
   chats: StoryIndexPhoneChat[];
   turn: string;
@@ -877,7 +929,7 @@ export function buildPhoneExtractionPrompt(params: {
   return {
     system: "You pull text messages out of a story exchange. Return strict, valid JSON only.",
     user: [
-      `Player character: ${params.playerName}.`,
+      `Player character: ${params.playerName}${params.playerAliases?.length ? ` (also called ${params.playerAliases.join(", ")}; always use ${params.playerName})` : ""}.`,
       params.characterNames.length ? `Characters: ${params.characterNames.join(", ")}.` : "",
       "",
       "### Existing chats",

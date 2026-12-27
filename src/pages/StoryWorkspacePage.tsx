@@ -1973,6 +1973,7 @@ export function StoryWorkspacePage() {
                 onClose={() => setPhoneOpen(false)}
                 storyId={storyId}
                 playerName={playerSceneName || playerCharacter?.name || "You"}
+                playerCharacter={playerCharacter}
                 sendDisabled={isGenerating || guidedGenerationActive}
                 onSendText={(turnText) => void handleSendChat(turnText)}
               />

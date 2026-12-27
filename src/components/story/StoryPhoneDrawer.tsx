@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStoryEngine } from "../../app/providers/StoryEngineProvider";
 import { DRAWER_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "../../app/ui/motion";
 import { createEntityId } from "../../lib/ids";
-import { chatLabel, chatsFor, findChat, orderTexts, phoneTurnText, samePerson, transcriptLocator } from "../../lib/storySystems";
-import type { StoryIndexPhoneChat } from "../../types/models";
+import { chatLabel, chatsFor, findChat, orderTexts, phoneNames, phoneTurnText, renamePhoneChats, samePerson, transcriptLocator } from "../../lib/storySystems";
+import type { PlayerCharacter, StoryIndexPhoneChat } from "../../types/models";
 import { cn } from "../../utils/cn";
 import { Button } from "../ui/Button";
 
@@ -11,7 +11,9 @@ interface Props {
   open: boolean;
   onClose: () => void;
   storyId: string;
+  /** What the scenes call the player character ("Jamie"). */
   playerName: string;
+  playerCharacter?: Pick<PlayerCharacter, "id" | "name" | "aliases"> | null;
   /** Posts the text as a story turn ("Jamie texts Mac: …") and gets the story's reply. */
   onSendText: (turnText: string) => void;
   sendDisabled?: boolean;
@@ -22,7 +24,7 @@ interface Props {
  * You can read anyone's phone; the player's own phone can send texts, which go into
  * the story as a turn.
  */
-export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendText, sendDisabled }: Props) {
+export function StoryPhoneDrawer({ open, onClose, storyId, playerName, playerCharacter, onSendText, sendDisabled }: Props) {
   const { storyIndexes, saveStoryIndexEntries, syncStoryPhone, messages: allMessages } = useStoryEngine();
   const { position, locate } = useMemo(() => {
     const transcript = allMessages.filter((m) => m.storyId === storyId).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
@@ -34,8 +36,18 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
     if (open) void syncStoryPhone(storyId, { extract: false });
   }, [open, storyId, syncStoryPhone]);
   const index = useMemo(() => storyIndexes.find((i) => i.storyId === storyId) ?? null, [storyIndexes, storyId]);
-  const chats = useMemo(() => index?.phone ?? [], [index]);
-  const [owner, setOwner] = useState(playerName);
+  // Texts are kept under full names; the player is still shown by the name the scenes use.
+  const { me, resolve } = useMemo(
+    () => phoneNames(index?.characters ?? [], { id: playerCharacter?.id, names: [playerCharacter?.name, playerName, ...(playerCharacter?.aliases ?? [])] }),
+    [index, playerCharacter, playerName],
+  );
+  const chats = useMemo(() => renamePhoneChats(index?.phone ?? [], resolve), [index, resolve]);
+  const show = (name: string) => (name === me ? playerName : name);
+  const labelFor = (c: StoryIndexPhoneChat, viewer: string) => {
+    const others = c.members.filter((m) => !samePerson(m, viewer));
+    return chatLabel({ ...c, members: (others.length ? others : c.members).map(show) });
+  };
+  const [owner, setOwner] = useState(me);
   const [chatId, setChatId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [newTo, setNewTo] = useState<string[] | null>(null);
@@ -52,23 +64,23 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
     };
   }, [open]);
 
-  useEffect(() => setOwner(playerName), [playerName]);
+  useEffect(() => setOwner(me), [me]);
 
   const owners = useMemo(() => {
-    const names: string[] = [playerName];
+    const names: string[] = [me];
     for (const chat of chats) for (const member of chat.members) if (!names.some((n) => samePerson(n, member))) names.push(member);
     return names;
-  }, [chats, playerName]);
+  }, [chats, me]);
 
   const people = useMemo(() => {
     const names = new Set<string>();
-    for (const c of index?.characters ?? []) if (!samePerson(c.canonicalName, playerName)) names.add(c.canonicalName);
+    for (const c of index?.characters ?? []) if (!samePerson(c.canonicalName, me)) names.add(c.canonicalName);
     return Array.from(names).sort();
-  }, [index, playerName]);
+  }, [index, me]);
 
   const ownerChats = chatsFor(chats, owner);
   const chat = chatId ? chats.find((c) => c.id === chatId) ?? null : null;
-  const isPlayerPhone = samePerson(owner, playerName);
+  const isPlayerPhone = samePerson(owner, me);
   const texts = chat ? orderTexts(chat.messages, position, locate) : [];
 
   useEffect(() => {
@@ -91,7 +103,7 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
     let target = chat;
     const next: StoryIndexPhoneChat[] = chats.map((c) => ({ ...c, messages: [...c.messages] }));
     if (!target && newTo?.length) {
-      const members = [playerName, ...newTo];
+      const members = [me, ...newTo];
       target = findChat(next, { members }) ?? null;
       if (!target) {
         target = {
@@ -112,7 +124,7 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
     const at = next.findIndex((c) => c.id === target!.id);
     const updated: StoryIndexPhoneChat = {
       ...next[at]!,
-      messages: [...next[at]!.messages, { id: createEntityId("text"), from: playerName, text: body, sentByPlayer: true }],
+      messages: [...next[at]!.messages, { id: createEntityId("text"), from: me, text: body, sentByPlayer: true }],
       updatedAt: new Date().toISOString(),
     };
     next[at] = updated;
@@ -122,14 +134,14 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
       setError(err instanceof Error ? err.message : "Couldn't save the text.");
       return;
     }
-    onSendText(phoneTurnText(playerName, updated, body));
+    onSendText(phoneTurnText(playerName, updated, body, me));
     setDraft("");
     setNewTo(null);
     setChatId(updated.id);
     onClose();
   };
 
-  const header = chat ? chatLabel(chat, owner) : newTo ? "New message" : `${isPlayerPhone ? "Your" : `${owner}'s`} phone`;
+  const header = chat ? labelFor(chat, owner) : newTo ? "New message" : `${isPlayerPhone ? "Your" : `${owner}'s`} phone`;
 
   return (
     <div
@@ -180,7 +192,7 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
                   samePerson(name, owner) ? "border-accent/60 bg-accent/20 text-ink" : "border-divider/60 text-ink-muted hover:text-ink",
                 )}
               >
-                {samePerson(name, playerName) ? `${name} (you)` : name}
+                {samePerson(name, me) ? `${playerName} (you)` : name}
               </button>
             ))}
           </div>
@@ -220,7 +232,7 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
                   <div key={message.id}>
                     {chapterBreak ? <div className="py-2 text-center text-[10px] uppercase tracking-wider text-ink-muted/70">{message.chapter}</div> : null}
                     <div className={cn("flex flex-col", mine ? "items-end" : "items-start")}>
-                      {showName ? <span className="mb-0.5 ml-2 text-[10px] text-ink-muted">{message.from.split(" ")[0]}</span> : null}
+                      {showName ? <span className="mb-0.5 ml-2 text-[10px] text-ink-muted">{show(message.from).split(" ")[0]}</span> : null}
                       <div
                         className={cn(
                           "max-w-[80%] whitespace-pre-wrap break-words rounded-[16px] px-3 py-1.5 text-[13px] leading-snug",
@@ -245,13 +257,13 @@ export function StoryPhoneDrawer({ open, onClose, storyId, playerName, onSendTex
                 return (
                   <button key={c.id} type="button" onClick={() => setChatId(c.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-panel-muted/20">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/20 text-[13px] font-semibold text-ink">
-                      {c.isGroup ? "👥" : chatLabel(c, owner).slice(0, 1).toUpperCase()}
+                      {c.isGroup ? "👥" : labelFor(c, owner).slice(0, 1).toUpperCase()}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-semibold text-ink">{chatLabel(c, owner)}</span>
+                      <span className="block truncate text-[13px] font-semibold text-ink">{labelFor(c, owner)}</span>
                       {last ? (
                         <span className="block truncate text-[12px] text-ink-muted">
-                          {samePerson(last.from, owner) ? "You" : c.isGroup ? last.from.split(" ")[0] : ""}
+                          {samePerson(last.from, owner) ? "You" : c.isGroup ? show(last.from).split(" ")[0] : ""}
                           {samePerson(last.from, owner) || c.isGroup ? ": " : ""}
                           {last.text}
                         </span>
