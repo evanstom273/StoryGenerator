@@ -10,7 +10,9 @@ describe("character sheet guides", () => {
 		for (const field of ["appearance", "personality", "speechStyle", "background", "notes"]) {
 			expect(prompt).toContain(`\n${field}: `);
 		}
-		expect(prompt).toContain("never reuse their events");
+		expect(prompt).toContain("never a tragedy the concept doesn't mention");
+		// Finished example sentences ended up word for word on new sheets.
+		expect(prompt).not.toMatch(/Example/);
 	});
 
 	it("only explains the box being regenerated", () => {
