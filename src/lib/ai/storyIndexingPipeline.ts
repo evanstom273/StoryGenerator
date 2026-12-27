@@ -31,6 +31,7 @@ import {
 } from "../storySystems";
 import { classifyAIGenerationError } from "./errors";
 import { getIndexingRequestConfig } from "./models";
+import { escapeBareQuotes } from "./json";
 
 /** Attempts per extraction for transient failures (timeouts, overload, rate limits). */
 const MAX_EXTRACTION_ATTEMPTS = 3;
@@ -341,7 +342,8 @@ function sanitizeAndParseJson(candidate: string): unknown {
 
   // Strip unescaped control characters (except common whitespace \n, \r, \t)
   const cleanedControls = withoutTrailingCommas.replace(/[\u0000-\u0008\u000B-\u000C\u000E-\u001F]+/g, " ");
-  return tryParseJson(cleanedControls);
+  // Last resort: speech marks left unescaped inside a string
+  return tryParseJson(cleanedControls) ?? tryParseJson(escapeBareQuotes(cleanedControls));
 }
 
 export function parseAndValidateIndexingExtraction(
@@ -1755,6 +1757,8 @@ export function mergeExtractedItems(
 /**
  * Orchestrates a single coherent extraction call through the provider and updates the index.
  */
+const INDEXING_IDLE_TIMEOUT_MS = 180_000;
+
 export async function processIndexingBatch(
   params: ProcessIndexingBatchParams,
 ): Promise<StoryIndex> {
@@ -1851,7 +1855,11 @@ export async function processIndexingBatch(
       temperature: repairInstruction ? 0 : 0.2,
       maxTokens: requestConfig.maxTokens,
       timeoutMs: requestConfig.timeoutMs,
+      // Nothing arrives while the model thinks, so allow a long silence before giving up.
+      idleTimeoutMs: INDEXING_IDLE_TIMEOUT_MS,
       jsonMode: true,
+      // On the retry, Claude spends less of its allowance thinking and more on the answer.
+      ...(repairInstruction && model.startsWith("claude-") ? { thinking: { thinkingLevel: "low" as const } } : {}),
       signal,
     });
 
@@ -1881,7 +1889,14 @@ export async function processIndexingBatch(
     response = await generateExtractionResponse(
       "Your previous response was not valid parseable JSON. Regenerate the extraction from the transcript above as ONE complete, concise JSON object only. Preserve the important chapter facts and meaningful relationships, but keep descriptions and development lists compact enough to finish the entire object. Do not use markdown fences, commentary, or trailing text. Ensure every string is escaped and every object/array is fully closed.",
     );
-    extraction = parseAndValidateIndexingExtraction(response.content);
+    try {
+      extraction = parseAndValidateIndexingExtraction(response.content);
+    } catch (retryError) {
+      if (response.truncated) {
+        throw new Error("The index ran out of room before it finished, twice. Your saved index is unchanged.");
+      }
+      throw retryError;
+    }
   }
 
   return applyExtractionToIndex({

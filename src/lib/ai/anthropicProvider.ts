@@ -136,7 +136,7 @@ function textOf(message: Anthropic.Message): string {
 async function callMessages(
 	apiKey: string,
 	params: Omit<Anthropic.MessageCreateParamsNonStreaming, "stream">,
-	opts?: { timeoutMs?: number; idleTimeoutMs?: number; signal?: AbortSignal; onChunk?: (chunk: string) => void },
+	opts?: { timeoutMs?: number; idleTimeoutMs?: number; signal?: AbortSignal; onChunk?: (chunk: string) => void; onTruncated?: () => void },
 ): Promise<string> {
 	const controller = new AbortController();
 	const abortListener = () => controller.abort();
@@ -178,6 +178,7 @@ async function callMessages(
 				}
 			}
 			const message = await stream.finalMessage();
+			if (message.stop_reason === "max_tokens") opts?.onTruncated?.();
 			return assertUsableMessage(message, opts?.onChunk ? streamAccumulated : textOf(message));
 		} catch (streamErr) {
 			// Live-streaming callers keep the old safety net: if the stream failed before any
@@ -190,6 +191,7 @@ async function callMessages(
 		}
 
 		const message = await client.messages.create(params, requestOptions);
+		if (message.stop_reason === "max_tokens") opts?.onTruncated?.();
 		return assertUsableMessage(message, textOf(message));
 	} catch (error) {
 		throw toAIError(error, Boolean(opts?.signal?.aborted));
@@ -222,6 +224,7 @@ export function createAnthropicProvider(): AIProvider {
 		// 2026-10-21 rejects them on every model.
 		async generateResponse({ apiKey, model, messages, maxTokens, thinking, timeoutMs, idleTimeoutMs, signal, onChunk }) {
 			const { system, messages: chatMessages } = splitSystemAndMessages(messages);
+			let truncated = false;
 			const content = await callMessages(
 				apiKey,
 				{
@@ -231,9 +234,9 @@ export function createAnthropicProvider(): AIProvider {
 					...(system ? { system } : {}),
 					messages: chatMessages,
 				},
-				{ timeoutMs, idleTimeoutMs, signal, onChunk },
+				{ timeoutMs, idleTimeoutMs, signal, onChunk, onTruncated: () => (truncated = true) },
 			);
-			return { content };
+			return truncated ? { content, truncated } : { content };
 		},
 
 		async generateSummary({ apiKey, model, storyTitle, messages, existingSummary, timeoutMs, signal }) {

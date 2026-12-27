@@ -28,6 +28,8 @@ export interface GenerateResponseRequest {
 
 export interface GenerateResponseResult {
   content: string;
+  /** The model hit its output limit, so the end of the reply is missing. */
+  truncated?: boolean;
 }
 
 export interface GenerateSummaryRequest {

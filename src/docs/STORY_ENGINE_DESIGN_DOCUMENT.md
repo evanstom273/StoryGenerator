@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.26.1  
+**Application version:** 4.26.2  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -800,6 +800,7 @@ flowchart LR
   Save --> Context[contextBuilder memory]
 ```
 
+- **Request limits:** Claude models get 48,000 output tokens because thinking counts towards the limit, and any model can be silent for 180 seconds. A reply that won't parse has unescaped speech marks repaired, then is asked for once more (Claude at low effort). If that is also cut off, the error says it ran out of room and the saved index is unchanged.
 - **Files:** `src/lib/storyIndexManager.ts` (update, rebuild, clear, carry), `src/lib/ai/storyIndexingPipeline.ts` (prompt, parse, merge), `src/lib/ai/storyIndexRetrieval.ts` (memory for the story AI), `src/lib/storySystems.ts` (experimental sections).
 - **Update** indexes only messages after the last indexed one, chapter by chapter, and saves once at the end, so a failed batch leaves the saved index untouched.
 - **Rebuild** starts from a fresh staging index (or the parent's, for sequels), re-indexes everything and replaces the saved index only on success.
