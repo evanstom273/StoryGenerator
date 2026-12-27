@@ -1173,6 +1173,12 @@ function extractAssistantLeadWindow(text: string) {
   return kept.join(" ");
 }
 
+/**
+ * Fewest distinct words on each side before overlap means copying. "We... we go home..." is
+ * one word ("home"), so any natural answer to it scored as a 100% repeat.
+ */
+const MIN_WORDS_FOR_RENARRATION = 6;
+
 export function detectSceneStateRenarration(args: {
   latestUserMessage: string;
   assistantText: string;
@@ -1184,6 +1190,9 @@ export function detectSceneStateRenarration(args: {
 
   const userTokens = tokensForOverlap(args.latestUserMessage);
   const leadTokens = tokensForOverlap(lead);
+  if (new Set(userTokens).size < MIN_WORDS_FOR_RENARRATION || new Set(leadTokens).size < MIN_WORDS_FOR_RENARRATION) {
+    return { triggered: false as const, reason: "", snippet: "" };
+  }
   const tokenOverlap = overlapRatio(userTokens, leadTokens);
   const bigramOverlap = overlapRatio(bigrams(userTokens), bigrams(leadTokens));
 

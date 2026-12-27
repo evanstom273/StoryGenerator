@@ -174,6 +174,7 @@ import {
 import { resolveStreamTranscript } from "../../lib/ai/streamTranscriptResolution";
 import {
 	getStreamValidationAttemptLimit,
+  shouldSkipSceneStateCheck,
 } from "../../lib/storyText/streamValidationPolicy";
 import { extractSpeakerPrefix } from "../../lib/storyText/extractSpeakerPrefix";
 import { detectDirectorIntent } from "../../lib/storyText/directorIntent";
@@ -1266,7 +1267,7 @@ async function resolveStreamedAssistantTranscript(args: {
 				playerAliases: args.playerAliases,
 				characterGenders: args.characterGenders,
 				allowDirectedPlayerControl: args.allowDirectedPlayerControl,
-				skipSceneStateCheck: args.skipSceneStateCheck,
+				skipSceneStateCheck: shouldSkipSceneStateCheck(context.providerAttempt, args.skipSceneStateCheck),
 				hiddenDialoguePattern: args.hiddenDialoguePattern,
 				knownTies: args.knownTies,
 				transcriptText: args.transcriptText ?? args.latestUserMessage,

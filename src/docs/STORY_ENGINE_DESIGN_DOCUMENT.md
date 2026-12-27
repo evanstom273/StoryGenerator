@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.24.1  
+**Application version:** 4.24.2  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -741,7 +741,7 @@ Order of authority:
 | Format | `format` | `storyStandardizer` failures |
 | Ownership | `ownership` | Player authorship violation |
 | Hidden dialogue | `hidden_dialogue` | Dialogue without quotes |
-| Scene state | `scene_state` | Re-narration of the player's scene |
+| Scene state | `scene_state` | Re-narration of the player's scene. Needs at least 6 distinct words on each side, and only the first 2 attempts can be rejected for it |
 | Direction | `direction` | Fights a decision the author made ([section 13.4](#134-narrative-authority)); checked last, by the indexing model, on well-formed replies only |
 
 Speaker-attribution failures expose content-free structured metadata (kind, line, block, speaker, evidence, confidence, reason).

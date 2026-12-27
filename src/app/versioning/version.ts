@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.24.1";
+export const APP_VERSION = "4.24.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.24.2": {
+    title: "Going home",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: [
+      "Very short turns could fail all 10 attempts. The check for the AI repeating your turn back to you scored \"We're going home\" as a 100% copy of \"We... we go home...\", because \"home\" was the only word it had to compare. It now needs enough words to tell",
+      "Repeating your turn can only cost a couple of attempts now. After that the reply is kept, so it can never lose you the turn",
+    ],
+    knownIssues: [],
+  },
   "4.24.1": {
     title: "Pick your battles",
     releasedAt: "2026-12-27T00:00:00+00:00",
