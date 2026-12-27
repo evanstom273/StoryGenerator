@@ -380,37 +380,32 @@ export function repairStrayAsteriskArtifacts(text: string) {
 	return next.replace(/\n{3,}/g, "\n\n");
 }
 
-/** Split "dialogue." *action* "more" into separate speaker beats on one line. */
-export function repairSpeakerEmbeddedActions(text: string) {
-	const lines = normalizeNewlines(text).split("\n");
-
-	return lines
-		.map((line) => {
-			const match = line.match(SPEAKER_LINE);
-			if (!match?.[1] || !match[3]) {
-				return line;
-			}
-
-			const label = match[1].trim();
-			let remainder = match[3].trim();
-			if (!remainder.includes('"') || !remainder.includes("*")) {
-				return line;
-			}
-
-			remainder = remainder.replace(
-				/"([^"]+)"\s+(\*[^*]+\*)\s+"([^"]+)"/g,
-				(_full, left: string, action: string, right: string) =>
-					`"${left}" ${action}\n${label}: "${right}"`,
-			);
-
-			remainder = remainder.replace(
-				/"([^"]+)"\s+(\*[^*]+\*)(?=\s*$)/g,
-				(_full, dialogue: string, action: string) => `"${dialogue}" ${action}`,
-			);
-
-			return `${label}: ${remainder}`;
-		})
-		.join("\n");
+/**
+ * One person's turn stays in one block: `Rebecca: "…" *action*` followed directly by
+ * `Rebecca: "…"` is the same turn carrying on, so the repeated name goes. A blank line
+ * between them is a deliberate new paragraph and is kept.
+ */
+export function joinSplitSpeakerTurns(text: string) {
+	const output: string[] = [];
+	for (const line of normalizeNewlines(text).split("\n")) {
+		const previous = output[output.length - 1];
+		const before = previous?.match(SPEAKER_LINE);
+		const current = line.match(SPEAKER_LINE);
+		const label = current?.[1]?.trim();
+		if (
+			previous !== undefined &&
+			label &&
+			!/^(narrator|director)$/i.test(label) &&
+			before?.[1]?.trim() === label &&
+			/\*\s*$/.test(previous) &&
+			/^["“]/.test(current?.[3]?.trim() ?? "")
+		) {
+			output[output.length - 1] = `${previous.trimEnd()} ${current![3]!.trim()}`;
+			continue;
+		}
+		output.push(line);
+	}
+	return output.join("\n");
 }
 
 /** Fix "Before can take" style clauses missing the subject. */
@@ -449,7 +444,7 @@ export function repairMalformedTranscriptFormat(
 	next = repairDeniedPseudoSpeakerPlayerLines(next, options);
 	next = repairMisplacedSpeakerLabelsInDialogue(next);
 	next = repairStrayAsteriskArtifacts(next);
-	next = repairSpeakerEmbeddedActions(next);
+	next = joinSplitSpeakerTurns(next);
 	next = repairMissingActionSubjects(next, options);
 	next = repairPlayerOrphanActionLines(next, options);
 	return next;

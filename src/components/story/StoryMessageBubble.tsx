@@ -2,7 +2,7 @@ import type { StoryMessage, StoryMessageSpeakerType } from "../../types/models";
 import { useState } from "react";
 import { formatDateTime } from "../../lib/dates";
 import { parseActionSegments } from "../../lib/storyText/parseActionSegments";
-import { parseSceneBlocks } from "../../lib/storyText/parseSceneBlocks";
+import { parseSceneBlocks, speechParagraphs } from "../../lib/storyText/parseSceneBlocks";
 import { isAuthorDirectiveMessage } from "../../lib/storyText/authorDirectives";
 import { isContinueMessage } from "../../lib/storyText/continueMode";
 import { isDirectorMessage, isPlayerLegalNameDirectorBeat, resolveUserTranscriptSpeaker } from "../../lib/storyText/directorMode";
@@ -312,12 +312,16 @@ export function StoryMessageBubble({
   }
 
   function renderInlineSpeakerLine(speaker: string, text: string) {
-    const combined = text.replace(/\s*\n+\s*/g, " ").replace(/\s+/g, " ").trim();
-    const segments = parseActionSegments(combined);
+    const [first = "", ...rest] = speechParagraphs(text);
     return (
-      <div className="whitespace-pre-wrap">
-        <span className="font-bold text-accent">{speaker}:</span>{" "}
-        {renderInlineSegments(segments)}
+      <div className="space-y-2 whitespace-pre-wrap">
+        <div>
+          <span className="font-bold text-accent">{speaker}:</span>{" "}
+          {renderInlineSegments(parseActionSegments(first))}
+        </div>
+        {rest.map((paragraph, index) => (
+          <div key={index}>{renderInlineSegments(parseActionSegments(paragraph))}</div>
+        ))}
       </div>
     );
   }
