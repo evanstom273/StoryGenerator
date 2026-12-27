@@ -8,9 +8,15 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.25.6";
+export const APP_VERSION = "4.25.7";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.25.7": {
+    title: "Room for the narrator too",
+    releasedAt: "2026-12-27T00:00:00+00:00",
+    fixed: ["When the narrator has more than one paragraph in a row, there's a proper gap between them in the default theme, the same as characters get"],
+    knownIssues: [],
+  },
   "4.25.6": {
     title: "Room to breathe",
     releasedAt: "2026-12-27T00:00:00+00:00",
