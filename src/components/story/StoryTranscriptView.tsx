@@ -120,7 +120,7 @@ function renderInlineContent(value: string) {
 
   const segments = parseActionSegments(trimmed);
   if (!segments.some((segment) => segment.type === "action")) {
-    return <span className="text-ink">{trimmed}</span>;
+    return <span className="text-ink">{segments.map((segment) => segment.text).join("")}</span>;
   }
 
   return (
@@ -157,7 +157,7 @@ function renderLine(value: string, { forceItalic }: { forceItalic: boolean }) {
 
   const segments = parseActionSegments(trimmed);
   if (!segments.some((segment) => segment.type === "action")) {
-    return <div className="text-ink">{trimmed}</div>;
+    return <div className="text-ink">{segments.map((segment) => segment.text).join("")}</div>;
   }
 
   return (

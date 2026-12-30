@@ -1,3 +1,4 @@
+import { stripDialogueEmphasis } from "../../lib/storyText/dialogueEmphasis";
 import { AUTHOR_RETRY_RULE, NPC_MISSING_DETAILS_RULE, buildDirectionCheckPrompt, createDirectionChecker, formatDirectionRetry, parseDirectionCheck, shouldCheckDirection, type DirectionProblem } from "../../lib/storyText/authorAuthority";
 import { tidyIdentities } from "../../lib/storyIdentity";
 import { applyMechanics, buildMechanicsCheckPrompt, carryRpgIntoSequel, createRpgState, quickSetupRpgState, findMember, mentionsMechanics, parseMechanicsCheck, reconcileRpg, recordRpgChange, restChanges, rollBonuses, rollDamage, type MechanicsResult } from "../../lib/storyRpg";
@@ -1279,7 +1280,7 @@ async function resolveStreamedAssistantTranscript(args: {
 	const resolution = await resolveStreamTranscript<
 		AssistantTranscriptValidationResult
 	>({
-		initialText: args.initialText,
+		initialText: stripDialogueEmphasis(args.initialText),
 		initialProviderAttemptsUsed,
 		allowProviderRewrites: args.allowProviderRewrites,
 		maxLocalRepairPasses: 1,
@@ -1345,8 +1346,8 @@ async function resolveStreamedAssistantTranscript(args: {
 			].join("\n\n");
 
 			args.onChunkReset?.();
-			return (
-				await generateResponseWithRetry({
+			return stripDialogueEmphasis(
+				(await generateResponseWithRetry({
 					providerType: args.providerType,
 					provider: args.provider,
 					apiKey: args.apiKey,
@@ -1370,7 +1371,8 @@ async function resolveStreamedAssistantTranscript(args: {
 						redactContent: args.redactContent,
 					},
 				})
-			).content;
+				).content,
+			);
 		},
 		onProviderAttempt: ({ attempt, maxAttempts }) => {
 			args.reportStreamAttempt?.(attempt, maxAttempts);

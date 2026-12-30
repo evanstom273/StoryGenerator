@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.28.2";
+export const APP_VERSION = "4.28.3";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.28.3": {
+    title: "Asterisks are for actions",
+    releasedAt: "2026-12-30T00:00:00+00:00",
+    fixed: [
+      "Dialogue no longer has asterisks around words for emphasis, or around titles like Die Hard. They're taken off every new reply before it's saved, on every AI provider",
+      "Stories you've already written show and export without them too. The saved text itself isn't changed",
+      "The AI no longer sees the old ones when it reads the story back, so it doesn't copy them",
+    ],
+    knownIssues: [],
+  },
   "4.28.2": {
     title: "The index believes in magic",
     releasedAt: "2026-12-30T00:00:00+00:00",

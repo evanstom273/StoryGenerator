@@ -39,6 +39,7 @@ import { isContinueMessage } from "../storyText/continueMode";
 import { isDirectorMessage } from "../storyText/directorMode";
 import { formatDirectorNoteInterpretationGuidance } from "../storyText/directorSyntax";
 import { AUTHOR_AUTHORITY_RULES, AUTHOR_TURN_REMINDER, NPC_MISSING_DETAILS_RULE, formatStandingDirections } from "../storyText/authorAuthority";
+import { stripDialogueEmphasis } from "../storyText/dialogueEmphasis";
 import { parseSceneBlocks } from "../storyText/parseSceneBlocks";
 import type { SceneDepth } from "./sceneSizing";
 import {
@@ -109,7 +110,9 @@ function containsSpeakerLabeledTranscript(content: string) {
 
 /** A rolled turn carries its result right next to it, so the story AI can't miss it. */
 function formatTimelineMessage(message: StoryMessage, playerCharacterName: string): AIChatMessage {
-  const formatted = formatTimelineMessageBase(message, playerCharacterName);
+  const base = formatTimelineMessageBase(message, playerCharacterName);
+  // Old replies may still hold *emphasis* in speech; the model copies what it reads back.
+  const formatted = message.role === "assistant" ? { ...base, content: stripDialogueEmphasis(base.content) } : base;
   if (message.role !== "user" || !message.roll) return formatted;
   return {
     ...formatted,
@@ -565,7 +568,7 @@ export function buildStoryChatContext({
             allowDirectedPlayerControl || latestMessageIsDirectorNote || guidedDirectedContinue,
           )
         : "",
-      "Asterisks are structural delimiters: in a named character block they mark that character's physical action only when that participant is allowed to act physically; in a Narrator block they wrap narrator prose. Never use them for emphasis or sarcasm.",
+      "Asterisks are structural delimiters: in a named character block they mark that character's physical action only when allowed to act physically; in a Narrator block they wrap narrator prose. Never use them for emphasis or titles, even in dialogue.",
       "Action beats are optional. When used, they should read like prose, not stage directions.",
       "Interpret *...* inside a named character block as that character's action. Interpret *...* after 'Narrator:' as narrator prose.",
       "When an unknown person is required, generate a new NPC instead of pulling a canon character by default.",

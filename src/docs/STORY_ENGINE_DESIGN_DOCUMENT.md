@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.28.2  
+**Application version:** 4.28.3  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -642,6 +642,7 @@ Dr. Henderson: *He checks the chart.* "Pulse is coming down nicely."
 
 - Speaker label followed by a colon (or em dash)
 - Action beats in `*asterisks*`, dialogue in `"double quotes"`
+- Asterisks never mean emphasis. `stripDialogueEmphasis()` (`dialogueEmphasis.ts`) takes them off stressed words and titles inside speech, on new replies before they're checked and saved, whenever text is shown or exported, and in the history sent to the AI. An action left inside the quote marks by mistake keeps its asterisks
 - Narrator blocks: prose with no speaker shown in the UI
 - Director and Continue turns are hidden from the default transcript and the book; visible in the bubble view
 - Every speaker gets a label that tells them apart: names with titles where known ("Officer Dan:", "Nurse Gwen:"), otherwise distinct labels ("Older officer:", "Paramedic 2:")
