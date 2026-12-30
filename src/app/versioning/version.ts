@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.28.3";
+export const APP_VERSION = "4.28.4";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.28.4": {
+    title: "Quiet means quiet",
+    releasedAt: "2026-12-30T00:00:00+00:00",
+    fixed: [
+      "When you say a scene is quiet or nothing is wrong, the AI is told to keep it that way and not to invent small problems",
+      "The AI is told to use the food you name, and not to default to pancakes when you don't name any",
+    ],
+    knownIssues: [],
+  },
   "4.28.3": {
     title: "Asterisks are for actions",
     releasedAt: "2026-12-30T00:00:00+00:00",

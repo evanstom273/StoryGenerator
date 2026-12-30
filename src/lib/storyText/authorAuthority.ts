@@ -27,7 +27,7 @@ export const AUTHOR_AUTHORITY_RULES = [
 
 /** Repeated beside the newest turn, where recency matters most and every provider sees it last. */
 export const AUTHOR_TURN_REMINDER =
-	"AUTHOR'S WORD: whatever this establishes is already true, including what the player character says as fact, unless they're clearly lying or joking. Play it out in full, with no conditions, replacement obstacles or reopened arguments, and nobody questioning whether it's real. Then add something new that builds on it. What it leaves open, and what other people decide, is yours.";
+	"AUTHOR'S WORD: whatever this establishes is already true, including what the player character says as fact, unless they're clearly lying or joking. Play it out in full, with no conditions, replacement obstacles or reopened arguments, and nobody questioning whether it's real. Then build on it in the mood it sets: if it says things are quiet or nothing is wrong, keep them that way, with no new problems, however small or funny. What it leaves open, and what other people decide, is yours.";
 
 /** What people do when they don't know something, without doubting the author. */
 export const NPC_MISSING_DETAILS_RULE =
