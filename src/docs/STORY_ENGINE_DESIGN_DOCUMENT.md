@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.28.1  
+**Application version:** 4.28.2  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -832,6 +832,8 @@ Per story, `indexingCadence`: `every_message`, `every_5_messages` (default), `ev
 The indexing prompt (`buildIndexingPrompt`) carries the existing index with IDs (so the model matches rather than duplicates) and strict rules. The main ones:
 
 - **The author's word first:** what Director notes, Canon/Retcon entries and player narration establish happened, even if the reply after it hedged. Conflicts record only the author's version, and settled threads are resolved.
+- **What happens is real:** magic, powers and anything else impossible are recorded as literally real, never as pretend, a toy or a joke unless the story says so, whatever the show or sheet says.
+- **Big reveals:** something important about who a character is, stated or clearly implied, goes in `reveal`. `withReveal()` puts it at the front of their description, keeping the rest, and it's kept as a development. A wrong belonging can be replaced with `corrected`, even by a shorter description.
 - **Canonise conservatively:** never upgrade symptoms to diagnoses, tension to hostility or plans to completed actions; record what happened in plain words, not the jokes used to say it.
 - **Places:** every place a scene is set, including crime scenes, stashes, hideouts and streets where something big happened; smaller spots become rooms; places named in a description get their rooms.
 - **Characters:** anyone with a real scene with the player character, even unnamed, under a stable descriptive name until the story names them.
