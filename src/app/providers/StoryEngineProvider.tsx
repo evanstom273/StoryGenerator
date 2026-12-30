@@ -1301,6 +1301,7 @@ async function resolveStreamedAssistantTranscript(args: {
 				repairSpeakerAttribution: false,
 				repairTranscript: false,
 				resolvedParticipants: args.resolvedParticipants,
+				keepStyleIssues: true,
 			});
 			if (validation.valid && args.checkDirection) {
 				directionProblems = await args.checkDirection(validation.text, context.providerAttempt, context.providerAttempt >= context.maxProviderAttempts);

@@ -94,6 +94,13 @@ function toAIError(error: unknown, userCancelled: boolean): AIError {
 	if (error instanceof Anthropic.APIError) {
 		const status = error.status;
 		const diagnostic = `status=${status ?? "none"}; provider=Anthropic; raw=${error.message}`;
+		// An error sent part-way through a stream has no status, only a type.
+		if (status === undefined && error.type === "rate_limit_error") {
+			return new AIError("rate_limited", "Anthropic rate limit exceeded. Try again in a moment.", status, { diagnostic });
+		}
+		if (status === undefined && (error.type === "overloaded_error" || error.type === "api_error" || error.type === "timeout_error")) {
+			return new AIError("provider_unavailable", "Claude is busy or had a problem. Try again.", status, { diagnostic });
+		}
 		if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
 			return new AIError("invalid_api_key", "Anthropic API key is invalid or unauthorized.", status, { diagnostic });
 		}
@@ -111,7 +118,13 @@ function toAIError(error: unknown, userCancelled: boolean): AIError {
 		}
 		return new AIError("generation_failed", `Anthropic rejected the request: ${error.message}`, status, { diagnostic });
 	}
-	return normalizeAIError(error, { userCancelled });
+	const normalized = normalizeAIError(error, { userCancelled });
+	// Browsers word a dropped connection differently ("Load failed", an early end to the stream…).
+	// Anything unrecognised here is the connection, so it's worth trying again.
+	if (normalized.code === "unknown") {
+		return new AIError("provider_unavailable", "The connection to Claude dropped. Try again.", undefined, { diagnostic: normalized.diagnostic ?? normalized.message });
+	}
+	return normalized;
 }
 
 function assertUsableMessage(message: Anthropic.Message, text: string): string {
@@ -180,19 +193,9 @@ async function callMessages(
 			const message = await stream.finalMessage();
 			if (message.stop_reason === "max_tokens") opts?.onTruncated?.();
 			return assertUsableMessage(message, opts?.onChunk ? streamAccumulated : textOf(message));
-		} catch (streamErr) {
-			// Live-streaming callers keep the old safety net: if the stream failed before any
-			// text arrived, try once without streaming.
-			if (!opts?.onChunk || streamAccumulated !== "" || streamErr instanceof AIError || controller.signal.aborted) {
-				throw streamErr;
-			}
 		} finally {
 			if (idleTimer !== null) window.clearTimeout(idleTimer);
 		}
-
-		const message = await client.messages.create(params, requestOptions);
-		if (message.stop_reason === "max_tokens") opts?.onTruncated?.();
-		return assertUsableMessage(message, textOf(message));
 	} catch (error) {
 		throw toAIError(error, Boolean(opts?.signal?.aborted));
 	} finally {

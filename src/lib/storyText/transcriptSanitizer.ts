@@ -1331,6 +1331,11 @@ export function validateAssistantTranscriptForSave(args: {
 	repairSpeakerAttribution?: boolean;
 	repairTranscript?: boolean;
 	resolvedParticipants?: readonly ResolvedSceneParticipant[] | null;
+	/**
+	 * Keep a readable reply that's only off in style (see STYLE_ONLY below). Each rejection
+	 * throws the whole reply away and makes the user wait for another.
+	 */
+	keepStyleIssues?: boolean;
 }): AssistantTranscriptValidationResult {
 	const playerName = args.playerName ?? null;
 	const latestUserMessage = args.latestUserMessage ?? "";
@@ -1440,7 +1445,12 @@ export function validateAssistantTranscriptForSave(args: {
 		playerName,
 	});
 	const candidateText = repairStrayAsteriskArtifacts(standardized.text);
-	if (!standardized.valid) {
+	// STYLE_ONLY: a paragraph of action with no name on it, narration that mentions the player,
+	// "you said", and echoing the player's turn. Lost dialogue and lines written for the player still fail.
+	const formatIssuesMatter =
+		!args.keepStyleIssues ||
+		standardized.issues.some((issue) => issue.code !== "missing-speaker-label" || /["“]/.test(issue.line ?? ""));
+	if (!standardized.valid && formatIssuesMatter) {
 		return {
 			valid: false,
 			stage: "format",
@@ -1460,6 +1470,7 @@ export function validateAssistantTranscriptForSave(args: {
 			playerSceneName: args.playerSceneName,
 			playerAliases: args.playerAliases,
 			text: candidateText,
+			linesOnly: args.keepStyleIssues,
 		});
 		if (violation) {
 			return {
@@ -1499,7 +1510,7 @@ export function validateAssistantTranscriptForSave(args: {
 		}
 	}
 
-	if (args.hiddenDialoguePattern.test(candidateText)) {
+	if (!args.keepStyleIssues && args.hiddenDialoguePattern.test(candidateText)) {
 		return {
 			valid: false,
 			stage: "hidden_dialogue",
@@ -1510,7 +1521,7 @@ export function validateAssistantTranscriptForSave(args: {
 		};
 	}
 
-	if (!args.allowDirectedPlayerControl && !args.skipSceneStateCheck) {
+	if (!args.keepStyleIssues && !args.allowDirectedPlayerControl && !args.skipSceneStateCheck) {
 		const sceneDup = detectSceneStateRenarration({
 			latestUserMessage,
 			assistantText: candidateText,

@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.29.1";
+export const APP_VERSION = "4.29.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.29.2": {
+    title: "First time, please",
+    releasedAt: "2026-12-30T00:00:00+00:00",
+    fixed: [
+      "Good replies are no longer thrown away and written again because someone says \"you said\", the narration mentions your character, a paragraph has no name on it, or it echoes your turn",
+      "The \"Streaming is required\" error is gone. When the connection to Claude drops or Claude is busy, it tries again by itself",
+    ],
+    knownIssues: [
+      "A reply is still written again if it's cut short, loses track of who's speaking, or speaks for your character on your own turn",
+    ],
+  },
   "4.29.1": {
     title: "Cut to",
     releasedAt: "2026-12-30T00:00:00+00:00",

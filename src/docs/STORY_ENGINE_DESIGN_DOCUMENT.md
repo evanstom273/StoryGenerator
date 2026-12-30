@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.29.1  
+**Application version:** 4.29.2  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -749,6 +749,8 @@ Order of authority:
 | Scene state | `scene_state` | Re-narration of the player's scene. Needs at least 6 distinct words on each side, and only the first 2 attempts can be rejected for it |
 | Direction | `direction` | Fights a decision the author made ([section 13.4](#134-narrative-authority)); checked last, by the indexing model, on well-formed replies only |
 
+Story replies are checked with `keepStyleIssues`, so style alone never costs a regeneration: `hidden_dialogue` and `scene_state` don't reject, `format` only rejects when dialogue has lost its speaker, and `ownership` only rejects lines written as the player's own, not narration that mentions them.
+
 Speaker-attribution failures expose content-free structured metadata (kind, line, block, speaker, evidence, confidence, reason).
 
 ### 14.2 Rewrite loop
@@ -760,6 +762,8 @@ For rewriteable failures in `standard` and `mature_non_graphic` modes, `StoryEng
 Outside explicit mode, a turn or reroll that Claude declines gets one retry that openly asks for a milder, non-graphic version (`tryGentlerClaudeRetry`). The author's words are sent unchanged; if Claude declines again, the original refusal is shown.
 
 A confirmed Gemini prompt-level `PROHIBITED_CONTENT` refusal may trigger one separate mature non-graphic fallback, assembled from a constant continuation directive and the speaker-name registry only. It asks for a neutral transition beat and never retries or disguises the refused request.
+
+Claude calls always stream, with no non-streaming fallback (the SDK refuses one at the story output cap). Dropped connections and mid-stream service errors are retryable, so `generateResponseWithRetry` handles them.
 
 ### 14.3 Ingestion sanitization
 

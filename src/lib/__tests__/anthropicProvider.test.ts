@@ -107,6 +107,25 @@ describe("Anthropic provider", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
+	it("treats a dropped or failing stream as worth retrying, without a second non-streaming call", async () => {
+		const midStream = (type: string) =>
+			new Response(`event: error\ndata: ${JSON.stringify({ type: "error", error: { type, message: "Nope" } })}\n\n`, { status: 200, headers: { "content-type": "text/event-stream" } });
+		const cases: Array<[() => Promise<Response>, string]> = [
+			[async () => { throw new TypeError("Load failed"); }, "provider_unavailable"],
+			[async () => new Response("", { status: 200, headers: { "content-type": "text/event-stream" } }), "provider_unavailable"],
+			[async () => midStream("overloaded_error"), "provider_unavailable"],
+			[async () => midStream("rate_limit_error"), "rate_limited"],
+		];
+		for (const [respond, code] of cases) {
+			const fetchMock = vi.fn(respond);
+			vi.stubGlobal("fetch", fetchMock);
+			const error = await createAnthropicProvider().generateResponse({ ...base, onChunk: () => {} }).catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(AIError);
+			expect(error).toMatchObject({ code, retryable: true });
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+		}
+	});
+
 	it("turns a refusal stop reason into a safety refusal", async () => {
 		vi.stubGlobal(
 			"fetch",
