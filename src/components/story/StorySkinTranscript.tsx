@@ -42,7 +42,7 @@ function hashHue(value: string) {
 
 function renderSegments(text: string, actionClass = "se-action"): ReactNode {
   const segments = parseActionSegments(text);
-  if (!segments.some((segment) => segment.type === "action")) return text;
+  if (!segments.some((segment) => segment.type === "action")) return segments.map((segment) => segment.text).join("");
   return segments.map((segment, index) =>
     segment.type === "action" ? (
       <em key={index} className={actionClass}>

@@ -1,3 +1,5 @@
+import { stripDialogueEmphasis } from "./dialogueEmphasis";
+
 export type StoryTextSegmentType = "text" | "action";
 
 export interface StoryTextSegment {
@@ -9,7 +11,8 @@ function isWordChar(value: string) {
   return /[A-Za-z0-9_]/.test(value);
 }
 
-export function parseActionSegments(input: string): StoryTextSegment[] {
+export function parseActionSegments(rawInput: string): StoryTextSegment[] {
+  const input = stripDialogueEmphasis(rawInput);
   const segments: StoryTextSegment[] = [];
   let cursor = 0;
 
