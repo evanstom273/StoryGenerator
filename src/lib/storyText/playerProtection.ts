@@ -131,11 +131,14 @@ export function getPlayerCharacterAuthorshipViolation({
   playerSceneName,
   playerAliases,
   text,
+  linesOnly = false,
 }: {
   playerName: string;
   playerSceneName?: string | null;
   playerAliases?: string[] | null;
   text: string;
+  /** Only lines written as the player's own. Narration that mentions them ("Jamie sits very still") is fine. */
+  linesOnly?: boolean;
 }) {
   const variants = Array.from(
     new Set(
@@ -187,7 +190,7 @@ export function getPlayerCharacterAuthorshipViolation({
 
   let pronounWindow = 0;
 
-  for (const line of lines) {
+  for (const line of linesOnly ? [] : lines) {
     const trimmed = line.trim();
     if (!trimmed) {
       continue;
@@ -246,6 +249,8 @@ export function getPlayerCharacterAuthorshipViolation({
   ) {
     return { rule: "scene-block-speaker", match: playerName };
   }
+
+  if (linesOnly) return null;
 
   const punctuationAfterName = new Set([",", "—", "-", ":", "?", "!"]);
 
