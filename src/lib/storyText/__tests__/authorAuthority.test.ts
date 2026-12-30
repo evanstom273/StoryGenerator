@@ -233,6 +233,9 @@ describe("the index records the author's version", () => {
 		expect(prompt).not.toContain("AUTHOR (Director note): Doctor");
 		expect(prompt).toContain("record only the author's version");
 		expect(prompt).toContain('status "resolved" for the thread');
+		expect(prompt).toContain("WHAT HAPPENS IN THE STORY IS LITERALLY REAL");
+		expect(prompt).toContain("put it in that character's reveal field");
+		expect(prompt).toContain('"reveal":');
 	});
 });
 

@@ -236,6 +236,14 @@ describe("story index locations", () => {
       expect(phone).toMatchObject({ name: "Mac's phone", owner: "Mac", status: "current" });
     });
 
+    it("lets a corrected description replace a longer wrong one", () => {
+      const wrong = cgm({ name: "Jamie's wand", aliases: [], description: "A wand Jamie uses in pretend magic play, with yarn on it." });
+      const fix = { name: "Jamie's wand", description: "Jamie's working wand." };
+      expect(mergeExtractedItems([wrong], [fix], ["m2"], now)[0]!.description).toBe(wrong.description);
+      expect(mergeExtractedItems([wrong], [{ ...fix, corrected: true }], ["m2"], now)[0]!.description).toBe("Jamie's working wand.");
+      expect(mergeExtractedItems([{ ...wrong, pinned: true }], [{ ...fix, corrected: true }], ["m2"], now)[0]!.description).toBe(wrong.description);
+    });
+
     it("sends belongings of people in the scene, and gone items only when mentioned", () => {
       const items = [
         cgm(),
@@ -498,6 +506,21 @@ describe("corrections from the story", () => {
     const updated = next.characters.find((c) => c.id === "rosa")!;
     expect(updated.description).toContain("stay-at-home mum");
     expect(updated.aliases).toEqual(["Rosa"]);
+  });
+
+  it("puts a big reveal on the character without losing what was there, and only once", () => {
+    const background = "Jamie is Jake and Amy's middle child, a year younger than Mac and five years older than Ellie. He has never known home without a big brother who is also his best friend.";
+    const jamie = { id: "jamie", name: "Jamie Peralta", background } as PlayerCharacter;
+    const reveal = "Jamie is a wizard at Hogwarts.";
+    const extraction = () => parseAndValidateIndexingExtraction(JSON.stringify({
+      chapterSummary: "x",
+      characters: [{ name: "Jamie Peralta", reveal, developments: ["Got his wand back"] }, { name: "Flitwick", description: "Teaches Charms.", reveal: "Flitwick is a Hogwarts teacher" }],
+    }));
+    const run = (existingIndex: StoryIndex | null) => applyExtractionToIndex({ extraction: extraction(), existingIndex, storyId: "s1", chapterLabel: "Chapter I", messageIds: ["m1"], playerCharacter: jamie });
+    const twice = run(run(null));
+    expect(twice.characters.find((c) => c.id === "jamie")).toMatchObject({ description: `${reveal} ${background}`, developments: [reveal, "Got his wand back"] });
+    expect(twice.characters.find((c) => c.canonicalName === "Flitwick")!.description).toBe("Flitwick is a Hogwarts teacher. Teaches Charms.");
+    expect(jamie.background).toBe(background);
   });
 
   it("the setup rules ask for every pair, with a real starting state, and for shared scenes to update them", () => {

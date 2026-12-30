@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.28.1";
+export const APP_VERSION = "4.28.2";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.28.2": {
+    title: "The index believes in magic",
+    releasedAt: "2026-12-30T00:00:00+00:00",
+    fixed: [
+      "The index records magic, powers and anything else impossible as real when it happens in the story. It never calls it pretend, a toy or a joke unless the story does",
+      "Big reveals about who someone is go on their character entry, even if they're only implied: a working wand and homework for Flitwick means a wizard at Hogwarts. Everything already on the entry stays",
+      "A wrong description of a belonging can now be corrected by a shorter one",
+      "To fix an existing story, use Full Re-index",
+    ],
+    knownIssues: [],
+  },
   "4.28.1": {
     title: "Deeper sheets, still nothing invented",
     releasedAt: "2026-12-30T00:00:00+00:00",

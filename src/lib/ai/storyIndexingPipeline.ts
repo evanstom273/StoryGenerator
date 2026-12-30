@@ -62,6 +62,8 @@ export interface IndexingExtractionCharacter {
   description?: string;
   /** The transcript explicitly corrected a fact in the description: replace it even if shorter. */
   corrected?: boolean;
+  /** Something big the story showed about who they are. Added to the description, never replacing it. */
+  reveal?: string;
   /** Aliases that are no longer true (a former title the story has corrected). */
   dropAliases?: string[];
   status?: string;
@@ -130,6 +132,8 @@ export interface IndexingExtractionItem {
   owner?: string;
   description?: string;
   whereabouts?: string;
+  /** The existing description is wrong: replace it even if shorter. */
+  corrected?: boolean;
   status?: "current" | "gone";
   developments?: string[];
 }
@@ -418,6 +422,7 @@ export function parseAndValidateIndexingExtraction(
             : undefined,
         description: typeof c.description === "string" ? c.description.trim() : "",
         ...(c.corrected === true ? { corrected: true } : {}),
+        ...(typeof c.reveal === "string" && c.reveal.trim() ? { reveal: c.reveal.trim() } : {}),
         ...(Array.isArray(c.dropAliases)
           ? { dropAliases: c.dropAliases.filter((a): a is string => typeof a === "string" && Boolean(a.trim())).map((a) => a.trim()) }
           : {}),
@@ -491,6 +496,7 @@ export function parseAndValidateIndexingExtraction(
           aliases: stringList(i.aliases),
           owner: text(i.owner),
           description: text(i.description) ?? "",
+          ...(i.corrected === true ? { corrected: true } : {}),
           whereabouts: text(i.whereabouts),
           status: status === "gone" ? "gone" as const : status === "current" ? "current" as const : undefined,
           developments: stringList(i.developments),
@@ -718,7 +724,7 @@ export function buildIndexingPrompt(params: {
     "",
     "### Evidence & Canon Precision (Strict):",
     "- PLAIN WORDS, NOT THE JOKES: record what happened, not the banter used to say it. Never quote or echo characters' catchphrases, joke framings or comic jargon in descriptions, statuses, developments or relationship states. Write \"Jake reimbursed Jamie $10\", not \"Jake reimbursed Jamie under precinct protocol\"; \"Mac carried the bag home\", not \"Mac provided armed transport\". Jokes are tracked separately under runningBits.",
-    "- UNDERSTAND FREELY; CANONIZE CONSERVATIVELY. Use semantic understanding to connect events and preserve narrative meaning, but store the least assumptive accurate wording supported by the transcript.",
+    "- UNDERSTAND FREELY; CANONIZE CONSERVATIVELY. Use semantic understanding to connect events and preserve narrative meaning, but store the least assumptive accurate wording supported by the transcript. Neither this nor any rule below applies to whether impossible things are real, or to big reveals: The Author's Word settles those.",
     "- Distinguish OBSERVED/EXPLICIT FACT from INTERPRETATION. Do not promote a plausible interpretation into established canon merely because it fits the scene.",
     "- Preserve uncertainty, attribution, and provisional language. Suspicions, theories, beliefs, guesses, fears, plans, and accusations remain attributed or uncertain until the transcript establishes them as fact.",
     "- Do not upgrade observable distress or behavior into a clinical, diagnostic, psychological, or neurodevelopmental label unless the transcript explicitly establishes that label. For example, distress/refusal is not automatically a meltdown, panic attack, shutdown, trauma response, or sensory episode.",
@@ -815,6 +821,7 @@ export function buildIndexingPrompt(params: {
     '      "identityUpdate": { "name": "New current preferred display name ONLY if explicitly established, otherwise omit", "pronouns": "New current pronouns ONLY if explicitly established, otherwise omit" },',
     '      "description": "Established character information, role, traits grounded in story using current preferred name/pronouns",',
     '      "corrected": "true ONLY when the transcript explicitly corrects a fact in their existing description; then description is the full corrected description. Otherwise omit",',
+    '      "reveal": "Something big these messages showed about who they are that their existing Info doesn\'t say, as one short standalone sentence using their name (shape: \'[Name] is [what they turned out to be].\'). Otherwise omit",',
     '      "dropAliases": ["aliases or titles the story has made untrue (e.g. a job title they no longer hold); otherwise omit"],',
     '      "status": "Current status/state at this point in the story (condition, location, current activity)",',
     '      "developments": ["Only materially new character developments from these new messages; when extending existing memory, emit only the novel delta and do not restate already-indexed facts"]',
@@ -885,6 +892,7 @@ export function buildIndexingPrompt(params: {
     '      "aliases": ["other names used for it"],',
     '      "owner": "Who it belongs to",',
     '      "description": "What it is like, as established in this story",',
+    '      "corrected": "true ONLY when the existing description is wrong; then description is the full corrected description. Otherwise omit",',
     '      "whereabouts": "Where it normally is or who has it now, in terms that stay true between scenes",',
     '      "status": "current or gone",',
     '      "developments": ["Only materially new changes to the object or who has it (not uses or readings)"]',
@@ -1070,6 +1078,10 @@ export function applyExtractionToIndex(params: {
       if (extracted.description && (extracted.identityUpdate || extracted.corrected || extracted.description.length > existing.description.length)) {
         existing.description = extracted.description;
       }
+      if (extracted.reveal) {
+        existing.description = withReveal(existing.description, extracted.reveal);
+        extracted.developments = [extracted.reveal, ...(extracted.developments ?? [])];
+      }
       if (extracted.dropAliases?.length) {
         const drop = new Set(extracted.dropAliases.map(normalizeNameKey));
         existing.aliases = existing.aliases.filter((alias) => !drop.has(normalizeNameKey(alias)));
@@ -1101,9 +1113,9 @@ export function applyExtractionToIndex(params: {
         canonicalName: extracted.identityUpdate?.name?.trim() || extracted.name,
         aliases: extracted.aliases ?? [],
         pronouns: extracted.identityUpdate?.pronouns?.trim() || extracted.pronouns?.trim() || undefined,
-        description: extracted.description ?? "",
+        description: withReveal(extracted.description ?? "", extracted.reveal),
         status: extracted.status ?? "Active",
-        developments: extracted.developments ?? [],
+        developments: [...(extracted.reveal ? [extracted.reveal] : []), ...(extracted.developments ?? [])],
         provenance: [...messageIds],
         updatedAt: now,
       });
@@ -1693,6 +1705,13 @@ export function mergeExtractedRunningBits(
   return bits;
 }
 
+/** Puts a reveal at the front of a description, keeping everything already there. */
+export function withReveal(description: string, reveal?: string): string {
+  const fact = reveal?.trim();
+  if (!fact || normalizeNameKey(description).includes(normalizeNameKey(fact))) return description;
+  return [/[.!?]$/.test(fact) ? fact : `${fact}.`, description.trim()].filter(Boolean).join(" ");
+}
+
 export function mergeExtractedItems(
   existing: StoryIndexItem[],
   extracted: IndexingExtractionItem[],
@@ -1725,7 +1744,7 @@ export function mergeExtractedItems(
 
     if (match) {
       if (!match.pinned) {
-        if (thing.description && thing.description.length > match.description.length) match.description = thing.description;
+        if (thing.description && (thing.corrected || thing.description.length > match.description.length)) match.description = thing.description;
         if (thing.owner) match.owner = thing.owner;
         if (thing.status) match.status = thing.status;
       }
