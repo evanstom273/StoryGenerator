@@ -7060,7 +7060,7 @@ export function StoryEngineProvider({
               )
             : undefined,
           knownTiesConstraint: formatCharacterKnownTiesConstraint(existing),
-          antiCanonSprawlGuidance: formatAntiCanonSprawlGuidance(knownTies.length > 0, Boolean(linkedCharactersBlock)),
+          antiCanonSprawlGuidance: formatAntiCanonSprawlGuidance(knownTies.length > 0, Boolean(linkedCharactersBlock), { forSheet: true }),
           linkedCharactersBlock,
         });
 

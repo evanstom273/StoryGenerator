@@ -127,7 +127,11 @@ export function formatCharacterKnownTiesConstraint(
 	].join("\n");
 }
 
-export function formatAntiCanonSprawlGuidance(hasKnownTies: boolean, hasLinkedSheets = false): string {
+export function formatAntiCanonSprawlGuidance(
+	hasKnownTies: boolean,
+	hasLinkedSheets = false,
+	options: { forSheet?: boolean } = {},
+): string {
 	const allowed = [hasKnownTies ? "Known ties" : "", hasLinkedSheets ? "Linked character sheets" : ""]
 		.filter(Boolean)
 		.join(" or ");
@@ -135,7 +139,8 @@ export function formatAntiCanonSprawlGuidance(hasKnownTies: boolean, hasLinkedSh
 		"Universe canon characters:",
 		"- Imported lore may describe a large cast. Do not reference every famous character from the setting.",
 		`- Do not assume the player character knows, works with, or is related to the main ensemble unless listed in ${allowed || "Known ties"} or clearly implied by the Character Concept.`,
-		"- Prefer original hooks, everyday life, and off-screen connections over roping in the full main cast.",
+		// Right for inventing a concept; on a sheet it invites hobbies and history nobody asked for.
+		options.forSheet ? "" : "- Prefer original hooks, everyday life, and off-screen connections over roping in the full main cast.",
 		hasLinkedSheets
 			? `- Only people in the ${allowed} may be named. Do not add extra canon characters beyond those and any people explicitly named in the Character Concept.`
 			: hasKnownTies
