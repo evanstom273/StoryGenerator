@@ -158,7 +158,7 @@ function sceneHeading(spot: Spot, time: string, number: number): string {
 
 // ---------------------------------------------------------------- following people between rooms
 
-const MOVE = /\b(?:walk|step|go|head|run|sprint|rush|hurry|wander|shuffle|creep|sneak|slip|storm|stomp|climb|come|move|jog|race|dash|burst|stroll|limp|skid|get)(?:e?s)?\b/i;
+const MOVE = /(?<!\b(?:my|his|her|their|the|a) )\b(?:walk|step|go|head|run|sprint|rush|hurry|wander|shuffle|creep|sneak|slip|storm|stomp|climb|come|move|jog|race|dash|burst|stroll|limp|skid|get)(?:e?s)?\b/i;
 const IN_BED = /\b(?:asleep|sleeping|flat out|pillow|duvet|in bed|covers)\b/i;
 const CALLING = /\b(?:call|shout|yell|holler)s? (?:(?:back|out) )?(?:down|up|through|from)\b|\bvoice (?:comes|drifts|floats|carries)(?: \w+ly)? (?:down|up|through|from)\b(?! (?:from )?(?:inside|under|behind))|\bvoice is muffled by\b|^from (?:upstairs|downstairs|the (?:landing|other room|next room|stairs))\b/i;
 

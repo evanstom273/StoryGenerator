@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.29.0  
+**Application version:** 4.29.1  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -1146,7 +1146,7 @@ An MCP server on the Worker at `/mcp/<secret>` that lets ChatGPT or Claude read 
 
 JSON, Markdown, plain text and PDF (`ExportFormat`), from Story Settings. See [Appendix D](#appendix-d-export-format-matrix). **Implementation:** `src/lib/storyExport.ts`, `storyExportPdf.ts`, `pdfLayout.ts`.
 
-**Screenplay** (Story Settings > Screenplay) turns one chapter or the whole story into a script, as a PDF or as Fountain text. It rearranges saved text only, with no AI call. `buildScreenplay()` (`src/lib/screenplay.ts`) returns typed elements (chapter, scene, action, character, parenthetical, dialogue, end), which `serializeScreenplayFountain()` and `serializeScreenplayPdf()` (`screenplayPdf.ts`) lay out. `screenplayText.ts` turns the player's first-person actions into third person. Director, Canon, Secret, Continue and system entries never appear; Director notes are only read for the place and time of a scene. A scene starts at a chapter or a time jump. If the room isn't clear, the heading gives only the building.
+**Screenplay** (Story Settings > Screenplay) turns one chapter or the whole story into a script, as a PDF or as Fountain text. It rearranges saved text only, with no AI call. `buildScreenplay()` (`src/lib/screenplay.ts`) returns typed elements (chapter, scene, action, character, parenthetical, dialogue, end), which `serializeScreenplayFountain()` and `serializeScreenplayPdf()` (`screenplayPdf.ts`) lay out. `screenplayText.ts` turns the player's first-person actions into third person. Director, Canon, Secret, Continue and system entries never appear; Director notes are only read for the place and time of a scene. A scene starts at a chapter, a time jump, or when the text puts people in another room; while the player and everyone else are apart, it cuts between the two rooms. Lines from another room are marked (O.S.). In the player's directions, "Mum" and "Dad" become names from the index. A cue such as "*Mac snorts.*" is dropped when the reply plays it out. If the room isn't clear, the heading gives only the building.
 
 ### 23.2 Entity bundles
 
