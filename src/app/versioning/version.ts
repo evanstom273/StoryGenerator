@@ -8,9 +8,23 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.28.4";
+export const APP_VERSION = "4.29.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.29.0": {
+    title: "Screenplays",
+    releasedAt: "2026-12-30T00:00:00+00:00",
+    added: [
+      "Turn a chapter or a whole story into a TV-style script: Story Settings, then Screenplay",
+      "Save it as a PDF laid out like a real script, or as text you can edit and open in screenwriting apps (it's in Fountain format)",
+      "Your own actions become script directions, so \"I hide the letter behind me\" becomes \"Jamie hides the letter behind him\"",
+      "Scene headings work out the place and time from your Director notes, the scene and the index",
+      "It uses what's already written, so there's no AI call and no cost. Director notes and secrets are left out",
+    ],
+    knownIssues: [
+      "A new scene heading starts at a chapter or a time jump, not when people walk into another room",
+    ],
+  },
   "4.28.4": {
     title: "Quiet means quiet",
     releasedAt: "2026-12-30T00:00:00+00:00",

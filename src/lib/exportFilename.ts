@@ -50,3 +50,9 @@ export function createMetaChatExportFilename(
 	const extension = format === "markdown" ? "md" : format;
 	return `${slug}-meta-chat-${timestamp}.${extension}`;
 }
+
+
+export function createScreenplayFilename(title: string, part: string | undefined, format: "pdf" | "txt", exportedAt = new Date()) {
+	const slug = [sanitizeExportSlug(title) || "story", part ? sanitizeExportSlug(part, 40) : ""].filter(Boolean).join("-");
+	return `${slug}-screenplay-${formatLocalExportTimestamp(exportedAt)}.${format}`;
+}

@@ -12,6 +12,7 @@ import {
 import { ImportedCharactersPicker } from "../../components/story/ImportedCharactersPicker";
 import { StoryPlayerCharacterSwitcher } from "../../components/story/StoryPlayerCharacterSwitcher";
 import { StoryDeletedMessagesBin } from "../../components/story/StoryDeletedMessagesBin";
+import { StoryScreenplayExport } from "../../components/story/StoryScreenplayExport";
 import { StoryExperimentalSettings } from "../../components/story/StoryExperimentalSettings";
 import { VaultStoriesDialog } from "../../components/vault/VaultDialogs";
 import { getProviderDefaultModel, getProviderModels } from "../../lib/ai/models";
@@ -403,6 +404,9 @@ export function StorySettingsDrawer({ storyId }: { storyId?: string }) {
               {(["json", "markdown", "txt", "pdf"] as const).map((format) => <Button key={format} variant="secondary" onClick={() => void exportAs(format)} disabled={Boolean(exportStage)}><DownloadIcon className="h-4 w-4" />Export {format.toUpperCase()}</Button>)}
               <Button variant="secondary" onClick={() => void exportSupport()} disabled={Boolean(exportStage)}><DownloadIcon className="h-4 w-4" />Export Support Bundle</Button>
             </div>
+          </Section>
+          <Section title="Screenplay" description="This story as a TV script" icon="export" onOpen={scrollSectionIntoView}>
+            <StoryScreenplayExport key={story.id} storyId={story.id} title={story.title} />
           </Section>
           <Section title="Create Sequel" description="Continue with inherited Story State" icon="sequel" onOpen={scrollSectionIntoView}>
             <div className="space-y-3">
