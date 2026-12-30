@@ -1,4 +1,4 @@
-import { AUTHOR_RETRY_RULE, buildDirectionCheckPrompt, createDirectionChecker, formatDirectionRetry, parseDirectionCheck, shouldCheckDirection, type DirectionProblem } from "../../lib/storyText/authorAuthority";
+import { AUTHOR_RETRY_RULE, NPC_MISSING_DETAILS_RULE, buildDirectionCheckPrompt, createDirectionChecker, formatDirectionRetry, parseDirectionCheck, shouldCheckDirection, type DirectionProblem } from "../../lib/storyText/authorAuthority";
 import { tidyIdentities } from "../../lib/storyIdentity";
 import { applyMechanics, buildMechanicsCheckPrompt, carryRpgIntoSequel, createRpgState, quickSetupRpgState, findMember, mentionsMechanics, parseMechanicsCheck, reconcileRpg, recordRpgChange, restChanges, rollBonuses, rollDamage, type MechanicsResult } from "../../lib/storyRpg";
 import { addScheduleChange, buildScheduleCheckPrompt, createScheduleState, currentCalendar, describeDay, mentionsTime, nextOccurrence, parseScheduleCheck, reconcileSchedule, type ScheduleRun } from "../../lib/storySchedule";
@@ -6061,7 +6061,7 @@ export function StoryEngineProvider({
           "- If the player introduces an unknown situation, unidentified person, undisclosed discovery, unexplained emergency, mystery, secret, or unusual event, do not invent or reveal the underlying explanation unless the player explicitly provides it.",
           "Information ownership rule (strict):",
           "- Do not invent facts that could only have been communicated by the player character off-screen.",
-          "- If NPCs lack details, they must ask clarifying questions instead of asserting specifics as if the player already said them.",
+          `- ${NPC_MISSING_DETAILS_RULE}`,
           allowDirectedPlayerControl
             ? "- Never write lines that pretend the Director note was spoken aloud in-scene."
             : "- Never write lines like 'You're saying X' or 'You said X' unless X is explicitly present in the player's message or already established in prior story events/state.",
@@ -6109,7 +6109,7 @@ export function StoryEngineProvider({
           "- If the player introduces an unknown situation, unidentified person, undisclosed discovery, unexplained emergency, mystery, secret, or unusual event, do not invent or reveal the underlying explanation unless the player explicitly provides it.",
           "Information ownership rule:",
           "- Do not invent facts that could only have been communicated by the player character off-screen.",
-          "- If NPCs lack details, they must ask clarifying questions instead of asserting specifics as if the player already said them.",
+          `- ${NPC_MISSING_DETAILS_RULE}`,
           allowDirectedPlayerControl
             ? "- Never write lines that pretend the Director note was spoken aloud in-scene."
             : "- Never write lines like 'You're saying X' or 'You said X' unless X is explicitly present in the player's message or already established in prior story events/state.",
@@ -6136,7 +6136,7 @@ export function StoryEngineProvider({
           allowDirectedPlayerControl
             ? "Do not attribute the Director note to what the player character said."
             : "Do not attribute extra details to what the player said.",
-          "If NPCs need details, have them ask clarifying questions.",
+          NPC_MISSING_DETAILS_RULE,
           "Do not invent diagnoses, causes, or specifics unless already established in prior story events/state or explicitly present in the latest player message.",
           "Formatting rules:",
           "- Every character line must start with 'Name:'.",
@@ -8178,7 +8178,7 @@ export function StoryEngineProvider({
             "- If the player introduces an unknown situation, unidentified person, undisclosed discovery, unexplained emergency, mystery, secret, or unusual event, do not invent or reveal the underlying explanation unless the player explicitly provides it.",
             "Information ownership rule (strict):",
             "- Do not invent facts that could only have been communicated by the player character off-screen.",
-            "- If NPCs lack details, they must ask clarifying questions instead of asserting specifics as if the player already said them.",
+            `- ${NPC_MISSING_DETAILS_RULE}`,
             allowDirectedPlayerControl
               ? "- Never write lines that pretend the Director note was spoken aloud in-scene."
               : "- Never write lines like 'You're saying X' or 'You said X' unless X is explicitly present in the player's message or already established in prior story events/state.",
@@ -8237,7 +8237,7 @@ export function StoryEngineProvider({
             "- If the player introduces an unknown situation, unidentified person, undisclosed discovery, unexplained emergency, mystery, secret, or unusual event, do not invent or reveal the underlying explanation unless the player explicitly provides it.",
             "Information ownership rule:",
             "- Do not invent facts that could only have been communicated by the player character off-screen.",
-            "- If NPCs lack details, they must ask clarifying questions instead of asserting specifics as if the player already said them.",
+            `- ${NPC_MISSING_DETAILS_RULE}`,
             allowDirectedPlayerControl
               ? "- Never write lines that pretend the Director note was spoken aloud in-scene."
               : "- Never write lines like 'You're saying X' or 'You said X' unless X is explicitly present in the player's message or already established in prior story events/state.",
@@ -8264,7 +8264,7 @@ export function StoryEngineProvider({
             allowDirectedPlayerControl
               ? "Do not attribute the Director note to what the player character said."
               : "Do not attribute extra details to what the player said.",
-            "If NPCs need details, have them ask clarifying questions.",
+            NPC_MISSING_DETAILS_RULE,
             "Do not invent diagnoses, causes, or specifics unless already established in prior story events/state or explicitly present in the latest player message.",
             "Formatting rules:",
             "- Every character line must start with 'Name:'.",

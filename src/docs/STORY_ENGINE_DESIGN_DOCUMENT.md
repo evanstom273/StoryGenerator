@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.26.2  
+**Application version:** 4.27.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -720,7 +720,9 @@ Order of authority:
 4. Character sheets, NPC motives, show canon
 5. Realism, law, medicine, procedure, and the model's own idea of a better story
 
-- **Direction** is a Director note, a Canon or Retcon entry, or the narration (outside quotation marks) in a player turn. **Dialogue is not direction:** a player character asking or arguing leaves NPCs free. "I try" leaves the result open. Anything undecided still belongs to the AI, including disagreement.
+- **Direction** is a Director note, a Canon or Retcon entry, or the narration (outside quotation marks) in a player turn. **Facts said aloud are true too,** however daft: nobody doubts them or shrinks them into a game or misunderstanding, unless the player character is clearly lying or joking. People can still object to the idea. Asking, arguing or claiming someone agreed leaves NPCs free, and "I try" leaves the result open. Only narration and notes count for the direction check and the standing list. The index follows the same rule.
+- **Yes, and:** every reply adds at least one new thing that builds on what the player established, without undoing or blocking it.
+- Anything undecided still belongs to the AI, including disagreement.
 - **Where it's stated:** once at the top of Scene Direction (`AUTHOR_AUTHORITY_RULES`), beside the newest turn (`AUTHOR_TURN_REMINDER`), and in every retry and rewrite (`AUTHOR_RETRY_RULE`). All providers get the same text. (The only differences between providers' story prompts: Claude is told to carry on the story's narrative voice, where Gemini is told not to copy earlier replies, and to write fewer, fuller dialogue turns, where Gemini is told to keep answers short. It also judges each reply's length itself (`JUDGE_THE_LENGTH`), where Gemini gets a word target from `sceneSizing.ts`; guided chapters keep the target for both. It is told that people cope in their own way and usually only one shows it (`KEEP_THE_MOMENT`), and that people with nothing new to add stay silent (`CHOOSE_WHO_REACTS`); `keepVoice` in `storyProseGuidance.ts`.)
 - **Settled by the Author:** `standingDirections()` lists up to 14 recent directions (3,600 characters) from the whole story, because only the last 30 entries are sent as transcript. It's derived from the turns, so deleting, editing or branching updates it. A directed mood or state ("he's not himself") lasts until the author changes it or the story earns the change. From ordinary turns only outcomes are kept.
 - **The check:** only for a reply that *fights* a decision. It needs a decision-level direction (agrees, discharged, settled…, not staging like "Robert gets the key") in this turn or the last 6 entries, and pushback wording in the reply; without both, no AI call is made (`shouldCheckDirection`). Then one call to the indexing model must name a kind of fight (refuses, condition, obstacle, keeps arguing, reopens) and quote words that are really in the reply (`parseDirectionCheck`). Missing or different details never count. The reply is regenerated once (`MAX_DIRECTION_RETRIES`); after that, or if the check fails, it's let through.

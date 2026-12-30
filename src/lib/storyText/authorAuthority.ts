@@ -18,18 +18,24 @@ export const AUTHOR_AUTHORITY_RULES = [
 	"- No indirect resistance: no token acknowledgement before returning to the old position, no replacement obstacle, no unrequested condition, sign-off, paperwork or waiting period, no agreeing aloud while acting against it, no reopening it later. A settled matter stays settled until the author reopens it.",
 	"- If an earlier reply resisted, hedged or contradicted a direction, that reply was wrong. Follow the direction and drop the obstacle without comment.",
 	"- Characters stay themselves in HOW they get there: give them their own voice and an in-character route to the directed result.",
-	"- Dialogue is not direction. A player character who asks, argues, predicts or demands leaves others free to answer as themselves, and 'I try' leaves the result open.",
+	"- What the player character says aloud as fact is true too, however daft. Nobody doubts it, asks them to explain or prove it, or shrinks it into a game, a joke or a misunderstanding. Someone hearing it for the first time can be amazed, but believes it. People can worry, tease, tell them off or say no: they argue about whether it's a good idea, never about whether it's real. For example, if they can't find a gadget they need tonight, wrong is asking what gadget or treating it as pretend; right is asking whether they've checked where they last used it.",
+	"- Lying and joking are different: if the narration or the story so far shows the player character is lying or joking, people can see through it. If it isn't clear, it's true.",
+	"- Other people's choices are not the player character's to state aloud. Asking, arguing, predicting, demanding or claiming someone agreed leaves others free to answer as themselves, and 'I try' leaves the result open.",
 	"- Whatever the author has not decided is yours: people disagree, refuse, get things wrong and cause trouble as they naturally would. Never make everyone agreeable by default.",
 	"- This governs the story. Player-character control and output format rules still apply.",
 ].join("\n");
 
 /** Repeated beside the newest turn, where recency matters most and every provider sees it last. */
 export const AUTHOR_TURN_REMINDER =
-	"AUTHOR'S WORD: whatever this establishes outside spoken dialogue is already true. Play it out in full, with no conditions, replacement obstacles or reopened arguments. What it leaves open is yours.";
+	"AUTHOR'S WORD: whatever this establishes is already true, including what the player character says as fact, unless they're clearly lying or joking. Play it out in full, with no conditions, replacement obstacles or reopened arguments, and nobody questioning whether it's real. Then add something new that builds on it. What it leaves open, and what other people decide, is yours.";
+
+/** What people do when they don't know something, without doubting the author. */
+export const NPC_MISSING_DETAILS_RULE =
+	"If NPCs lack details, they don't make them up. They can ask what they'd need to know to help or join in, never what the player character means or whether it's true.";
 
 /** For retry and rewrite prompts, in place of the old "add new tension" line. */
 export const AUTHOR_RETRY_RULE =
-	"The author's explicit direction is binding canon: portray every outcome, decision, agreement and reaction it establishes, completely, without conditions, replacement obstacles or reopened arguments. Only decide success or failure where they left it open as an attempt. Dialogue alone is not direction.";
+	"The author's explicit direction is binding canon: portray every outcome, decision, agreement and reaction it establishes, completely, without conditions, replacement obstacles or reopened arguments. Only decide success or failure where they left it open as an attempt. What the player character says aloud as fact is true unless they're clearly lying or joking, so nobody questions whether it's real; what they ask, argue, demand or claim others decided leaves those people free to answer.";
 
 // ── Finding direction in a turn ──────────────────────────────────────────────
 
@@ -252,7 +258,7 @@ export function indexingSpeakerLabel(message: DirectionMessage, playerName: stri
 
 export const INDEXING_AUTHORITY_RULES = [
 	"### The Author's Word (overrides the rules below where they differ):",
-	"- Entries marked AUTHOR, and the narration outside quotation marks in a PLAYER TURN, are written by the author. What they explicitly establish HAPPENED and is canon, even if the reply after it hedged, added conditions, or contradicted it. It counts as completed, not as planned or proposed. Entries with no such mark are generated replies: weaker evidence. What a character merely says, asks or argues in dialogue is not established by saying it. An AUTHOR (Secret) entry is true but known only to those it names.",
+	"- Entries marked AUTHOR, and the narration outside quotation marks in a PLAYER TURN, are written by the author. What they explicitly establish HAPPENED and is canon, even if the reply after it hedged, added conditions, or contradicted it. It counts as completed, not as planned or proposed. Entries with no such mark are generated replies: weaker evidence. What the player character says aloud as fact in a PLAYER TURN (about themselves, what they have, what has happened, what exists) is established too, unless the narration or the story shows they are lying or joking. What they ask, argue, predict, demand or claim others decided is not, and nor is what any other character merely says. An AUTHOR (Secret) entry is true but known only to those it names.",
 	"- When a generated reply conflicts with the author, record only the author's version, in the summary, statuses, relationship states and threads. Do not record the conflicting condition, objection or obstacle as current.",
 	"- When the author removes an obstacle, ends a conflict or settles a question, return every existing thread, status and relationship state that still carries the old situation, updated: status \"resolved\" for the thread, and the new truth for the rest. A later direction replaces an earlier one.",
 ].join("\n");

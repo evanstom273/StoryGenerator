@@ -23,9 +23,10 @@ import type { AIChatMessage } from "../ai/types";
 const BASELINE_CHARS = {
   // +316 (4.23.3): play the reactions a player's turn gives other characters.
   // +1,385 / +1,671 (4.24.0): one authority hierarchy, plus its reminder beside the newest turn.
-  player: { sceneDirection: 19_505, total: 21_844 },
+  // +849 / +1,030 (4.27.0): facts said aloud are true, and every reply adds something ("yes, and").
+  player: { sceneDirection: 20_354, total: 22_874 },
   // +157 (4.17.3): distinct labels for minor characters (no two bare "Officer:" labels).
-  director: { sceneDirection: 21_242, total: 22_375 },
+  director: { sceneDirection: 22_091, total: 23_405 },
 };
 
 const NOW = "2026-01-01T00:00:00.000Z";
