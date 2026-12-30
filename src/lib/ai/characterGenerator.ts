@@ -77,7 +77,7 @@ export function buildCharacterGeneratorSystemPrompt({
     : "No imported lore is available.";
   const conceptBlock = characterConcept?.trim()
     ? [
-        "Character Concept (authoritative creative pitch — inspires the sheet; do not contradict it):",
+        "Character Concept (authoritative: it decides what the sheet is about; do not contradict it):",
         characterConcept.trim(),
       ].join("\n")
     : "No character concept was provided.";

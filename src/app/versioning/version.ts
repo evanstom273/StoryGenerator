@@ -8,9 +8,21 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.27.0";
+export const APP_VERSION = "4.28.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.28.0": {
+    title: "Your concept picks the subjects",
+    releasedAt: "2026-12-30T00:00:00+00:00",
+    added: [
+      "Generated character sheets go deeper on what your concept mentions and never start a new subject. No hobbies, possessions, routines, running jokes, jobs, school or past events unless you wrote them in",
+      "Background is as long as your concept gives it reason to be: a full history if you mention a career or a past, a sentence or two if you don't",
+      "Notes stays empty unless your concept has something for it. Sheets are shorter all round",
+      "Regenerate on a single box follows the same rules, on every AI provider",
+    ],
+    fixed: [],
+    knownIssues: [],
+  },
   "4.27.0": {
     title: "Yes, and...",
     releasedAt: "2026-12-30T00:00:00+00:00",
