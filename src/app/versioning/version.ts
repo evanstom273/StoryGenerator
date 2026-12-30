@@ -8,9 +8,22 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.29.0";
+export const APP_VERSION = "4.29.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.29.1": {
+    title: "Cut to",
+    releasedAt: "2026-12-30T00:00:00+00:00",
+    fixed: [
+      "Screenplays start a new scene when your character walks into another room, and cut back and forth when people are in different rooms",
+      "Somebody talking from another room gets (O.S.), for off screen",
+      "Mum and Dad become their names in your character's script directions. What people say isn't changed",
+      "When you write \"Mac snorts\" and the reply then acts it out, the script only has it once",
+    ],
+    knownIssues: [
+      "A room change is only picked up when the story says which room it is",
+    ],
+  },
   "4.29.0": {
     title: "Screenplays",
     releasedAt: "2026-12-30T00:00:00+00:00",

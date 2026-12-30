@@ -6,7 +6,7 @@ import { isContinueMessage } from "./storyText/continueMode";
 import { stripDialogueEmphasis } from "./storyText/dialogueEmphasis";
 import { DIRECTOR_SPEAKER_LABEL, isDirectorMessage, resolveUserTranscriptSpeaker } from "./storyText/directorMode";
 import { formatNarratorBlockForDisplay, parseSceneBlocks } from "./storyText/parseSceneBlocks";
-import { capitalise, firstToThirdPerson, isFirstPerson, nameTheSubject, resolvePronouns, type PersonPronouns } from "./screenplayText";
+import { capitalise, firstToThirdPerson, isFirstPerson, nameTheSubject, possessiveName, resolvePronouns, type PersonPronouns } from "./screenplayText";
 
 /**
  * Turns a story into a TV-style script. It only rearranges what's already written: no AI call,
@@ -104,6 +104,10 @@ function roomTerms(place: StoryIndexLocation) {
 	return rooms.map((room) => ({ name: room.name, terms: [...room.terms].filter((term) => counts.get(term) === 1) }));
 }
 
+function roomsIn(place?: StoryIndexLocation) {
+	return place?.rooms?.length ? roomTerms(place) : COMMON_ROOMS.map((name) => ({ name, terms: [name] }));
+}
+
 /** What people are doing can say which room it is. */
 const DOING: Array<[RegExp, string]> = [
 	[/\b(?:cooking|making (?:breakfast|lunch|dinner))\b/i, "kitchen"],
@@ -126,7 +130,7 @@ function findSpot(texts: string[], places: StoryIndexLocation[], previous: Spot)
 		if (place) break;
 	}
 	const base = place ?? previous.place ?? places.find((candidate) => /home|house/i.test(candidate.kind ?? "")) ?? undefined;
-	const rooms = base?.rooms?.length ? roomTerms(base) : COMMON_ROOMS.map((name) => ({ name, terms: [name] }));
+	const rooms = roomsIn(base);
 	for (const text of texts) {
 		let best = { at: Infinity, room: "" };
 		for (const room of rooms) {
@@ -150,6 +154,45 @@ function sceneHeading(spot: Spot, time: string, number: number): string {
 	if (!where) return [`SCENE ${number}`, time].filter(Boolean).join(" - ");
 	const outside = OUTSIDE.test(spot.room ?? spot.place?.name ?? "");
 	return `${outside ? "EXT." : "INT."} ${[where, time].filter(Boolean).join(" - ")}`.toUpperCase();
+}
+
+// ---------------------------------------------------------------- following people between rooms
+
+const MOVE = /(?<!\b(?:my|his|her|their|the|a) )\b(?:walk|step|go|head|run|sprint|rush|hurry|wander|shuffle|creep|sneak|slip|storm|stomp|climb|come|move|jog|race|dash|burst|stroll|limp|skid|get)(?:e?s)?\b/i;
+const IN_BED = /\b(?:asleep|sleeping|flat out|pillow|duvet|in bed|covers)\b/i;
+const CALLING = /\b(?:call|shout|yell|holler)s? (?:(?:back|out) )?(?:down|up|through|from)\b|\bvoice (?:comes|drifts|floats|carries)(?: \w+ly)? (?:down|up|through|from)\b(?! (?:from )?(?:inside|under|behind))|\bvoice is muffled by\b|^from (?:upstairs|downstairs|the (?:landing|other room|next room|stairs))\b/i;
+
+const sentencesOf = (text: string) => text.split(/(?<=[.!?…]["”']?)\s+(?=["“\p{Lu}])/u);
+
+/** The room named straight after words like "into" or "in", or undefined. */
+function roomAfter(text: string, before: string, place?: StoryIndexLocation): string | undefined {
+	let best = { at: Infinity, room: undefined as string | undefined };
+	for (const room of roomsIn(place)) {
+		for (const term of room.terms) {
+			const at = text.search(new RegExp(`${before}\\s+(?:(?:the|my|his|her|their|our)\\s+)?${escape(term)}\\b${NOT_THE_ROOM}`, "i"));
+			if (at >= 0 && at < best.at) best = { at, room: room.name };
+		}
+	}
+	return best.room;
+}
+
+function bedroomOf(name: string, place?: StoryIndexLocation): string {
+	const own = place?.rooms?.find((room) => /bedroom/i.test(room.name) && room.name.toLowerCase().startsWith(name.toLowerCase()));
+	return own?.name ?? `${possessiveName(name)} bedroom`;
+}
+
+/** The room a player's own action takes them to: "I step into the hall", "I'm buried under my covers". */
+function playerMove(action: string, name: string, place?: StoryIndexLocation): { room?: string; first: boolean } | null {
+	const sentences = sentencesOf(action);
+	for (const [index, sentence] of sentences.entries()) {
+		if (!/\bI\b/.test(sentence) || /\b(?:don't|didn't|can't|want to|try to|about to)\b/i.test(sentence)) continue;
+		if (/\b(?:in|into|under|beneath) (?:my|the) (?:bed|covers|duvet|blankets?)\b/i.test(sentence)) return { room: bedroomOf(name, place), first: true };
+		const moving = sentence.slice(sentence.search(/\bI\b/)).match(MOVE);
+		if (!moving) continue;
+		const path = sentence.slice(sentence.indexOf(moving[0]));
+		return { room: roomAfter(path, "\\b(?:into|in|to|onto|on)", place), first: index === 0 };
+	}
+	return null;
 }
 
 // ---------------------------------------------------------------- one speaker's block
@@ -195,9 +238,9 @@ function closeSpeech(text: string) {
 	return text.replace(/,$/, ".");
 }
 
-type Beat = { type: "action" | "parenthetical" | "dialogue"; text: string };
+type Beat = { type: "action" | "parenthetical" | "dialogue"; text: string; raw?: string };
 
-function blockToBeats(pieces: Piece[], name: string, pronouns: PersonPronouns | null, isPlayer: boolean): Beat[] {
+function blockToBeats(pieces: Piece[], name: string, pronouns: PersonPronouns | null, isPlayer: boolean, family: (text: string) => string, moves: (raw: string) => boolean): Beat[] {
 	const beats: Beat[] = [];
 	pieces.forEach((piece, index) => {
 		const previous = beats[beats.length - 1];
@@ -217,14 +260,14 @@ function blockToBeats(pieces: Piece[], name: string, pronouns: PersonPronouns | 
 		let tagged = false;
 		if (isPlayer && isFirstPerson(action)) {
 			if (spokenBefore && /^I\s/.test(action)) tagged = SPEECH_TAG.test(action) && action.split(/\s+/).length <= 10;
-			if (!tagged) action = firstToThirdPerson(action, name, pronouns ?? resolvePronouns());
+			if (!tagged) action = family(firstToThirdPerson(action, name, pronouns ?? resolvePronouns()));
 		} else if (spokenBefore) tagged = SPEECH_TAG.test(action);
 		if (tagged) {
 			// "he says." adds nothing to a script; "she says, to nobody" does.
 			const rest = action.replace(SPEECH_TAG, "").replace(/[.…]+$/, "").trim();
 			if (!rest) return;
 			if (rest.split(/\s+/).length <= 8 && !/[.!?]\s/.test(rest)) {
-				const detail = isPlayer ? firstToThirdPerson(rest, name, pronouns ?? resolvePronouns()) : rest;
+				const detail = isPlayer ? family(firstToThirdPerson(rest, name, pronouns ?? resolvePronouns())) : rest;
 				const text = `(${detail.charAt(0).toLowerCase()}${detail.slice(1)})`;
 				// It belongs to the line just spoken, so it goes above it.
 				if (previous?.type === "dialogue") beats.splice(beats.length - 1, 0, { type: "parenthetical", text });
@@ -234,15 +277,32 @@ function blockToBeats(pieces: Piece[], name: string, pronouns: PersonPronouns | 
 		}
 		const named = isPlayer ? action : nameTheSubject(capitalise(action), name, pronouns);
 		const everyone = isPlayer && /^We\b/i.test(piece.text);
-		const short = !everyone && (spokenAfter || (spokenBefore && /^[a-z]/.test(piece.text))) ? asParenthetical(isPlayer && /^I\b/.test(piece.text) && action.startsWith(`${name} `) ? `they ${action.slice(name.length + 1)}` : action) : null;
+		const short = !everyone && !(isPlayer && moves(piece.text)) && (spokenAfter || (spokenBefore && /^[a-z]/.test(piece.text))) ? asParenthetical(isPlayer && /^I\b/.test(piece.text) && action.startsWith(`${name} `) ? `they ${action.slice(name.length + 1)}` : action) : null;
 		if (short) {
 			const text = `(${short})`;
 			if (!spokenAfter && previous?.type === "dialogue") beats.splice(beats.length - 1, 0, { type: "parenthetical", text });
 			else beats.push({ type: "parenthetical", text });
-		} else beats.push({ type: "action", text: capitalise(named) });
+		} else beats.push({ type: "action", text: capitalise(named), raw: piece.text });
 	});
 	for (const beat of beats) if (beat.type === "dialogue" && beat === beats.filter((item) => item.type === "dialogue").pop()) beat.text = closeSpeech(beat.text);
 	return beats;
+}
+
+/**
+ * "*Mac snorts.*" at the end of a player's turn is a cue, and the reply then plays it out
+ * ("Mac: *He snorts so hard…*"). A script only needs the second one.
+ */
+function dropPlayedOut(content: string, reply: string): string {
+	const cue = content.match(/\s*\*\s*(\p{Lu}[\p{L}'’]*) ([a-z]+s)\.?\s*\*\s*$/u);
+	if (!cue || cue.index === 0) return content;
+	const [, who, verb] = cue;
+	const anyone = /^(?:He|She|They)$/.test(who!);
+	const played = parseSceneBlocks(reply).some((block) => {
+		const speaker = block.speakerLabel ?? "";
+		if (!anyone && speaker.toLowerCase() !== who!.toLowerCase()) return new RegExp(`\\b${escape(who!)} ${verb}\\b`).test(block.text);
+		return new RegExp(`(?:^|[*.!?]\\s*)(?:He|She|They|${escape(speaker || who!)}) ${verb}\\b`).test(block.text);
+	});
+	return played ? content.slice(0, cue.index) : content;
 }
 
 // ---------------------------------------------------------------- the whole script
@@ -263,6 +323,32 @@ export function buildScreenplay(bundle: StoryExportBundle, options: { chapterInd
 		if (entry?.pronouns) return resolvePronouns(entry.pronouns);
 		return isPlayer ? resolvePronouns(player.pronouns, player.gender) : null;
 	};
+	/** Who "Dad" and "Mum" are, from the index, as the name their lines are under. */
+	const parents = new Map<string, string>();
+	const spokenNames = new Set(messages.flatMap((message) => message.role === "assistant" ? parseSceneBlocks(message.content).map((block) => block.speakerLabel ?? "") : []));
+	const parentName = (word: string): string | undefined => {
+		const father = /^(?:dad|daddy)$/i.test(word);
+		const key = father ? "father" : "mother";
+		if (!parents.has(key)) {
+			const self = indexed.find((item) => item.id === player.id || item.canonicalName.toLowerCase() === player.name.toLowerCase());
+			const called = father ? /^(?:dad|daddy)$/i : /^(?:mum|mom|mummy|mommy)$/i;
+			const related = (bundle.storyIndex?.relationships ?? [])
+				.filter((item) => self && [item.characterIdA, item.characterIdB].includes(self.id) && (father ? /\bfather\b/i : /\bmother\b/i).test(item.nature) && !/step|in-law|grand/i.test(item.nature))
+				.map((item) => indexed.find((other) => other.id === (item.characterIdA === self!.id ? item.characterIdB : item.characterIdA)));
+			const found = [...new Set([...indexed.filter((item) => item !== self && item.aliases.some((alias) => called.test(alias.trim()))), ...related])]
+				.filter((item) => item && (!item.pronouns || resolvePronouns(item.pronouns).subject === (father ? "he" : "she")));
+			const full = found.length === 1 ? found[0]!.canonicalName : "";
+			parents.set(key, [...spokenNames].find((label) => label && (label === full || label === full.split(" ")[0])) ?? full.split(" ")[0] ?? "");
+		}
+		return parents.get(key) || undefined;
+	};
+	const playerPronouns = pronounsFor(playerScene) ?? resolvePronouns();
+	/** In a direction, "watching Dad leave" needs his name, or at least whose dad he is. */
+	const nameFamily = (text: string) => text.split(/("[^"]*"|“[^”]*”)/).map((part, index) => index % 2 ? part
+		: part.replace(new RegExp(`(^|[.!?]\\s+)?(?:\\b${playerPronouns.possessive} )?\\b(Dad|Daddy|Mum|Mom|Mummy|Mommy)\\b`, "g"), (_match, start: string | undefined, word: string) => {
+			const fallback = `${playerPronouns.possessive} ${word.toLowerCase()}`;
+			return (start ?? "") + (parentName(word) ?? (start === undefined ? fallback : capitalise(fallback)));
+		})).join("");
 	const speakerOf = (message: StoryMessage) => resolveUserTranscriptSpeaker(message, { legalName: player.name, sceneName: playerScene });
 	const isInstruction = (message: StoryMessage) => message.role === "system" || isAuthorDirectiveMessage(message) || isContinueMessage(message);
 	/** A Director note, or a player turn that only moves the clock on ("The whole day passes. It's now 7pm"). */
@@ -285,6 +371,55 @@ export function buildScreenplay(bundle: StoryExportBundle, options: { chapterInd
 		if (section.label) elements.push({ type: "chapter", text: section.label.toUpperCase() });
 		let pendingNotes: string[] | null = [];
 		let lastSpeaker = "";
+		let sceneTime = "";
+		/** Set once the text puts the player in a different room from everybody else. */
+		let apart = false;
+		let playerRoom: string | undefined;
+		let othersRoom: string | undefined;
+		let offScreen = false;
+		let heard = "";
+
+		const cutTo = (room: string | undefined) => {
+			if (room === spot.room) return;
+			spot = { place: spot.place, room };
+			sceneNumber += 1;
+			elements.push({ type: "scene", text: sceneHeading(spot, sceneTime, sceneNumber) });
+			lastSpeaker = "";
+		};
+		const together = () => { apart = false; othersRoom = undefined; };
+		/** Somebody else walks into the room the player is in. */
+		const joins = (text: string) => apart && (/\b(?:follows|joins|catches up with) (?:him|her|them)\b/i.test(text)
+			|| sentencesOf(text).some((sentence) => { const move = sentence.match(MOVE); return Boolean(move && playerRoom && roomAfter(sentence.slice(sentence.indexOf(move[0])), "\\b(?:to|into)", spot.place) === playerRoom); }));
+
+		const narrate = (text: string) => {
+			let held: string[] = [];
+			const flush = () => { if (held.length) elements.push({ type: "action", text: held.join(" ") }); held = []; };
+			if (joins(text)) { together(); cutTo(playerRoom); }
+			else if (apart && spot.room === playerRoom && !new RegExp(`\\b${escape(playerScene)}\\b`).test(sentencesOf(text)[0]!) && roomAfter(text, "(?:^|\\s)(?=the\\s)|^", spot.place) !== playerRoom) cutTo(othersRoom);
+			for (const sentence of sentencesOf(text)) {
+				const aboutPlayer = new RegExp(`^[^.]{0,60}?\\b${escape(playerScene)}\\b(?!['’]s)`).test(sentence);
+				let room: string | undefined;
+				let cut = false;
+				if (/^(?:meanwhile,? )?(?:back |out |over |down |up )?(?:in|on) /i.test(sentence)) {
+					room = roomAfter(sentence, "^(?:meanwhile,? )?(?:back |out |over |down |up )?(?:in|on)", spot.place);
+					cut = Boolean(room);
+				} else if (/^upstairs,? /i.test(sentence) && IN_BED.test(sentence)) {
+					// Noises from upstairs are only heard. Somebody asleep up there has to be seen.
+					const who = [playerScene, ...spokenNames].find((name) => name && new RegExp(`^upstairs,? ${escape(name)}\\b(?!['’]s)`, "i").test(sentence));
+					if (who) { room = bedroomOf(who, spot.place); cut = true; }
+				} else if (/^downstairs,? /i.test(sentence) && apart) { room = othersRoom; cut = true; }
+				if (cut && room !== spot.room) {
+					flush();
+					const before = spot.room;
+					if (aboutPlayer) { playerRoom = room; othersRoom = before; } else { if (!apart && playerRoom === undefined) playerRoom = before; othersRoom = room; }
+					apart = playerRoom !== othersRoom;
+					cutTo(room);
+				}
+				held.push(sentence);
+			}
+			flush();
+			heard = text;
+		};
 
 		const openScene = (from: number) => {
 			if (!pendingNotes) return;
@@ -299,16 +434,44 @@ export function buildScreenplay(bundle: StoryExportBundle, options: { chapterInd
 			const time = texts.map(findTime).find(Boolean) ?? "";
 			sceneNumber += 1;
 			elements.push({ type: "scene", text: sceneHeading(spot, time, sceneNumber) });
+			sceneTime = time;
+			together();
+			playerRoom = undefined;
+			offScreen = false;
 			pendingNotes = null;
 			lastSpeaker = "";
 		};
 
 		const speak = (speaker: string, content: string, isPlayer: boolean) => {
-			const beats = blockToBeats(splitPieces(content), speaker, pronounsFor(speaker), isPlayer);
+			const pieces = splitPieces(content);
+			const doing = pieces.filter((piece) => piece.kind === "action").map((piece) => piece.text);
+			const calling = doing.some((text) => CALLING.test(text));
+			let unseen = false;
+			if (isPlayer) {
+				const move = doing.map((text) => playerMove(text, speaker, spot.place)).find(Boolean);
+				if (move) {
+					offScreen = false;
+					if (!move.room) { together(); playerRoom = undefined; }
+				} else if (calling && (playerRoom === undefined || playerRoom !== spot.room)) offScreen = true;
+				else if (doing.some((text) => /\bI\b/.test(text))) offScreen = false;
+				if (apart && !offScreen && !move) cutTo(playerRoom);
+				unseen = offScreen;
+			} else {
+				const text = doing.join(" ");
+				if (joins(text)) { together(); cutTo(playerRoom); }
+				else if (apart && spot.room === playerRoom) cutTo(othersRoom);
+				unseen = calling || new RegExp(`\\b${escape(speaker)}['’]s voice (?:comes|drifts|floats|carries) (?:down|up|through|from)\\b`, "i").test(heard);
+			}
+			heard = "";
+			const beats = blockToBeats(pieces, speaker, pronounsFor(speaker), isPlayer, nameFamily, (raw) => Boolean(playerMove(raw, speaker, spot.place)?.room));
 			let cued = false;
 			beats.forEach((beat, index) => {
 				if (beat.type === "action") {
+					const move = isPlayer && beat.raw ? playerMove(beat.raw, speaker, spot.place) : null;
+					const arrive = () => { if (move?.room) { playerRoom = move.room; if (playerRoom === othersRoom) together(); cutTo(playerRoom); } };
+					if (move?.first) arrive();
 					elements.push({ type: "action", text: beat.text });
+					if (!move?.first) arrive();
 					cued = false;
 					return;
 				}
@@ -319,7 +482,7 @@ export function buildScreenplay(bundle: StoryExportBundle, options: { chapterInd
 					return;
 				}
 				if (!cued) {
-					elements.push({ type: "character", text: `${speaker.toUpperCase()}${lastSpeaker === speaker ? " (CONT'D)" : ""}` });
+					elements.push({ type: "character", text: `${speaker.toUpperCase()}${unseen ? " (O.S.)" : ""}${lastSpeaker === speaker ? " (CONT'D)" : ""}` });
 					lastSpeaker = speaker;
 					cued = true;
 					if (!cast.includes(speaker)) cast.push(speaker);
@@ -344,7 +507,9 @@ export function buildScreenplay(bundle: StoryExportBundle, options: { chapterInd
 			openScene(index);
 			if (message.role === "user") {
 				const speaker = speakerOf(message);
-				speak(speaker === DIRECTOR_SPEAKER_LABEL ? playerScene : speaker, message.content, true);
+				const reply = section.messages.slice(index + 1).find((next) => !isInstruction(next));
+				const content = reply?.role === "assistant" ? dropPlayedOut(message.content, reply.content) : message.content;
+				speak(speaker === DIRECTOR_SPEAKER_LABEL ? playerScene : speaker, content, true);
 				return;
 			}
 			const fallback = message.speakerType === "narrator" ? "" : message.speakerName?.trim() ?? "";
@@ -356,7 +521,7 @@ export function buildScreenplay(bundle: StoryExportBundle, options: { chapterInd
 				}
 				for (const paragraph of block.text.split(/\n\s*\n/)) {
 					const text = formatNarratorBlockForDisplay(stripDialogueEmphasis(paragraph)).replace(/\s+/g, " ").trim();
-					if (text) elements.push({ type: "action", text });
+					if (text) narrate(text);
 				}
 			}
 		});

@@ -80,6 +80,42 @@ describe("screenplay", () => {
 		expect(firstToThirdPerson("I can't stop. I try to sit and talk.", "Sam", he)).toBe("Sam can't stop. He tries to sit and talk.");
 	});
 
+	const script = (...messages: StoryMessage[]) => {
+		const input = bundle([message("user", "*Chapter I.*"), director("*Morning. Nora is in the kitchen.*"), ...messages.map((item) => message(item.role, item.content, { speakerName: item.speakerName, speakerType: item.speakerType }))]);
+		input.storyIndex!.characters[0]!.aliases.push("Mum");
+		return serializeScreenplayFountain(buildScreenplay(input));
+	};
+
+	it("cuts to somebody in another room, and marks a voice from there as off screen", () => {
+		const text = script(
+			scene("Narrator: *Upstairs, Sam is flat out, one arm hanging off the bed. Downstairs, Nora butters toast.*"),
+			player('"Is there jam?" *I call down, laughing.*'),
+			scene('Nora: "There might be."'),
+			player('*I come downstairs and sit.* "Morning."'),
+		);
+		expect(text.match(/^INT\..*$/gm)).toEqual(["INT. HARLOW HOUSE - KITCHEN - MORNING", "INT. HARLOW HOUSE - SAM'S BEDROOM - MORNING", "INT. HARLOW HOUSE - KITCHEN - MORNING"]);
+		expect(text).toContain("SAM (O.S.)\n");
+		expect(text).toMatch(/SAM\n(?:\(.*\)\n)?Morning\./);
+	});
+
+	it("follows the player into another room, but not when they only lift their head", () => {
+		const text = script(scene('Nora: "Post\'s here."'), player('*I lift my head to look into the bedroom.* "Really?"'), player("*I walk out to the rear patio.*"), player('"Found it."'));
+		expect(text.match(/^(?:INT|EXT)\..*$/gm)).toEqual(["INT. HARLOW HOUSE - KITCHEN - MORNING", "EXT. HARLOW HOUSE - REAR PATIO - MORNING"]);
+	});
+
+	it("names parents in directions but not in speech", () => {
+		const text = script(scene('Nora: "Bye."'), player('*I sit down and watch Mum leave.* "Bye, Mum."'));
+		expect(text).toMatch(/watch(?:es)? Nora leave/);
+		expect(text).toContain("Bye, Mum.");
+	});
+
+	it("only shows an action once when the reply plays it out", () => {
+		const played = script(player('"I am a genius." *Nora snorts.*'), scene('Nora: *She snorts into her tea.* "Are you."'));
+		expect(played.match(/snorts/g)).toHaveLength(1);
+		const kept = script(player('"I am a genius." *Nora snorts.*'), scene('Nora: "Are you."'));
+		expect(kept).toContain("Nora snorts.");
+	});
+
 	it("makes a PDF", () => {
 		const bytes = new Uint8Array(serializeScreenplayPdf(buildScreenplay(story())));
 		expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
