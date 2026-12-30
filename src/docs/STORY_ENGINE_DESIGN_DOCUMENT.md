@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.28.0  
+**Application version:** 4.28.1  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -457,7 +457,7 @@ Deleted transcript messages are kept in `deletedMessages` for 30 days and can be
 | Links | `universeId`, `universeIds`, `linkedCharacterIds`, known ties |
 | Variants | A short tag telling apart sheets that share a name ("Skipped a grade") |
 
-**Generate character details** (`characterGenerator.ts`) sends one scope rule and a short guide for each written box being generated (`characterFieldGuide.ts`). **The concept picks the subjects:** the AI goes deeper on what it mentions and never starts a new one, so there are no hobbies, possessions, routines, jobs, school or past events unless the concept has them. Background is as long as the concept gives it reason to be, and Notes is usually empty. Only basic looks may be made up. Whole sheets, single-box Regenerate, the AI connection and every provider use the same prompt. No example sentences: they got copied onto new sheets. Canon characters are only mentioned when they are in the concept, Known ties or linked sheets.
+**Generate character details** (`characterGenerator.ts`) sends one scope rule and a short guide for each written box being generated (`characterFieldGuide.ts`). **The concept picks the subjects:** the AI goes deeper on what it mentions and never starts a new one, so there are no hobbies, possessions, routines, jobs, school or past events unless the concept has them. **Depth without new facts:** instead of reading the concept's adjectives back, it works out what each is like in practice (how it shows, where it goes too far, how it differs with each person, what happens when they're upset). Background is as long as the concept gives it reason to be, and Notes is usually empty. Only basic looks may be made up. Whole sheets, single-box Regenerate, the AI connection and every provider use the same prompt. No example sentences: they got copied onto new sheets. Canon characters are only mentioned when they are in the concept, Known ties or linked sheets.
 
 Sheets can be imported into a story as extra characters (`Story.importedCharacterIds`). The player's sheet, imported sheets and sheets they link to form the story's **setup context**, used by generation and by the indexer's starting cast.
 

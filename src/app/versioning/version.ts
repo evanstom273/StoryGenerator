@@ -8,9 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.28.0";
+export const APP_VERSION = "4.28.1";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.28.1": {
+    title: "Deeper sheets, still nothing invented",
+    releasedAt: "2026-12-30T00:00:00+00:00",
+    fixed: [
+      "Generated character sheets no longer just read your concept back to you. They work out what each trait is like in practice: how it shows, where it goes too far, how it changes with each person they're close to, and what they're like when they're upset",
+      "Still no hobbies, possessions, routines, school or past events unless your concept has them",
+    ],
+    knownIssues: [],
+  },
   "4.28.0": {
     title: "Your concept picks the subjects",
     releasedAt: "2026-12-30T00:00:00+00:00",
