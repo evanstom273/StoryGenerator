@@ -7,6 +7,7 @@ import {
 	AUTHOR_AUTHORITY_RULES,
 	AUTHOR_RETRY_RULE,
 	AUTHOR_TURN_REMINDER,
+	INDEXING_AUTHORITY_RULES,
 	MAX_DIRECTION_RETRIES,
 	buildDirectionCheckPrompt,
 	carriesAuthorDirection,
@@ -138,6 +139,18 @@ describe("the prompt has one hierarchy, and nothing argues with it", () => {
 			expect(prompt).toContain(AUTHOR_AUTHORITY_RULES);
 			expect(prompt).toContain(AUTHOR_TURN_REMINDER);
 		}
+	});
+
+	it("takes what the player character says as fact, and builds on it", () => {
+		const all = text(build(entry('"I can\'t find my web shooters, and I\'m going on patrol."')));
+		expect(all).toContain("says aloud as fact is true too, however daft");
+		expect(all).toContain("never about whether it's real");
+		expect(all).toContain("lying or joking, people can see through it");
+		expect(all).toContain("claiming someone agreed leaves others free");
+		expect(all).toContain("add at least one new thing that builds on it");
+		for (const old of ["Dialogue is not direction", "Dialogue alone is not direction", "must ask clarifying questions", "outside spoken dialogue"]) expect(all, old).not.toContain(old);
+		expect(AUTHOR_RETRY_RULE).not.toContain("Dialogue alone");
+		expect(INDEXING_AUTHORITY_RULES).toContain("says aloud as fact in a PLAYER TURN");
 	});
 
 	it("(4)(5) lets the author make exceptions and compress time", () => {

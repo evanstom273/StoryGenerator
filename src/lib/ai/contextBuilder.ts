@@ -38,7 +38,7 @@ import {
 import { isContinueMessage } from "../storyText/continueMode";
 import { isDirectorMessage } from "../storyText/directorMode";
 import { formatDirectorNoteInterpretationGuidance } from "../storyText/directorSyntax";
-import { AUTHOR_AUTHORITY_RULES, AUTHOR_TURN_REMINDER, formatStandingDirections } from "../storyText/authorAuthority";
+import { AUTHOR_AUTHORITY_RULES, AUTHOR_TURN_REMINDER, NPC_MISSING_DETAILS_RULE, formatStandingDirections } from "../storyText/authorAuthority";
 import { parseSceneBlocks } from "../storyText/parseSceneBlocks";
 import type { SceneDepth } from "./sceneSizing";
 import {
@@ -471,10 +471,10 @@ export function buildStoryChatContext({
         : "",
       "Formality rule: if identity and familiarity are established, prefer first names over formal titles (Detective/Doctor/Captain) unless the scene is explicitly formal or a title is being used for emphasis.",
       "If the player introduces an unknown situation, unidentified person, undisclosed discovery, unexplained emergency, mystery, secret, or unusual event, do not invent or reveal the underlying explanation. React, investigate, speculate, and ask questions, but do not resolve the mystery unless the player explicitly provides the answer.",
-      "Information ownership: do not invent facts that could only have been communicated by the player character off-screen. If NPCs lack details, they must ask clarifying questions instead of asserting specifics as if the player already said them.",
+      `Information ownership: do not invent facts that could only have been communicated by the player character off-screen. ${NPC_MISSING_DETAILS_RULE}`,
       "Never put words in the player's mouth. Do not write lines like 'You're saying X' / 'You said X' unless X is explicitly present in the player's message or already established in prior story events/state.",
       "Treat the player's latest message as canon that already happened. Do not re-describe it, except to play reactions it gives other characters. Continue from the next beat: reactions, consequences, new information.",
-      "Declared outcomes: build forward from what the author states as true ('Yes, and...', never 'Yes, but...'). Natural reactions are welcome; costs, complications and new pressure belong only where they left things open.",
+      "Yes, and: accept what the player establishes, then add at least one new thing that builds on it and suits the scene: a detail, a problem, a joke, somebody wanting in. It can be tiny. It never undoes, blocks or shrinks what they established.",
       "Attempt rule: if the player leaves the outcome unresolved with phrasing like 'I try', 'I attempt', or 'I test whether', the world may determine success, failure, or partial success.",
       "Example: if the player says 'I slip past the guard and close the door behind me,' accept that they are past the guard and build forward from there.",
       "Example: if the player says 'I try to slip past the guard,' resolve whether or how the attempt works.",

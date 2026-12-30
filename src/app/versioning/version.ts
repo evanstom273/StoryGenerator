@@ -8,9 +8,21 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.26.2";
+export const APP_VERSION = "4.27.0";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.27.0": {
+    title: "Yes, and...",
+    releasedAt: "2026-12-30T00:00:00+00:00",
+    added: [
+      "What your character says out loud as fact is now true in the story, however daft. Nobody doubts it, asks them to explain it, or turns it into a game or a misunderstanding. People can still worry, tease, tell them off or say no",
+      "Every reply adds at least one new thing that builds on what you wrote: a detail, a problem, a joke or somebody wanting in",
+      "If your character is clearly lying or joking, people can see through it. Other people's decisions are still theirs unless you narrate them",
+      "The index remembers facts your character says out loud, not only the ones you narrate",
+    ],
+    fixed: [],
+    knownIssues: [],
+  },
   "4.26.2": {
     title: "Indexing with Claude",
     releasedAt: "2026-12-27T00:00:00+00:00",
