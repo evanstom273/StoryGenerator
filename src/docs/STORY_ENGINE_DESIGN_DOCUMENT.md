@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.28.4  
+**Application version:** 4.29.0  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -722,7 +722,7 @@ Order of authority:
 5. Realism, law, medicine, procedure, and the model's own idea of a better story
 
 - **Direction** is a Director note, a Canon or Retcon entry, or the narration (outside quotation marks) in a player turn. **Facts said aloud are true too,** however daft: nobody doubts them or shrinks them into a game or misunderstanding, unless the player character is clearly lying or joking. People can still object to the idea. Asking, arguing or claiming someone agreed leaves NPCs free, and "I try" leaves the result open. Only narration and notes count for the direction check and the standing list. The index follows the same rule.
-- **Yes, and:** every reply adds at least one new thing that builds on what the player established, without undoing or blocking it.
+- **Yes, and:** replies build on what the player established, in the mood they set, without undoing or blocking it. If the player says things are quiet or nothing is wrong, no new problem is added, however small, and nothing new has to happen.
 - Anything undecided still belongs to the AI, including disagreement.
 - **Where it's stated:** once at the top of Scene Direction (`AUTHOR_AUTHORITY_RULES`), beside the newest turn (`AUTHOR_TURN_REMINDER`), and in every retry and rewrite (`AUTHOR_RETRY_RULE`). All providers get the same text. (The only differences between providers' story prompts: Claude is told to carry on the story's narrative voice, where Gemini is told not to copy earlier replies, and to write fewer, fuller dialogue turns, where Gemini is told to keep answers short. It also judges each reply's length itself (`JUDGE_THE_LENGTH`), where Gemini gets a word target from `sceneSizing.ts`; guided chapters keep the target for both. It is told that people cope in their own way and usually only one shows it (`KEEP_THE_MOMENT`), and that people with nothing new to add stay silent (`CHOOSE_WHO_REACTS`); `keepVoice` in `storyProseGuidance.ts`.)
 - **Settled by the Author:** `standingDirections()` lists up to 14 recent directions (3,600 characters) from the whole story, because only the last 30 entries are sent as transcript. It's derived from the turns, so deleting, editing or branching updates it. A directed mood or state ("he's not himself") lasts until the author changes it or the story earns the change. From ordinary turns only outcomes are kept.
@@ -1146,6 +1146,8 @@ An MCP server on the Worker at `/mcp/<secret>` that lets ChatGPT or Claude read 
 
 JSON, Markdown, plain text and PDF (`ExportFormat`), from Story Settings. See [Appendix D](#appendix-d-export-format-matrix). **Implementation:** `src/lib/storyExport.ts`, `storyExportPdf.ts`, `pdfLayout.ts`.
 
+**Screenplay** (Story Settings > Screenplay) turns one chapter or the whole story into a script, as a PDF or as Fountain text. It rearranges saved text only, with no AI call. `buildScreenplay()` (`src/lib/screenplay.ts`) returns typed elements (chapter, scene, action, character, parenthetical, dialogue, end), which `serializeScreenplayFountain()` and `serializeScreenplayPdf()` (`screenplayPdf.ts`) lay out. `screenplayText.ts` turns the player's first-person actions into third person. Director, Canon, Secret, Continue and system entries never appear; Director notes are only read for the place and time of a scene. A scene starts at a chapter or a time jump. If the room isn't clear, the heading gives only the building.
+
 ### 23.2 Entity bundles
 
 | Bundle | Type |
@@ -1546,6 +1548,7 @@ The version is updated in:
 | Markdown | `.md` | Human-readable story |
 | Plain text | `.txt` | Simple transcript |
 | PDF | `.pdf` | Formatted story |
+| Screenplay | `.pdf/.txt` | TV-style script; the text is Fountain |
 | Workspace backup | `.json` | Full local data snapshot |
 | Support bundle | `.zip` | Diagnostics package |
 | Changelog | `.json/.md/.txt/.pdf` | Version history |

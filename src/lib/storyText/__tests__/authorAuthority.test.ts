@@ -147,7 +147,7 @@ describe("the prompt has one hierarchy, and nothing argues with it", () => {
 		expect(all).toContain("never about whether it's real");
 		expect(all).toContain("lying or joking, people can see through it");
 		expect(all).toContain("claiming someone agreed leaves others free");
-		expect(all).toContain("add at least one new thing that builds on it");
+		expect(all).toContain("then build on it with something new that fits the mood they set");
 		for (const old of ["Dialogue is not direction", "Dialogue alone is not direction", "must ask clarifying questions", "outside spoken dialogue"]) expect(all, old).not.toContain(old);
 		expect(AUTHOR_RETRY_RULE).not.toContain("Dialogue alone");
 		expect(INDEXING_AUTHORITY_RULES).toContain("says aloud as fact in a PLAYER TURN");

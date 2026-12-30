@@ -24,9 +24,10 @@ const BASELINE_CHARS = {
   // +316 (4.23.3): play the reactions a player's turn gives other characters.
   // +1,385 / +1,671 (4.24.0): one authority hierarchy, plus its reminder beside the newest turn.
   // +849 / +1,030 (4.27.0): facts said aloud are true, and every reply adds something ("yes, and").
-  player: { sceneDirection: 20_354, total: 22_874 },
+  // +230 / +341 (4.28.4): quiet scenes stay quiet, and use the food the player names.
+  player: { sceneDirection: 20_584, total: 23_215 },
   // +157 (4.17.3): distinct labels for minor characters (no two bare "Officer:" labels).
-  director: { sceneDirection: 22_091, total: 23_405 },
+  director: { sceneDirection: 22_321, total: 23_746 },
 };
 
 const NOW = "2026-01-01T00:00:00.000Z";
