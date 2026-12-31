@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.29.4  
+**Application version:** 4.29.5  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -844,7 +844,7 @@ The indexing prompt (`buildIndexingPrompt`) carries the existing index with IDs 
 - **Characters:** anyone with a real scene with the player character, even unnamed, under a stable descriptive name until the story names them.
 - **Belongings:** gifts and treats always (one per item, kept when used up), vehicles from the first mention, everyday things from the second, each person's things as separate entries, money left to the money system.
 - **Running bits:** topic bits after three jokes; rests set by StoryEngine end after two chapters.
-- **Starting cast:** sheeted characters are seeded before indexing; characters the sheets name with a role are created as "Not yet appeared", with the relationships the sheets state.
+- **Starting cast:** the player's character (first, as "Active") and the other sheeted characters are seeded before indexing, and the indexer is told to always update the player's status and developments; characters the sheets name with a role are created as "Not yet appeared", with the relationships the sheets state.
 
 ### 15.5 Pinning and hand edits
 

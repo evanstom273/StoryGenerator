@@ -8,9 +8,19 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.29.4";
+export const APP_VERSION = "4.29.5";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.29.5": {
+    title: "Don't forget the main character",
+    releasedAt: "2026-12-31T00:00:00+00:00",
+    fixed: [
+      "Your own character is updated in the index from the first chapter, with how they are now and what's happened to them. Before, they could be left as just \"Active\"",
+    ],
+    knownIssues: [
+      "If your character is already stuck on \"Active\" in a story, rebuild its index",
+    ],
+  },
   "4.29.4": {
     title: "Pay the boy",
     releasedAt: "2026-12-31T00:00:00+00:00",

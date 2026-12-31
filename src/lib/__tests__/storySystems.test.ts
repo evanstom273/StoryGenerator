@@ -254,6 +254,38 @@ describe("starting cast", () => {
     expect(index.characters.find((c) => c.id === "pc-mac")!.status).toBe("At lunch with Jamie");
     expect(index.characters.filter((c) => c.canonicalName === "Mac Peralta")).toHaveLength(1);
   });
+
+  it("gives the indexer the player's own character to update from the first chapter", async () => {
+    const { processIndexingBatch } = await import("../ai/storyIndexingPipeline");
+    const nell = { id: "pc-nell", name: "Nell Harker", aliases: [], pronouns: "She/her", characterConcept: "A lighthouse keeper's daughter." } as unknown as PlayerCharacter;
+    const run = async (characters: unknown[], existingIndex: StoryIndex | null = null) => {
+      let sentPrompt = "";
+      const index = await processIndexingBatch({
+        story: { id: "s", title: "T" } as never,
+        playerCharacter: nell,
+        chapterLabel: "Chapter I",
+        messages: [{ id: "m1", storyId: "s", role: "user", content: "*I sit on the rocks and say nothing.*", timestamp: now } as never],
+        existingIndex,
+        provider: { generateResponse: async (req: { messages: Array<{ content: string }> }) => {
+          sentPrompt = req.messages[1]!.content;
+          return { content: JSON.stringify({ chapterSummary: "Nell sat alone.", characters }) };
+        } } as never,
+        model: "x",
+      });
+      return { index, sentPrompt };
+    };
+
+    const first = await run([{ matchedId: "pc-nell", name: "Nell Harker", status: "Alone on the rocks", developments: ["Sat by the sea without speaking."] }]);
+    expect(first.sentPrompt).toContain('ID: pc-nell | Name: "Nell Harker"');
+    expect(first.sentPrompt).toContain('ALWAYS include the player character, "Nell Harker"');
+    expect(first.index.characters).toHaveLength(1);
+    expect(first.index.characters[0]).toMatchObject({ id: "pc-nell", status: "Alone on the rocks", developments: ["Sat by the sea without speaking."] });
+
+    // Already in the index: kept as is, not added twice or reset.
+    const second = await run([], first.index);
+    expect(second.index.characters).toHaveLength(1);
+    expect(second.index.characters[0]!.status).toBe("Alone on the rocks");
+  });
 });
 
 describe("phone order and members", () => {

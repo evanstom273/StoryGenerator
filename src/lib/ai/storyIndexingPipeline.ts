@@ -207,6 +207,17 @@ export function seedSetupCharacters(index: StoryIndex, sheets: PlayerCharacter[]
   return changed ? { ...index, characters } : index;
 }
 
+/**
+ * Puts the player's own character first in the index before the indexer runs, so it's
+ * given them to update like everyone else instead of a blank entry being added afterwards.
+ */
+export function seedPlayerCharacter(index: StoryIndex, player: PlayerCharacter, now = new Date().toISOString()): StoryIndex {
+  if (!player.name?.trim()) return index;
+  if (index.characters.some((c) => c.id === player.id) || matchExistingCharacter(player.name, index.characters)) return index;
+  const [seeded] = seedSetupCharacters({ ...index, characters: [] }, [player], now).characters;
+  return seeded ? { ...index, characters: [{ ...seeded, status: "Active" }, ...index.characters] } : index;
+}
+
 export function normalizeNameKey(name: string): string {
   return name.trim().toLowerCase().replace(/['"“”‘’]/g, "").replace(/\s+/g, " ");
 }
@@ -735,6 +746,7 @@ export function buildIndexingPrompt(params: {
     "- Semantic compression is encouraged, but precision outranks drama. Prefer concrete narrative meaning over stronger, more colorful, more clinical, or more definitive terminology.",
     "",
     "### Characters:",
+    `- ALWAYS include the player character, "${playerCharacter.name}", using their existing ID in matchedId. Set their status to where they are and how they are now, and add developments for what they did, said or went through in the new messages. Never leave their status as "Active". What the player wrote for them counts the same as anything else in the transcript.`,
     "- Record ANYONE who has a real scene with the player character: talks with them or does something that matters to them, even once and even unnamed (the officers who stop them, the nurse who treats them, the driver who hit them). Not background crowds.",
     "- Unnamed characters get a descriptive name that tells them apart and stays stable (\"VCPD officer Dan\", \"Dan's partner\", \"Hit-and-run driver\", \"School nurse\"). When the story names them, return the real name with the existing ID in matchedId and keep the descriptive name as an alias.",
     "",
@@ -1793,33 +1805,18 @@ export async function processIndexingBatch(
     signal,
   } = params;
 
-  const existingIndex =
-    params.setupSheets?.length
-      ? seedSetupCharacters(
-          params.existingIndex ?? {
-            id: `story-index:${story.id}`,
-            storyId: story.id,
-            chapterSummaries: [],
-            characters: [],
-            relationships: [],
-            indexedMessageCount: 0,
-            updatedAt: new Date().toISOString(),
-          },
-          params.setupSheets,
-        )
-      : params.existingIndex;
+  const startingIndex: StoryIndex = params.existingIndex ?? {
+    id: `story-index:${story.id}`,
+    storyId: story.id,
+    chapterSummaries: [],
+    characters: [],
+    relationships: [],
+    indexedMessageCount: 0,
+    updatedAt: new Date().toISOString(),
+  };
+  const existingIndex = seedPlayerCharacter(seedSetupCharacters(startingIndex, params.setupSheets ?? []), playerCharacter);
 
-  if (!messages.length) {
-    return existingIndex ?? {
-      id: `story-index:${story.id}`,
-      storyId: story.id,
-      chapterSummaries: [],
-      characters: [],
-      relationships: [],
-      indexedMessageCount: 0,
-      updatedAt: new Date().toISOString(),
-    };
-  }
+  if (!messages.length) return existingIndex;
 
   const existingSummary = existingIndex?.chapterSummaries.find(
     (s) =>
