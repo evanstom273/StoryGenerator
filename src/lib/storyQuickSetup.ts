@@ -98,7 +98,7 @@ export function quickSetupFormat(playerName: string): string {
     "",
     "Return:",
     "{",
-    '  "locations": [{ "name": "Jamie\'s Apartment", "kind": "home", "description": "…", "associations": ["Jamie lives here"], "rooms": [{ "name": "Bedroom", "description": "…", "owner": "Jamie" }] }],',
+    '  "locations": [{ "name": "Jamie\'s Apartment", "kind": "home", "description": "…", "associations": ["Jamie lives here"], "rooms": [{ "name": "Bedroom", "floor": "First floor", "description": "…", "owner": "Jamie" }] }],',
     '  "items": [{ "name": "Jamie\'s Car", "owner": "Jamie", "description": "…", "whereabouts": "In the underground garage" }],',
     '  "money": { "currencySymbol": "$", "currencyName": null, "wallets": [{ "name": "Jamie", "balance": 2400, "isPlayer": true }], "recurring": [{ "wallet": "Jamie", "label": "Rent", "amount": -1800 }, { "wallet": "Jamie", "to": "Joint savings", "label": "Savings transfer", "amount": -750 }], "prices": [{ "label": "Coffee at the bodega", "amount": 3.5 }] },',
     '  "start": { "weekday": "Monday", "date": "06-22" },',
@@ -108,10 +108,10 @@ export function quickSetupFormat(playerName: string): string {
     "- rpg: only if the note describes RPG stats, skills, health/stamina/magicka, a party or the party's gear; otherwise null. template is fantasy, modern, superhero or blank (whichever fits). party: the player character first, then companions. attributes run about -1 to +3, skills +1 or +2; leave out what the note doesn't say. resources: maximums only. inventory: what each party member carries (container empty) or keeps somewhere (container named), with quantities, equipped gear, bonuses, armour and what consumables do. When rpg is given, the party's own gear goes ONLY in rpg, not in items.",
     "- start: only if the note says what day or date the story begins on. date is \"MM-DD\", or \"YYYY-MM-DD\" when it gives a year; omit what it doesn't say. Never invent a year. Use null when the note says neither.",
     '- A regular payment with a day gets "schedule": {"kind": "monthly", "dayOfMonth": 25}, {"kind": "weekly", "weekday": "Friday", "everyWeeks": 1} (2 for every two weeks), or {"kind": "once", "date": "07-01"}. Omit schedule when the note gives no day.',
-    "- locations: homes, workplaces, hangouts and other places. kind is a short word (home, workplace, school, hangout, shop). Rooms and areas (garage, balcony, a kid's bedroom) go in rooms, with owner when it's someone's room.",
+    "- locations: homes, workplaces, hangouts and other places. kind is a short word (home, workplace, school, hangout, shop). Rooms and areas (garage, balcony, a kid's bedroom) go in rooms, with owner when it's someone's room. When the note says which floor or part of the place a room is on, including by listing it under a heading (GROUND FLOOR, BASEMENT, GROUNDS), EVERY room under it gets that as floor. Otherwise omit floor.",
     "- items: belongings and objects (cars, phones, pets' gear, keepsakes). One person's thing is its own entry. Name it with the owner (\"Jamie's Car\").",
     `- money: only if the note mentions money. ${playerName}'s wallet has isPlayer true. Others (a joint account, a sibling) get their own wallet. recurring is wages, allowance, rent and bills: positive pays in, negative pays out. A regular transfer between two wallets is ONE entry: wallet is where it comes from, to is where it goes, amount negative. Never split a transfer into two entries. prices are usual costs of things. Use currencyName instead of a symbol for named currencies ("Septims"). Use null for money if the note has none.`,
-    "- Use people's names as the note gives them.",
+    "- Use people's names as the note gives them. A wallet keeps its full name (\"Jamie Diaz\", not \"Jamie\"), and a payment's wallet and to repeat that name exactly.",
   ].join("\n");
 }
 
@@ -160,6 +160,13 @@ export function parseQuickSetupReply(text: string, truncated = false): QuickSetu
   throw new Error("The AI's answer came back garbled, so nothing was set up. Your note is fine: press Preview again.");
 }
 
+/** The floor goes at the front of the room's description, where the story and the index both see it. */
+function roomDescription(floor: string, description: string): string {
+  if (!floor || description.toLowerCase().includes(floor.toLowerCase())) return description;
+  const where = `${floor.charAt(0).toUpperCase()}${floor.slice(1).replace(/\.$/, "")}.`;
+  return description ? `${where} ${description}` : where;
+}
+
 export function parseQuickSetup(raw: unknown): QuickSetupDraft {
   const root = obj(raw);
   const locations = list(root.locations)
@@ -173,7 +180,7 @@ export function parseQuickSetup(raw: unknown): QuickSetupDraft {
       rooms: list(l.rooms)
         .map(obj)
         .filter((r) => str(r.name))
-        .map((r) => ({ name: str(r.name), description: str(r.description), ...(str(r.owner) ? { owner: str(r.owner) } : {}) })),
+        .map((r) => ({ name: str(r.name), description: roomDescription(str(r.floor), str(r.description)), ...(str(r.owner) ? { owner: str(r.owner) } : {}) })),
       keep: true,
     }));
   const items = list(root.items)
@@ -297,6 +304,24 @@ function parsePaymentSchedule(value: unknown): StoryPaymentSchedule | undefined 
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/**
+ * The one wallet a payment means: the same name, or a shorter or longer form of it ("Jamie" for
+ * "Jamie Diaz"). Nothing if two could match, so money never goes to a guess.
+ */
+function matchWallet<T extends { name: string }>(wallets: readonly T[], name: string | undefined): T | undefined {
+  if (!name?.trim()) return undefined;
+  const exact = wallets.find((w) => sameName(w.name, name));
+  if (exact) return exact;
+  const words = (value: string) => value.toLowerCase().replace(/['’]s\b/g, "").split(/[^\p{L}\p{N}]+/u).filter((w) => w && w !== "wallet" && w !== "account");
+  const wanted = words(name);
+  const close = wallets.filter((w) => {
+    const has = words(w.name);
+    const [short, long] = has.length < wanted.length ? [has, wanted] : [wanted, has];
+    return short.length > 0 && short.every((word, at) => long[at] === word);
+  });
+  return close.length === 1 ? close[0] : undefined;
+}
+
 /** A fresh money setup from the kept money section (null when there's none to keep). */
 export function quickSetupMoneyState(
   draft: QuickSetupDraft,
@@ -308,18 +333,22 @@ export function quickSetupMoneyState(
   const state = createMoneyState(playerName, money.currencySymbol || "£", now);
   if (money.currencyName) state.currencyName = money.currencyName;
   const player = state.wallets[0]!;
+  // Payments name wallets as the setup does, which for the player may not be their full name.
+  const named: { name: string; id: EntityId }[] = [{ name: playerName, id: player.id }];
   for (const wallet of money.wallets) {
     if (wallet.isPlayer || sameName(wallet.name, playerName)) {
+      if (!sameName(wallet.name, playerName)) named.push({ name: wallet.name, id: player.id });
       player.balance = roundMoney(wallet.balance);
     } else if (!state.wallets.some((w) => sameName(w.name, wallet.name))) {
-      state.wallets.push({ id: createEntityId("wallet"), name: wallet.name, balance: roundMoney(wallet.balance) });
+      const id = createEntityId("wallet");
+      state.wallets.push({ id, name: wallet.name, balance: roundMoney(wallet.balance) });
+      named.push({ name: wallet.name, id });
     }
   }
-  const walletId = (name: string): EntityId =>
-    state.wallets.find((w) => name && sameName(w.name, name))?.id ?? player.id;
+  const walletId = (name: string): EntityId => matchWallet(named, name)?.id ?? player.id;
   state.recurring = money.recurring.map((r) => {
     const from = walletId(r.wallet);
-    const to = r.to ? state.wallets.find((w) => sameName(w.name, r.to!))?.id : undefined;
+    const to = matchWallet(named, r.to)?.id;
     return {
       id: createEntityId("recurring"),
       walletId: from,

@@ -51,6 +51,33 @@ describe("quick setup", () => {
     expect(draft.start).toBeTruthy();
   });
 
+  it("pays a transfer to the right wallet when names are shortened", () => {
+    const setup = (wallets: object[], to: string, from = "Household Funds") =>
+      quickSetupMoneyState(parseQuickSetup({ money: { wallets, recurring: [{ wallet: from, to, label: "Allowance", amount: -50 }] } }), "Theo Marsh")!;
+    const house = { name: "Household Funds", balance: 900 };
+    const names = (state: ReturnType<typeof setup>) => {
+      const name = (id?: string) => state.wallets.find((w) => w.id === id)?.name;
+      return [name(state.recurring[0]!.walletId), name(state.recurring[0]!.toWalletId)];
+    };
+    expect(names(setup([{ name: "Theo Marsh", balance: 5, isPlayer: true }, house], "Theo"))).toEqual(["Household Funds", "Theo Marsh"]);
+    expect(names(setup([{ name: "Theo", balance: 5, isPlayer: true }, house], "Theo"))).toEqual(["Household Funds", "Theo Marsh"]);
+    expect(names(setup([{ name: "Me", balance: 5, isPlayer: true }, house], "Me"))).toEqual(["Household Funds", "Theo Marsh"]);
+    expect(names(setup([house, { name: "Nora", balance: 5 }], "Nora Marsh", "Household"))).toEqual(["Household Funds", "Nora"]);
+    // Two people it could be, or somebody with no wallet: no guess.
+    expect(names(setup([house, { name: "Sam Hill", balance: 1 }, { name: "Sam Reed", balance: 1 }], "Sam"))[1]).toBeUndefined();
+    expect(names(setup([house], "The landlord"))[1]).toBeUndefined();
+  });
+
+  it("keeps the floor a room is on", () => {
+    const rooms = parseQuickSetup({ locations: [{ name: "House", rooms: [
+      { name: "Cinema", floor: "second floor", description: "Home cinema." },
+      { name: "Cellar", floor: "Basement" },
+      { name: "Den", floor: "Ground floor", description: "On the ground floor, by the stairs." },
+      { name: "Hall", description: "Main entrance." },
+    ] }] }).locations[0]!.rooms;
+    expect(rooms.map((r) => r.description)).toEqual(["Second floor. Home cinema.", "Basement.", "On the ground floor, by the stairs.", "Main entrance."]);
+  });
+
   it("saves kept places and belongings pinned, and leaves unticked ones out", () => {
     const draft = parseQuickSetup(raw);
     draft.items[0]!.keep = false;
