@@ -8,9 +8,21 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.29.2";
+export const APP_VERSION = "4.29.3";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.29.3": {
+    title: "Room for the mansion",
+    releasedAt: "2026-12-31T00:00:00+00:00",
+    fixed: [
+      "Big setup notes can be read. The AI ran out of space partway through writing them out, and you got \"Couldn't read the setup\"",
+      "One stray speech mark in the AI's answer no longer fails the whole setup",
+      "If a setup still can't be read, the message says why",
+    ],
+    knownIssues: [
+      "A very big note can take a minute or two to read",
+    ],
+  },
   "4.29.2": {
     title: "First time, please",
     releasedAt: "2026-12-30T00:00:00+00:00",

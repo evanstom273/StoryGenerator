@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildQuickSetupPrompt, isQuickSetupEmpty, parseQuickSetup, quickSetupIndexEntries, quickSetupMoneyState } from "../storyQuickSetup";
+import { buildQuickSetupPrompt, isQuickSetupEmpty, parseQuickSetup, parseQuickSetupReply, quickSetupIndexEntries, quickSetupMoneyState } from "../storyQuickSetup";
 
 const raw = {
   locations: [
@@ -25,6 +25,30 @@ describe("quick setup", () => {
     expect(draft.money?.recurring).toHaveLength(2);
     expect(draft.money?.prices[0]!.amount).toBe(3.5);
     expect(isQuickSetupEmpty(parseQuickSetup({ money: null }))).toBe(true);
+  });
+
+  it("reads a reply with fences or a stray speech mark, and refuses half a setup", () => {
+    expect(parseQuickSetupReply("```json\n" + JSON.stringify(raw) + "\n```").items).toHaveLength(1);
+    expect(parseQuickSetupReply('{"items":[{"name":"Sign","description":"Says "Keep out" in red"}]}').items[0]!.description).toBe('Says "Keep out" in red');
+    expect(() => parseQuickSetupReply(JSON.stringify(raw), true)).toThrow("too long");
+    expect(() => parseQuickSetupReply(JSON.stringify(raw).slice(0, 200))).toThrow("garbled");
+  });
+
+  it("keeps every room, belonging and price of a very big setup", () => {
+    const many = <T,>(n: number, make: (i: number) => T) => Array.from({ length: n }, (_, i) => make(i));
+    const draft = parseQuickSetupReply(JSON.stringify({
+      locations: [{ name: "Big House", description: "Huge", rooms: many(60, (i) => ({ name: `Room ${i}`, description: "A room" })) }],
+      items: many(40, (i) => ({ name: `Thing ${i}`, description: "A thing" })),
+      money: { wallets: [{ name: "Owner", balance: "$10,000,000,000", isPlayer: true }], prices: many(90, (i) => ({ label: `Price ${i}`, amount: i + 1 })) },
+      start: { weekday: "Saturday", date: "2026-06-27" },
+    }));
+    const { locations, items } = quickSetupIndexEntries(draft);
+    expect(locations[0]!.rooms).toHaveLength(60);
+    expect(items).toHaveLength(40);
+    const money = quickSetupMoneyState(draft, "Owner")!;
+    expect(money.prices).toHaveLength(90);
+    expect(money.wallets[0]!.balance).toBe(10_000_000_000);
+    expect(draft.start).toBeTruthy();
   });
 
   it("saves kept places and belongings pinned, and leaves unticked ones out", () => {

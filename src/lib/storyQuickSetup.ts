@@ -7,6 +7,7 @@ import type {
   StoryIndexRoom,
   StoryMoneyState,
 } from "../types/models";
+import { escapeBareQuotes } from "./ai/json";
 import { createEntityId } from "./ids";
 import { parseCalendarDate, parseWeekday } from "./storySchedule";
 import { parseQuickSetupRpg, type QuickSetupRpg } from "./storyRpg";
@@ -99,7 +100,7 @@ export function quickSetupFormat(playerName: string): string {
     "{",
     '  "locations": [{ "name": "Jamie\'s Apartment", "kind": "home", "description": "…", "associations": ["Jamie lives here"], "rooms": [{ "name": "Bedroom", "description": "…", "owner": "Jamie" }] }],',
     '  "items": [{ "name": "Jamie\'s Car", "owner": "Jamie", "description": "…", "whereabouts": "In the underground garage" }],',
-    '  "money": { "currencySymbol": "$", "currencyName": null, "wallets": [{ "name": "Jamie", "balance": 2400, "isPlayer": true }], "recurring": [{ "wallet": "Jamie", "label": "Rent", "amount": -1800 }, { "wallet": "Jamie", "to": "Joint savings", "label": "Savings transfer", "amount": -750 }], "prices": [{ "label": "Coffee at the bodega", "amount": 3.5 }] }',
+    '  "money": { "currencySymbol": "$", "currencyName": null, "wallets": [{ "name": "Jamie", "balance": 2400, "isPlayer": true }], "recurring": [{ "wallet": "Jamie", "label": "Rent", "amount": -1800 }, { "wallet": "Jamie", "to": "Joint savings", "label": "Savings transfer", "amount": -750 }], "prices": [{ "label": "Coffee at the bodega", "amount": 3.5 }] },',
     '  "start": { "weekday": "Monday", "date": "06-22" },',
     '  "rpg": { "template": "fantasy", "party": [{ "name": "Jamie", "attributes": { "Strength": 2 }, "skills": { "Archery": 1 }, "resources": { "health": 120, "magicka": 50 }, "inventory": [{ "name": "Hunting bow", "quantity": 1, "category": "weapon", "equipped": true, "bonus": { "stat": "Archery", "amount": 1 } }, { "name": "Healing potion", "quantity": 3, "category": "consumable", "effect": [{ "resource": "health", "amount": 25 }] }, { "name": "Iron armour", "category": "armour", "equipped": true, "armour": 5 }, { "name": "Spare arrows", "quantity": 40, "category": "weapon", "container": "Chest at home" }] }] }',
     "}",
@@ -142,6 +143,22 @@ const num = (value: unknown): number | null => {
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const obj = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+/** Reads the model's reply. Throws a plain message when it's cut short or isn't usable JSON, never half a setup. */
+export function parseQuickSetupReply(text: string, truncated = false): QuickSetupDraft {
+  if (truncated) {
+    throw new Error("That setup was too long to read in one go. Split the note in two and preview each half: the second is added to the first.");
+  }
+  const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+  for (const candidate of [json, escapeBareQuotes(json)]) {
+    try {
+      return parseQuickSetup(JSON.parse(candidate));
+    } catch {
+      // try the next one
+    }
+  }
+  throw new Error("The AI's answer came back garbled, so nothing was set up. Your note is fine: press Preview again.");
+}
 
 export function parseQuickSetup(raw: unknown): QuickSetupDraft {
   const root = obj(raw);
