@@ -8,9 +8,20 @@ export type ChangelogEntry = {
 };
 
 export const APP_NAME = "Story Engine";
-export const APP_VERSION = "4.29.3";
+export const APP_VERSION = "4.29.4";
 
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "4.29.4": {
+    title: "Pay the boy",
+    releasedAt: "2026-12-31T00:00:00+00:00",
+    fixed: [
+      "In quick setup, a payment to \"Jamie\" reaches Jamie Diaz. Before, the money left one wallet and never arrived in the other",
+      "Rooms keep the floor you listed them under, at the start of their details",
+    ],
+    knownIssues: [
+      "Stories you've already set up aren't changed. Fix a payment in Money, and add floors in the index",
+    ],
+  },
   "4.29.3": {
     title: "Room for the mansion",
     releasedAt: "2026-12-31T00:00:00+00:00",

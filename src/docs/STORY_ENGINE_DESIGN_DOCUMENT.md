@@ -1,7 +1,7 @@
 # Story Engine — Technical Architecture & Design Document (TAD)
 
 **Document version:** 2.0  
-**Application version:** 4.29.3  
+**Application version:** 4.29.4  
 **Last updated:** 2026-12-15  
 **Repository:** StoryGenerator (package name: `story-engine`)  
 **Canonical path:** `src/docs/STORY_ENGINE_DESIGN_DOCUMENT.md`
@@ -814,7 +814,7 @@ flowchart LR
 
 ### 15.2a Quick setup (new stories)
 
-The new-story form has a **Quick setup** box: a free-text note about the story's places, belongings and money. One indexing-model call (`readQuickSetup`, prompt in `src/lib/storyQuickSetup.ts`) turns it into a draft Lyra previews and ticks through (`QuickSetupPanel`). On create, `applyQuickSetup` saves kept places (with rooms) and belongings as **pinned** index entries, and kept money as a fresh money setup (player wallet, other wallets, regular payments, usual prices), which switches money on. Creating without previewing reads and saves the whole note. The note is read before the story is made, so a failed read doesn't leave a half-made story. The call has room for at least 32,000 output tokens, since a big note is written out again as JSON; a reply that's still cut short is an error, never half a setup (`parseQuickSetupReply`).
+The new-story form has a **Quick setup** box: a free-text note about the story's places, belongings and money. One indexing-model call (`readQuickSetup`, prompt in `src/lib/storyQuickSetup.ts`) turns it into a draft Lyra previews and ticks through (`QuickSetupPanel`). On create, `applyQuickSetup` saves kept places (with rooms) and belongings as **pinned** index entries, and kept money as a fresh money setup (player wallet, other wallets, regular payments, usual prices), which switches money on. Creating without previewing reads and saves the whole note. The note is read before the story is made, so a failed read doesn't leave a half-made story. The call has room for at least 32,000 output tokens, since a big note is written out again as JSON; a reply that's still cut short is an error, never half a setup (`parseQuickSetupReply`). Each room's `floor` is put at the front of its description. Payments find their wallets by exact name, or by a shorter or longer form of it when only one wallet fits (`matchWallet`).
 
 The draft is fully editable by hand (`SetupEditor`): places with kind, description, associations and rooms (name, owner, contents); belongings (owner, starting whereabouts, description); money (currency, wallets and starting balances, the player wallet, regular payments and transfers with schedules, usual prices); the start day (weekday and/or date); and the RPG party, which can only be kept or dropped per member (stats and gear are edited in the party drawer after creation). A note read when there's already a setup is **merged** into it rather than replacing it. The kept setup is stored on the story as `startingSetup`; sequels don't inherit it.
 
