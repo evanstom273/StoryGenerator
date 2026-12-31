@@ -3,7 +3,7 @@ import { AUTHOR_RETRY_RULE, NPC_MISSING_DETAILS_RULE, buildDirectionCheckPrompt,
 import { tidyIdentities } from "../../lib/storyIdentity";
 import { applyMechanics, buildMechanicsCheckPrompt, carryRpgIntoSequel, createRpgState, quickSetupRpgState, findMember, mentionsMechanics, parseMechanicsCheck, reconcileRpg, recordRpgChange, restChanges, rollBonuses, rollDamage, type MechanicsResult } from "../../lib/storyRpg";
 import { addScheduleChange, buildScheduleCheckPrompt, createScheduleState, currentCalendar, describeDay, mentionsTime, nextOccurrence, parseScheduleCheck, reconcileSchedule, type ScheduleRun } from "../../lib/storySchedule";
-import { buildQuickSetupPrompt, isQuickSetupEmpty, parseQuickSetup, quickSetupIndexEntries, quickSetupMoneyState, quickSetupWantsSchedule, type QuickSetupDraft } from "../../lib/storyQuickSetup";
+import { buildQuickSetupPrompt, isQuickSetupEmpty, parseQuickSetupReply, quickSetupIndexEntries, quickSetupMoneyState, quickSetupWantsSchedule, type QuickSetupDraft } from "../../lib/storyQuickSetup";
 import { keptSetup } from "../../lib/setupTemplates";
 import { isSkinKey } from "../theming/skins";
 import { freshTitles, parseTitleCandidates, pickTitleAngles } from "../../lib/storyTitleSuggestions";
@@ -7135,16 +7135,13 @@ export function StoryEngineProvider({
             { role: "system", content: prompt.system },
             { role: "user", content: prompt.user },
           ],
-          maxTokens: 4000,
+          // Every room, belonging and price is written out again as JSON, so a big note needs a lot of room.
+          maxTokens: Math.max(getIndexingRequestConfig(model).maxTokens, 32_000),
           temperature: 0,
           jsonMode: true,
+          idleTimeoutMs: getStoryStreamIdleTimeoutMs(model),
         });
-        const text = response.content;
-        try {
-          return parseQuickSetup(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)));
-        } catch {
-          throw new Error("Couldn't read the setup. Try again, or reword the note.");
-        }
+        return parseQuickSetupReply(response.content, response.truncated);
       },
       async listSetupTemplates() {
         const templates = await repository.listSetupTemplates();
